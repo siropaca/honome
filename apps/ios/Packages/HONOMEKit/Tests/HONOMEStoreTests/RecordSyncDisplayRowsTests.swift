@@ -1,10 +1,61 @@
 import Foundation
+import GRDB
 import Testing
 
 @testable import HONOMEStore
 
 struct RecordSyncDisplayRowsTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
+
+  @Test func pairedWorkUsesTheSameLeadAndEarliestTimeAcrossSurfaces() async throws {
+    let storage = try openStorage()
+    let first = try cap()
+    let second = try cap(fixtureTime + 1)
+    let meal = try await take(storage, first).mealID
+    _ = try await take(storage, second, .init(mode: .join))
+    let shown = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: meal)))
+    let arrangedAt = fixtureTime + 20
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: shown, action: .pair(selected: [first.itemID, second.itemID], selectedName: nil),
+        atMs: arrangedAt)
+    else {
+      Issue.record("Expected a saved pair")
+      return
+    }
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE outbox SET accepted_seq = 1 WHERE account_id = ? AND kind <> 'arrange';
+          UPDATE local_photos SET needs_upload = 0 WHERE account_id = ?
+          """, arguments: [owner, owner])
+    }
+    var values = try await storage.observeSyncDisplayRows().makeAsyncIterator()
+    let arrange = try #require(try await values.next())
+    #expect(arrange.status.unsyncedItemCount == 1)
+    #expect(arrange.pending.map(\.id) == [first.itemID])
+    #expect(arrange.pending.first?.firstPendingAt == arrangedAt)
+
+    let photoWait = fixtureTime + 10
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE local_photos SET needs_upload = 1, last_use = ?
+          WHERE account_id = ? AND photo_id = ?
+          """, arguments: [photoWait, owner, second.photoID.recordKey])
+    }
+    let withPhoto = try #require(try await values.next())
+    #expect(withPhoto.pending.map(\.id) == [first.itemID])
+    #expect(withPhoto.pending.first?.firstPendingAt == photoWait)
+    #expect(withPhoto.pending.first?.photoID == first.photoID)
+    #expect(withPhoto.status.unsyncedItemCount == 1)
+    #expect(try await storage.recordSignOutSummary().unsentCount == 1)
+    let snapshot = try await storage.recordSnapshot(
+      .init(nowMs: arrangedAt + 1, offsetMinutes: 540, online: false, mealID: meal))
+    #expect(snapshot.meal?.unsentCount == 1)
+    #expect(snapshot.sheet?.unsentCount == 1)
+    #expect(snapshot.accountUnsentCount == 1)
+  }
 
   @Test func pendingPrintsFollowLiveWorkAndIgnoreConfirmedRemovals() async throws {
     let storage = try openStorage()

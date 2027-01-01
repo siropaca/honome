@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 
 struct RecordSyncWorkCounts {
@@ -12,6 +13,8 @@ struct RecordSyncWorkCounts {
 extension RecordStore {
   private static let pendingSyncOutboxProjection = """
     SELECT account_id, op, meal_id, kind, last_code,
+      enqueued_at, CASE WHEN kind = 'remove' AND json_valid(CAST(body AS TEXT))
+        THEN json_extract(CAST(body AS TEXT), '$.leadId') END AS removal_lead,
       CASE WHEN kind = 'mealMemo' THEN \(mealMemoValueTypeSQL(body: "body")) END AS memo_type
     FROM outbox WHERE account_id = :owner AND accepted_seq IS NULL
     """
@@ -27,16 +30,26 @@ extension RecordStore {
 
   /// Starts from pending work, so receipt changes need not join every saved item to its edits.
   private static let syncItemCandidatesSQL = """
-    SELECT x.item_id FROM pending_sync_outbox b CROSS JOIN outbox_items x USING (account_id, op)
-    WHERE b.kind IN ('save', 'locate', 'place', 'roll', 'edit', 'mealMemo')
+    SELECT x.item_id, b.enqueued_at AS at
+    FROM pending_sync_outbox b CROSS JOIN outbox_items x USING (account_id, op)
+    WHERE b.kind IN ('save', 'locate', 'place', 'roll', 'edit', 'mealMemo', 'arrange')
       AND NOT (b.kind = 'mealMemo' AND b.last_code IS 'emptyMeal')
     UNION ALL
-    SELECT p.item_id FROM local_photos l CROSS JOIN item_photos p USING (account_id, photo_id)
+    SELECT p.item_id, max(l.last_use, i.saved_at)
+    FROM local_photos l CROSS JOIN item_photos p USING (account_id, photo_id)
+    JOIN items i USING (account_id, item_id)
     WHERE l.account_id = :owner AND l.needs_upload = 1
     """
 
   private static let liveSyncItemWorkSQL = """
     FROM (\(syncItemCandidatesSQL)) candidate
+    WHERE \(liveSyncItemSQL(key: "candidate.item_id"))
+    """
+
+  private static let pendingLeadsSQL = """
+    SELECT coalesce(a.lead_id, candidate.item_id) AS lead_id, candidate.at
+    FROM (\(syncItemCandidatesSQL)) candidate
+    LEFT JOIN arranged_items a ON a.account_id = :owner AND a.item_id = candidate.item_id
     WHERE \(liveSyncItemSQL(key: "candidate.item_id"))
     """
 
@@ -63,12 +76,9 @@ extension RecordStore {
 
   static let syncWorkCountsSQL = """
     WITH pending_sync_outbox AS MATERIALIZED (\(pendingSyncOutboxSQL))
-    SELECT (
-        SELECT count(*) FROM (SELECT DISTINCT item_id FROM (\(syncItemCandidatesSQL))) candidate
-        WHERE \(liveSyncItemSQL(key: "candidate.item_id"))
-      ) AS item_count,
-      (SELECT count(DISTINCT x.item_id) \(syncRemovalWorkSQL)) AS removal_count,
-      (SELECT count(DISTINCT o.meal_id) \(unlinkedSyncClearsSQL)) AS unlinked_count,
+    SELECT (SELECT count(DISTINCT lead_id) FROM (\(pendingLeadsSQL))) AS item_count,
+      (SELECT count(DISTINCT coalesce(r.removal_lead, x.item_id)) \(syncRemovalWorkSQL)) AS removal_count,
+      (SELECT json_group_array(DISTINCT o.meal_id) \(unlinkedSyncClearsSQL)) AS unlinked_meals,
       EXISTS (SELECT 1 FROM pending_sync_outbox o WHERE o.kind = 'mealMemo'
         AND o.last_code = 'emptyMeal' AND o.memo_type = 'text'
         AND EXISTS (\(liveMemoMealSQL(account: "o.account_id", meal: "o.meal_id")))) AS held_memo
@@ -76,9 +86,40 @@ extension RecordStore {
 
   static func syncWorkCounts(_ db: Database, owner: String) throws -> RecordSyncWorkCounts {
     let row = try Row.fetchOne(db, sql: syncWorkCountsSQL, arguments: ["owner": owner])
+    let meals: String = row?["unlinked_meals"] ?? "[]"
+    let unlinked = try JSONDecoder().decode([String].self, from: Data(meals.utf8))
     return .init(
       itemCount: row?["item_count"] ?? 0, removalCount: row?["removal_count"] ?? 0,
-      unlinkedClearCount: row?["unlinked_count"] ?? 0, hasHeldMemo: row?["held_memo"] ?? false)
+      unlinkedClearCount: try unlinkedClearCount(db, owner: owner, meals: unlinked),
+      hasHeldMemo: row?["held_memo"] ?? false)
+  }
+
+  /// Internal clears follow their displayed meal, including when its last remove is still pending.
+  private static func unlinkedClearCount(_ db: Database, owner: String, meals: [String]) throws
+    -> Int
+  {
+    guard !meals.isEmpty else { return 0 }
+    let targets = try arrangementMealTargets(db, owner: owner)
+    guard !targets.isEmpty else { return meals.count }
+    let removing = try String.fetchAll(
+      db,
+      sql: """
+        SELECT DISTINCT meal_id FROM outbox WHERE account_id = ? AND kind = 'remove'
+          AND accepted_seq IS NULL AND meal_id IS NOT NULL
+        """, arguments: [owner])
+    let cleared = Set(meals.map { targets[$0] ?? $0 })
+    return cleared.subtracting(removing.map { targets[$0] ?? $0 }).count
+  }
+
+  /// Shares the pending projection with the sync status and every visible account surface.
+  static func pendingTimes(_ db: Database, owner: String) throws -> [String: Int64] {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        WITH pending_sync_outbox AS MATERIALIZED (\(pendingSyncOutboxSQL))
+        SELECT lead_id, min(at) AS first_at FROM (\(pendingLeadsSQL)) GROUP BY lead_id
+        """, arguments: ["owner": owner])
+    return Dictionary(uniqueKeysWithValues: rows.map { ($0["lead_id"], $0["first_at"]) })
   }
 
   static func hasUnconfirmedSyncWork(_ db: Database, owner: String) throws -> Bool {
@@ -106,7 +147,7 @@ extension RecordStore {
   }
 
   static let syncTotalCountSQL = """
-    SELECT count(DISTINCT m.item_id) FROM memberships m WHERE m.account_id = :owner
+    SELECT count(DISTINCT m.lead_id) FROM record_memberships m WHERE m.account_id = :owner
       AND m.item_id NOT IN (SELECT r.item_id FROM removed_items r WHERE r.account_id = :owner)
     """
 

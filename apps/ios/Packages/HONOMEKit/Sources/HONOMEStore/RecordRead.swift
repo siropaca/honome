@@ -303,27 +303,6 @@ extension RecordStore {
     try Self.pendingTimes(db, owner: owner)
   }
 
-  /// Shares the pending-item projection with the local logout summary.
-  static func pendingTimes(_ db: Database, owner: String) throws -> [String: Int64] {
-    let rows = try Row.fetchAll(
-      db,
-      sql: """
-        SELECT item_id, min(at) AS first_at FROM (
-          SELECT x.item_id, b.enqueued_at AS at FROM outbox b JOIN outbox_items x USING (account_id, op)
-          WHERE b.account_id = ? AND b.accepted_seq IS NULL
-            AND NOT (b.kind = 'mealMemo' AND coalesce(b.last_code, '') = 'emptyMeal')
-          UNION ALL
-          SELECT p.item_id, max(l.last_use, i.saved_at)
-          FROM local_photos l JOIN item_photos p USING (account_id, photo_id)
-          JOIN items i USING (account_id, item_id)
-          WHERE l.account_id = ? AND l.needs_upload = 1 AND NOT EXISTS (
-            SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
-          )
-        ) GROUP BY item_id
-        """, arguments: [owner, owner])
-    return Dictionary(uniqueKeysWithValues: rows.map { ($0["item_id"], $0["first_at"]) })
-  }
-
   /// Projects a nonempty meal from the same read that supplied its pending times.
   private func mealView(
     _ db: Database, key: String, items: [RecordItemView], pending: [String: Int64],

@@ -1,12 +1,186 @@
 import Foundation
 import GRDB
 import HONOMEAPI
+import HONOMEDomain
 import Testing
 
 @testable import HONOMEStore
 
 struct RecordRemovalTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
+
+  @Test func removingTheLastPairedDishRemovesAllOriginalsAndCountsOneRemoval() async throws {
+    let storage = try openStorage()
+    let (first, second, meal) = try await twoItems(storage)
+    let firstName = "Tea"  // check-literals: allow test input
+    let hiddenName = "Green tea"  // check-literals: allow test input
+    let memo = "Original memo"  // check-literals: allow test input
+    let editedAt = fixtureTime + 2
+    try await storage.access { store in
+      try store.write { db, _ in
+        for (id, name) in [(first.itemID, firstName), (second.itemID, hiddenName)] {
+          let edit = ItemEdit(
+            op: try rid(editedAt).recordKey, changedAt: editedAt, name: .init(value: name),
+            memo: .init(value: memo),
+            feeling: .init(answer: .declined, answeredAt: editedAt, surface: "card"))
+          try store.writeItemEdit(
+            db, item: id.recordKey, edit: edit, atMs: editedAt, offsetMinutes: 540)
+        }
+      }
+    }
+    let snapshot = try #require(try await storage.mealSnapshot(id: meal))
+    let source = RecordArrangementMeal(id: meal, items: snapshot.items, place: .unknown)
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: source,
+        action: .pair(selected: [first.itemID, second.itemID], selectedName: first.itemID),
+        atMs: fixtureTime + 3)
+    else {
+      Issue.record("Expected a saved pair")
+      return
+    }
+    let status = try await storage.syncStatus()
+    #expect(status.unsyncedItemCount == 1)
+    #expect(status.totalCount == 1)
+
+    let shown = try #require(try await storage.removalConfirmation(for: .item(first.itemID)))
+    #expect(shown.clearsMealMemo)
+    #expect(shown.items.first?.name == firstName)
+    #expect(shown.photoCount == 2)
+    #expect(shown.photos.map(\.id) == [second.photoID, first.photoID])
+    guard
+      case .removed(let result) = try await storage.remove(shown, request: offline(fixtureTime + 4))
+    else {
+      Issue.record("Expected the confirmed pair to be removed")
+      return
+    }
+    #expect(result.closedMeal)
+    #expect(Set(result.retiredPhotos) == [first.photoID, second.photoID])
+    let removes = try await removals(storage)
+    #expect(
+      Set(removes.map(\.itemId)) == [
+        first.itemID.recordKey, second.itemID.recordKey,
+      ])
+    #expect(removes.allSatisfy { ($0.leadId ?? $0.itemId) == first.itemID.recordKey })
+    #expect(try await storage.syncStatus().removedPendingCount == 1)
+    try await storage.write { db, owner in
+      let remaining = try Int.fetchOne(
+        db,
+        sql: """
+          SELECT (SELECT count(*) FROM item_edits WHERE account_id = :owner)
+            + (SELECT count(*) FROM outbox WHERE account_id = :owner AND kind = 'edit')
+          """, arguments: ["owner": owner])
+      #expect(remaining == 0)
+      try db.execute(
+        sql: """
+          UPDATE outbox SET accepted_seq = 1 WHERE account_id = ? AND kind = 'remove'
+            AND json_extract(CAST(body AS TEXT), '$.itemId') = ?
+          """, arguments: [owner, first.itemID.recordKey])
+    }
+    #expect(try await storage.syncStatus().removedPendingCount == 1)
+  }
+
+  @Test func mergedMealReconfirmsEachMemoAndEveryPhotoThenClearsBothSources() async throws {
+    let storage = try openStorage()
+    let (first, second, meal) = try await twoItems(storage)
+    let third = try await capture(storage, at: fixtureTime + 2)
+    let other = try await take(storage, third, .init(mode: .new)).mealID
+    let firstMemo = "First meal"  // check-literals: allow test input
+    let otherMemo = "Second meal"  // check-literals: allow test input
+    _ = try await writeMemo(firstMemo, meal: meal, storage: storage)
+    _ = try await writeMemo(otherMemo, meal: other, storage: storage)
+    let opening = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: meal)))
+    let neighbor = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: other)))
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: opening, action: .merge(with: neighbor, selectedPlace: nil), atMs: fixtureTime + 3)
+    else {
+      Issue.record("Expected a saved merge")
+      return
+    }
+    let merged = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: meal)))
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: merged, action: .pair(selected: [first.itemID, third.itemID], selectedName: nil),
+        atMs: fixtureTime + 4)
+    else {
+      Issue.record("Expected a saved pair")
+      return
+    }
+    let shown = try #require(try await storage.removalConfirmation(for: .meal(meal)))
+    #expect(shown.items.count == 2)
+    #expect(shown.photos.map(\.id) == [third.photoID, second.photoID, first.photoID])
+
+    let changed = "New version of the absorbed memo"  // check-literals: allow test input
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "INSERT INTO meal_memos VALUES (?, ?, ?, ?, ?)",
+        arguments: [owner, try rid().recordKey, other.recordKey, changed, fixtureTime + 6])
+    }
+    let request = offline(fixtureTime + 9, meal: meal)
+    guard
+      case .confirmationChanged(let refreshed) = try await storage.remove(shown, request: request)
+    else {
+      Issue.record("Expected to confirm the absorbed meal's new memo version")
+      return
+    }
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE roll_jobs SET state = 'written', uncertain = 0, local_id = 'fixture'
+          WHERE account_id = ? AND photo_id = ?
+          """, arguments: [owner, third.photoID.recordKey])
+    }
+    guard
+      case .confirmationChanged(let withRoll) = try await storage.remove(
+        refreshed, request: request)
+    else {
+      Issue.record("Expected to confirm the non-lead photo's camera roll status")
+      return
+    }
+    #expect(withRoll.photos.filter(\.isInCameraRoll).map(\.itemID) == [third.itemID])
+    #expect(try await removals(storage).isEmpty)
+    guard case .removed(let result) = try await storage.remove(withRoll, request: request) else {
+      Issue.record("Expected to remove the confirmed meal")
+      return
+    }
+    #expect(result.closedMeal)
+    let nullTargets = try await storage.read { db, owner in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT meal_id FROM outbox WHERE account_id = ? AND kind = 'mealMemo'
+            AND json_type(CAST(body AS TEXT), '$.memo.value') = 'null'
+          """, arguments: [owner])
+    }
+    #expect(Set(nullTargets) == [meal.recordKey, other.recordKey])
+    #expect(try await storage.syncStatus().removedPendingCount == 2)
+  }
+
+  @Test func pairingAfterConfirmationRequiresShowingTheNewPhotos() async throws {
+    let storage = try openStorage()
+    let (first, second, meal) = try await twoItems(storage)
+    let shown = try #require(try await storage.removalConfirmation(for: .item(first.itemID)))
+    let snapshot = try #require(try await storage.mealSnapshot(id: meal))
+    let source = RecordArrangementMeal(id: meal, items: snapshot.items, place: .unknown)
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: source, action: .pair(selected: [first.itemID, second.itemID], selectedName: nil),
+        atMs: fixtureTime + 3)
+    else {
+      Issue.record("Expected a saved pair")
+      return
+    }
+    guard
+      case .confirmationChanged(let updated) = try await storage.remove(
+        shown, request: offline(fixtureTime + 4))
+    else {
+      Issue.record("Expected to confirm the new photos")
+      return
+    }
+    #expect(updated.clearsMealMemo)
+    #expect(try await removals(storage).isEmpty)
+  }
 
   @Test func removalKeepsAnOriginalUsedByAnotherDraft() async throws {
     let storage = try openStorage()

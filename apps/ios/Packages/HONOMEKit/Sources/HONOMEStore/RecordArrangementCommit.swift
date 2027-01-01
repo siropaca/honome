@@ -105,7 +105,7 @@ private func names(in items: [RecordItemView])
 }
 
 extension RecordItemView {
-  fileprivate var arrangementOriginals: [UUID] { photos.isEmpty ? [id] : photos.map(\.itemID) }
+  var arrangementOriginals: [UUID] { photos.isEmpty ? [id] : photos.map(\.itemID) }
 }
 
 /// The context for additional local writes that must be committed with the arrangement.

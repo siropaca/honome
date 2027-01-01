@@ -3546,6 +3546,7 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
   public let `itemId`: String
   public let `removedAt`: Date
   public let `photoId`: String?
+  public let `leadId`: String?
 
   public init(
     `owner`: String,
@@ -3553,7 +3554,8 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     `changedAt`: Date,
     `itemId`: String,
     `removedAt`: Date,
-    `photoId`: String?
+    `photoId`: String?,
+    `leadId`: String? = nil
   ) {
     self.owner = owner
     self.op = op
@@ -3562,6 +3564,7 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     self.itemId = itemId
     self.removedAt = removedAt
     self.photoId = photoId
+    self.leadId = leadId
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -3572,6 +3575,7 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     case `itemId`
     case `removedAt`
     case `photoId`
+    case `leadId`
   }
 
   public init(from decoder: any Decoder) throws {
@@ -3590,6 +3594,11 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     } else {
       photoId = try container.decode(String.self, forKey: .photoId)
     }
+    if container.contains(.leadId) {
+      leadId = try container.decode(String.self, forKey: .leadId)
+    } else {
+      leadId = nil
+    }
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -3601,6 +3610,7 @@ public struct RemoveRecordBody: Codable, Equatable, Sendable {
     try container.encode(itemId, forKey: .itemId)
     try container.encode(removedAt, forKey: .removedAt)
     try container.encode(photoId, forKey: .photoId)
+    try container.encodeIfPresent(leadId, forKey: .leadId)
   }
 }
 

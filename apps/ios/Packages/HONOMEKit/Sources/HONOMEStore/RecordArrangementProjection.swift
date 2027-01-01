@@ -121,6 +121,19 @@ extension RecordStore {
       merging: Set(history.operations.flatMap(\.mergeMeals)), history: history)
   }
 
+  /// Resolves absorbed meal IDs even after every item in their meal has been removed.
+  static func arrangementMealTargets(_ db: Database, owner: String) throws -> [String: String] {
+    let rows = try Data.fetchAll(
+      db,
+      sql: """
+        SELECT body FROM arrangements WHERE account_id = ?
+          AND json_extract(CAST(body AS TEXT), '$.action') = 'merge'
+        """, arguments: [owner])
+    return try resolveRecordArrangements(
+      saves: [], arrangements: decodeArrangements(rows), edits: []
+    ).mealTargets
+  }
+
   /// Reconnects replayed operations to their original items, including saves at absorbed IDs.
   func arrangementReplayItems(_ db: Database, operation: ArrangementOperation) throws -> [String] {
     let keys: Set<String>
@@ -177,7 +190,7 @@ extension RecordStore {
         SELECT body FROM arrangements WHERE account_id = ?
           AND (? IS NULL OR (changed_at, op) <= (?, ?))
         """, arguments: [owner, operation?.op, operation?.changedAt, operation?.op])
-    return ArrangementHistory(try decodeArrangements(rows))
+    return ArrangementHistory(try Self.decodeArrangements(rows))
   }
 
   /// Reads the connected photo history without loading the owner's meal changes or other groups.
@@ -206,10 +219,10 @@ extension RecordStore {
         SELECT h.raw FROM history h WHERE h.op IN (
           SELECT m.op FROM relatives r JOIN members m USING (item))
         """, arguments: [owner, arrangementKeys(leads)])
-    return try decodeArrangements(rows)
+    return try Self.decodeArrangements(rows)
   }
 
-  private func decodeArrangements(_ rows: [Data]) throws -> [ArrangementOperation] {
+  private static func decodeArrangements(_ rows: [Data]) throws -> [ArrangementOperation] {
     let decoder = APICodec.decoder()
     return try rows.map {
       ArrangementOperation(try decoder.decode(ArrangeRecordBody.self, from: $0))

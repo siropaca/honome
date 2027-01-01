@@ -11,6 +11,7 @@ public struct RecordRemoval: Sendable {
   public let cancelledTransfers: [UUID]
   public let committedRemoval: Bool
   public let retiredPhotos: [UUID]
+  fileprivate let removedItemIDs: [UUID]
 }
 
 public struct RecordRemovalContext: Equatable, Sendable {
@@ -18,6 +19,7 @@ public struct RecordRemovalContext: Equatable, Sendable {
   public let isCurrentMeal: Bool
   public let isLastItem: Bool
   public let hasMealMemo: Bool
+  fileprivate let confirmation: RecordRemovalConfirmation
 }
 
 public enum RecordRemovalTarget: Equatable, Sendable {
@@ -31,37 +33,49 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
     public let id: UUID
     public let name: String?
     public let photos: [Photo]
+    fileprivate let originalIDs: [UUID]
+    fileprivate let pairOp: UUID?
   }
 
   public struct Photo: Hashable, Sendable {
     public let id: UUID
+    public let itemID: UUID
+    public let atMs: Int64
     public let isInCameraRoll: Bool
   }
 
   public let target: RecordRemovalTarget
   public let mealID: UUID
   public let items: [Item]
-  public let latestMemoOp: String?
-  public let hasMealMemo: Bool
   public let allItemsKnown: Bool
-  fileprivate let mealItemKeys: Set<String>
+  fileprivate let mealItemIDs: Set<UUID>
+  fileprivate let sourceMeals: [String]
+  fileprivate let mealMemos: [String: MealMemoEdit]
+  fileprivate let itemMemoOps: Set<String>
   fileprivate let ticket: SessionTicket
+
+  public var latestMemoOp: String? { mealMemos[mealID.recordKey]?.op }
+  public var hasMealMemo: Bool { mealMemos.values.contains { $0.value != nil } }
+  public var photoCount: Int { items.reduce(0) { $0 + $1.photos.count } }
+
+  /// All confirmed photos, ordered by their own capture times across dishes.
+  public var photos: [Photo] {
+    items.flatMap(\.photos).sorted {
+      ($0.atMs, $0.itemID.recordKey) > ($1.atMs, $1.itemID.recordKey)
+    }
+  }
 
   public var clearsMealMemo: Bool {
     if case .meal = target { return true }
-    return mealItemKeys.count == 1
+    return mealItemIDs.count == 1
   }
   public var canRemove: Bool { allItemsKnown || !clearsMealMemo }
 
-  fileprivate var itemIDs: Set<UUID> { Set(items.map(\.id)) }
+  fileprivate var originalIDs: Set<UUID> { Set(items.flatMap(\.originalIDs)) }
 
   fileprivate func matches(_ shown: Self) -> Bool {
-    mealItemKeys == shown.mealItemKeys && latestMemoOp == shown.latestMemoOp
-      && photosByItem == shown.photosByItem
-  }
-
-  private var photosByItem: [UUID: Set<Photo>] {
-    items.reduce(into: [:]) { $0[$1.id] = Set($1.photos) }
+    mealID == shown.mealID && mealItemIDs == shown.mealItemIDs && sourceMeals == shown.sourceMeals
+      && mealMemos == shown.mealMemos && itemMemoOps == shown.itemMemoOps && items == shown.items
   }
 }
 
@@ -96,8 +110,8 @@ extension RecordStorage {
     -> RecordConfirmedRemoval
   {
     let outcome = try access { try $0.remove(shown, request: request) }
-    if case .removed = outcome {
-      for item in shown.items { notifyLocation(.cancelled(item.id)) }
+    if case .removed(let removal) = outcome {
+      for item in removal.removedItemIDs { notifyLocation(.cancelled(item)) }
     }
     return outcome
   }
@@ -117,7 +131,7 @@ extension RecordStorage {
     _ itemID: UUID, request: RecordReadRequest, expected: RecordRemovalContext? = nil
   ) throws -> RecordRemoval {
     let removal = try access { try $0.removeItem(itemID, request: request, expected: expected) }
-    if removal.committedRemoval { notifyLocation(.cancelled(itemID)) }
+    for item in removal.removedItemIDs { notifyLocation(.cancelled(item)) }
     return removal
   }
 }
@@ -130,15 +144,13 @@ extension RecordStore {
     let (outcome, work) = try write { db, _ -> (RecordConfirmedRemoval, RemovedItemWork?) in
       try Task.checkCancellation()
       guard shown.ticket == ticket else { throw RecordStoreError.wrongSession }
-      guard let current = try removalConfirmation(db, target: shown.target),
-        current.mealID == shown.mealID,
-        !shown.itemIDs.isDisjoint(with: current.itemIDs)
+      guard let current = try refreshedRemovalConfirmation(db, shown: shown),
+        !shown.originalIDs.isDisjoint(with: current.originalIDs)
       else { return (.noTarget, nil) }
       guard shown.canRemove, current.canRemove, current.matches(shown) else {
         return (.confirmationChanged(current), nil)
       }
-      let (result, work) = try commitRemoval(
-        db, items: shown.items, meal: current.mealID.recordKey, request: request)
+      let (result, work) = try commitRemoval(db, confirmation: current, request: request)
       try probe(.beforeCommit)
       return (.removed(result), work)
     }
@@ -159,24 +171,26 @@ extension RecordStore {
     let (result, work) = try write { db, _ -> (RecordRemoval, RemovedItemWork?) in
       if try isSyncRemoved(db, item: item) {
         let snapshot = try snapshot(db, request: request)
-        let closed = try request.mealID.map { try liveItemKeys(db, meal: $0.recordKey).isEmpty }
+        let closed = try request.mealID.map { try !hasRemovalMealItems(db, meal: $0.recordKey) }
         return (
           .init(
             snapshot: snapshot, closedMeal: closed ?? false, wasInCameraRoll: false,
-            cancelledTransfers: [], committedRemoval: false, retiredPhotos: []), nil
+            cancelledTransfers: [], committedRemoval: false, retiredPhotos: [], removedItemIDs: []),
+          nil
         )
       }
       guard let context = try removalContext(db, item: item, request: request) else {
         throw RecordStoreError.notFound
       }
+      let grouped = context.confirmation.originalIDs.count > 1
       if let expected {
-        guard expected == context else { throw RecordMemoError.removalConfirmationChanged }
-      } else if context.isLastItem && context.hasMealMemo {
+        guard expected == context, !grouped || context.confirmation.canRemove else {
+          throw RecordMemoError.removalConfirmationChanged
+        }
+      } else if grouped || context.isLastItem && context.hasMealMemo {
         throw RecordMemoError.removalConfirmationChanged
       }
-      let meal = context.mealID.recordKey
-      let items = try removalItems(db, meal: meal, item: item)
-      let committed = try commitRemoval(db, items: items, meal: meal, request: request)
+      let committed = try commitRemoval(db, confirmation: context.confirmation, request: request)
       try probe(.beforeCommit)
       return committed
     }
@@ -189,33 +203,77 @@ extension RecordStore {
     -> RecordRemovalConfirmation?
   {
     let meal: String
-    let item: String?
+    let lead: UUID?
+    let targets = try Self.arrangementMealTargets(db, owner: owner)
     switch target {
     case .item(let id):
-      guard let key = try liveItemMeal(db, item: id.recordKey) else { return nil }
-      meal = key
-      item = id.recordKey
+      guard
+        let row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT lead.meal_id, lead.item_id FROM record_memberships m
+            JOIN record_memberships lead ON lead.account_id = m.account_id
+              AND lead.item_id = m.lead_id
+            WHERE m.account_id = ? AND m.item_id = ?
+            """, arguments: [owner, id.recordKey]),
+        let id = UUID(uuidString: row["item_id"])
+      else { return nil }
+      meal = row["meal_id"]
+      lead = id
     case .meal(let id):
-      meal = id.recordKey
-      item = nil
+      meal = targets[id.recordKey] ?? id.recordKey
+      lead = nil
     }
-    let keys = Set(try liveItemKeys(db, meal: meal))
-    guard !keys.isEmpty, let mealID = UUID(uuidString: meal) else { return nil }
-    let items = try removalItems(db, meal: meal, item: item)
-    guard !items.isEmpty else { return nil }
-    let memo = try latestMealMemo(db, meal: meal)
-    let allItemsKnown =
-      try allRemovalItemsKnown(db, meal: meal)
-      && (item != nil || Set(items.map { $0.id.recordKey }) == keys)
+    let views = try recordItems(db, meal: meal)
+    let selected = views.filter { lead == nil || $0.id == lead }
+    guard !selected.isEmpty, let mealID = UUID(uuidString: meal) else { return nil }
+    let sources = [meal] + targets.keys.filter { targets[$0] == meal }.sorted()
+    let sourceMemos = try sources.compactMap { source in
+      try latestMealMemo(db, meal: source).map { (source, $0) }
+    }
+    let originals = try arrangementKeys(selected.flatMap(\.arrangementOriginals).map(\.recordKey))
+    let itemMemoOps = try String.fetchAll(
+      db,
+      sql: """
+        SELECT e.op FROM json_each(?) originals
+        CROSS JOIN item_edits e ON e.account_id = ? AND e.item_id = originals.value
+        WHERE e.field = 'memo' AND e.op = (
+          SELECT latest.op FROM item_edits latest
+          WHERE latest.account_id = e.account_id AND latest.item_id = e.item_id
+            AND latest.field = 'memo' AND latest.pair_op IS e.pair_op
+          ORDER BY latest.changed_at DESC, latest.op DESC LIMIT 1
+        )
+        """, arguments: [originals, owner])
     return .init(
-      target: target, mealID: mealID, items: items, latestMemoOp: memo?.op,
-      hasMealMemo: memo?.value != nil, allItemsKnown: allItemsKnown,
-      mealItemKeys: keys, ticket: ticket)
+      target: target, mealID: mealID,
+      items: try removalItems(db, selected: selected, keys: originals),
+      allItemsKnown: try allRemovalItemsKnown(db, meals: sources),
+      mealItemIDs: Set(views.map(\.id)), sourceMeals: sources,
+      mealMemos: Dictionary(uniqueKeysWithValues: sourceMemos),
+      itemMemoOps: Set(itemMemoOps), ticket: ticket)
   }
 
-  private func allRemovalItemsKnown(_ db: Database, meal: String) throws -> Bool {
+  private func refreshedRemovalConfirmation(
+    _ db: Database, shown: RecordRemovalConfirmation
+  ) throws -> RecordRemovalConfirmation? {
+    if let current = try removalConfirmation(db, target: shown.target) { return current }
+    // The lead may have been removed on another phone while a photo of the group survives.
+    guard case .item = shown.target else { return nil }
+    for id in shown.items.flatMap(\.originalIDs) {
+      if let current = try removalConfirmation(db, target: .item(id)) { return current }
+    }
+    return nil
+  }
+
+  private func allRemovalItemsKnown(_ db: Database, meals: [String]) throws -> Bool {
     let position = try syncPosition(db)
     if position.initialDone && position.mode != .compare { return true }
+    return try meals.allSatisfy {
+      try isKnownRemovalMeal(db, meal: $0, hasEpoch: position.epoch != nil)
+    }
+  }
+
+  private func isKnownRemovalMeal(_ db: Database, meal: String, hasEpoch: Bool) throws -> Bool {
     // A locally created meal that has never been sent cannot yet have remote members.
     return try Bool.fetchOne(
       db,
@@ -226,61 +284,97 @@ extension RecordStore {
           WHERE m.account_id = ? AND m.meal_id = ? AND m.action = 'new'
             AND i.install_id = (SELECT install_id FROM install WHERE id = 1)
             AND b.kind = 'save' AND b.attempts = 0 AND b.accepted_seq IS NULL
+        ) OR EXISTS (
+          SELECT 1 FROM outbox b WHERE b.account_id = ? AND b.meal_id = ? AND b.kind = 'arrange'
+            AND b.attempts = 0 AND b.accepted_seq IS NULL
+            AND json_extract(CAST(b.body AS TEXT), '$.action') = 'split'
+            AND NOT EXISTS (
+              SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
+              WHERE m.account_id = b.account_id AND m.meal_id = b.meal_id AND NOT EXISTS (
+                SELECT 1 FROM outbox s WHERE s.account_id = i.account_id AND s.op = i.save_id
+                  AND s.kind = 'save' AND s.attempts = 0 AND s.accepted_seq IS NULL
+              )
+            )
         ) OR (? AND NOT EXISTS (
           SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
           WHERE m.account_id = ? AND m.meal_id = ?
             AND i.install_id <> (SELECT install_id FROM install WHERE id = 1)
         ))
-        """, arguments: [owner, meal, position.epoch == nil, owner, meal]) == true
+        """, arguments: [owner, meal, owner, meal, !hasEpoch, owner, meal]) == true
   }
 
-  private func removalItems(_ db: Database, meal: String, item: String?) throws
+  private func removalItems(_ db: Database, selected: [RecordItemView], keys: String) throws
     -> [RecordRemovalConfirmation.Item]
   {
     let photos = try Row.fetchAll(
       db,
       sql: """
-        SELECT p.item_id, p.photo_id, EXISTS (
+        SELECT p.item_id, p.photo_id, i.at, EXISTS (
           SELECT 1 FROM roll_jobs j WHERE j.account_id = p.account_id AND j.photo_id = p.photo_id
             AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written'
             AND j.local_id <> '' AND j.uncertain = 0
         ) AS in_camera_roll
-        FROM item_photos p JOIN memberships m USING (account_id, item_id)
-        WHERE m.account_id = ? AND m.meal_id = ? AND (? IS NULL OR p.item_id = ?)
-        ORDER BY p.item_id, p.ordinal
-        """, arguments: [owner, meal, item, item]
+        FROM json_each(?) originals
+        CROSS JOIN item_photos p ON p.account_id = ? AND p.item_id = originals.value
+        JOIN items i USING (account_id, item_id)
+        ORDER BY i.at DESC, p.item_id DESC, p.ordinal
+        """, arguments: [keys, owner]
     )
     let photosByItem = Dictionary(grouping: photos, by: { $0["item_id"] as String })
-    return try recordItems(db, meal: meal).filter { item == nil || $0.id.recordKey == item }.map {
-      view in
-      let linked = (photosByItem[view.id.recordKey] ?? []).compactMap {
-        row -> RecordRemovalConfirmation.Photo? in
-        guard let id = UUID(uuidString: row["photo_id"]) else { return nil }
-        return .init(id: id, isInCameraRoll: row["in_camera_roll"])
+    return selected.map { view in
+      let originals = view.arrangementOriginals
+      let linked = originals.reversed().flatMap { original in
+        (photosByItem[original.recordKey] ?? []).compactMap {
+          row -> RecordRemovalConfirmation.Photo? in
+          guard let id = UUID(uuidString: row["photo_id"]) else { return nil }
+          return .init(
+            id: id, itemID: original, atMs: row["at"], isInCameraRoll: row["in_camera_roll"])
+        }
       }
-      return .init(id: view.id, name: view.name, photos: linked)
+      return .init(
+        id: view.id, name: view.name, photos: linked, originalIDs: originals, pairOp: view.pairOp)
     }
   }
 
+  private func hasRemovalMealItems(_ db: Database, meal: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM record_meal_items m WHERE m.account_id = ? AND m.meal_id = ?
+          AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+        """, arguments: [owner, meal]) == true
+  }
+
   private func commitRemoval(
-    _ db: Database, items: [RecordRemovalConfirmation.Item], meal: String,
+    _ db: Database, confirmation: RecordRemovalConfirmation,
     request: RecordReadRequest
   ) throws -> (RecordRemoval, RemovedItemWork) {
+    let meal = confirmation.mealID.recordKey
     var work = RemovedItemWork()
-    for item in items {
-      try removeConfirmedItem(db, item: item, meal: meal, atMs: request.nowMs, work: &work)
+    var removed: [UUID] = []
+    for item in confirmation.items {
+      let photos = Dictionary(grouping: item.photos, by: \.itemID)
+      for original in item.originalIDs {
+        try removeConfirmedItem(
+          db, item: original, lead: item.id, photos: photos[original] ?? [], meal: meal,
+          atMs: request.nowMs, work: &work)
+        removed.append(original)
+      }
     }
-    try relinkMealMemoOutbox(db, meal: meal)
-    let closed = try liveItemKeys(db, meal: meal).isEmpty
-    if closed {
-      let memo = try latestMealMemo(db, meal: meal)
+    try refreshArrangements(db, items: Set(removed.map(\.recordKey)))
+    let closed = try !hasRemovalMealItems(db, meal: meal)
+    for source in confirmation.sourceMeals {
+      try relinkMealMemoOutbox(db, meal: source)
+      guard closed else { continue }
       try writeMealMemo(
-        db, meal: meal, value: nil, after: memo?.changedAt, atMs: request.nowMs,
+        db, meal: source, value: nil, after: confirmation.mealMemos[source]?.changedAt,
+        atMs: request.nowMs,
         offsetMinutes: request.offsetMinutes ?? 0, items: [])
-      let draft = try mealMemoDraftRow(db, meal: meal)
+      let draft = try mealMemoDraftRow(db, meal: source)
       let revision: Int64 = draft?["revision"] ?? 0
       let next = try nextMealMemoRevision(draft, expected: revision, allowUnreadable: true)
-      try setMealMemoDraft(db, meal: meal, revision: next, atMs: request.nowMs, payload: nil)
+      try setMealMemoDraft(db, meal: source, revision: next, atMs: request.nowMs, payload: nil)
     }
     try pruneUnusedPlaces(db)
     _ = try Self.refreshSyncTiming(db, owner: owner, atMs: request.nowMs)
@@ -288,16 +382,18 @@ extension RecordStore {
     try Task.checkCancellation()
     let result = RecordRemoval(
       snapshot: snapshot, closedMeal: closed,
-      wasInCameraRoll: items.contains { $0.photos.contains(where: \.isInCameraRoll) },
-      cancelledTransfers: work.transfers, committedRemoval: true, retiredPhotos: work.photos)
+      wasInCameraRoll: confirmation.items.contains { $0.photos.contains(where: \.isInCameraRoll) },
+      cancelledTransfers: work.transfers, committedRemoval: true, retiredPhotos: work.photos,
+      removedItemIDs: removed)
     return (result, work)
   }
 
   private func removeConfirmedItem(
-    _ db: Database, item: RecordRemovalConfirmation.Item, meal: String, atMs: Int64,
+    _ db: Database, item: UUID, lead: UUID, photos: [RecordRemovalConfirmation.Photo],
+    meal: String, atMs: Int64,
     work: inout RemovedItemWork
   ) throws {
-    let key = item.id.recordKey
+    let key = item.recordKey
     let inFlight =
       try Bool.fetchOne(
         db,
@@ -308,8 +404,8 @@ extension RecordStore {
           )
           """, arguments: [owner, key]) == true
     var retired: [UUID] = []
-    for photo in item.photos {
-      work.files.append(.init(itemID: item.id, photoID: photo.id))
+    for photo in photos {
+      work.files.append(.init(itemID: item, photoID: photo.id))
       let photoKey = photo.id.recordKey
       let shared =
         try Bool.fetchOne(
@@ -325,7 +421,7 @@ extension RecordStore {
         db, sql: "SELECT path FROM local_photos WHERE account_id = ? AND photo_id = ?",
         arguments: [owner, photoKey]),
         let file = CaptureFileName(URL(fileURLWithPath: path)),
-        file.photoID == photo.id, file.itemID != item.id, try isSyncRemoved(db, item: file.item)
+        file.photoID == photo.id, file.itemID != item, try isSyncRemoved(db, item: file.item)
       {
         work.files.append(file)
       }
@@ -335,7 +431,7 @@ extension RecordStore {
     let now = recordDate(atMs)
     let body = RemoveRecordBody(
       owner: owner, op: op, changedAt: now, itemId: key, removedAt: now,
-      photoId: retired.first?.recordKey)
+      photoId: retired.first?.recordKey, leadId: lead == item ? nil : lead.recordKey)
     try db.execute(
       sql: """
         INSERT INTO removed_items (account_id, item_id, op, removed_at, photo_id) VALUES (?, ?, ?, ?, ?)
@@ -356,7 +452,6 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?", arguments: [owner, key])
     }
-    try refreshArrangements(db, items: [key])
     try enqueue(
       db, body: body, op: op, kind: body.kind, save: nil, meal: meal, atMs: atMs, items: [key])
     for photo in retired {
@@ -379,15 +474,17 @@ extension RecordStore {
   func removalContext(
     _ db: Database, item: String, request: RecordReadRequest
   ) throws -> RecordRemovalContext? {
-    guard let meal = try liveItemMeal(db, item: item), let id = UUID(uuidString: meal)
+    guard let id = UUID(uuidString: item),
+      let confirmation = try removalConfirmation(db, target: .item(id))
     else { return nil }
+    let meal = confirmation.mealID.recordKey
     let displayed = try latestMealKey(db, through: .max)
     let current = try currentBandMeal(
       db, displayed: displayed, nowMs: request.nowMs, offset: request.offsetMinutes)
-    return try .init(
-      mealID: id, isCurrentMeal: current == meal,
-      isLastItem: liveItemKeys(db, meal: meal).count == 1,
-      hasMealMemo: latestMealMemo(db, meal: meal)?.value != nil)
+    return .init(
+      mealID: confirmation.mealID, isCurrentMeal: current == meal,
+      isLastItem: confirmation.clearsMealMemo, hasMealMemo: confirmation.hasMealMemo,
+      confirmation: confirmation)
   }
 
   /// Marks file cleanup and removes all work that can restore a now-unshared photo.

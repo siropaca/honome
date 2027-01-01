@@ -106,6 +106,7 @@ enum SyncRecordBody {
     case "remove":
       let value = try decoder.decode(RemoveRecordBody.self, from: body)
       guard syncID(value.itemId), value.photoId.map({ syncID($0) }) != false,
+        value.leadId.map({ syncID($0) }) != false,
         Self.safeDate(value.removedAt)
       else {
         throw ReadError.invalid

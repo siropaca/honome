@@ -280,6 +280,18 @@ test('one body validates identity and duplicate keys without rewriting unknown f
   const body = JSON.stringify(fields)
   const envelope = { op: operation, kind: 'remove', body }
   assert.deepEqual(readRecordBody(envelope, owner), { ok: true, value: fields })
+  const grouped = { ...fields, leadId: operation }
+  assert.deepEqual(
+    readRecordBody({ ...envelope, body: JSON.stringify(grouped) }, owner),
+    { ok: true, value: grouped },
+  )
+  assert.deepEqual(
+    readRecordBody(
+      { ...envelope, body: JSON.stringify({ ...fields, leadId: 'invalid' }) },
+      owner,
+    ),
+    { ok: false, reason: 'invalid_body' },
+  )
   assert.deepEqual(readRecordBody(envelope, epoch), {
     ok: false,
     reason: 'owner_mismatch',

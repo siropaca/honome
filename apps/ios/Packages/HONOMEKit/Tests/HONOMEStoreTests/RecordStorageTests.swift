@@ -404,7 +404,8 @@ struct RecordStorageTests {
       request: .init(nowMs: capture.atMs + 1, offsetMinutes: 540, online: false, mealID: meal))
     #expect(result.closedMeal)
     #expect(result.snapshot.band == .empty)
-    #expect(result.snapshot.accountUnsentCount == 1)
+    // The sync status counts removals separately from the dishes that remain.
+    #expect(result.snapshot.accountUnsentCount == 0)
     #expect(result.cancelledTransfers == [transfer])
     try await storage.finishLocation(
       itemID: capture.itemID, status: .unavailable, atMs: capture.atMs + 2)

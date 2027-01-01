@@ -572,6 +572,7 @@ export const removeRecordBody = z.looseObject({
   itemId: uuid7,
   removedAt: instant,
   photoId: uuid7.nullable(),
+  leadId: uuid7.optional(),
 })
 
 function validString(value: string): boolean {
