@@ -275,7 +275,10 @@ extension DishCardController {
     guard !composing, !editingGroup else { return }
     draft = currentDraft()
     guard force || draft != lastReported else { return }
+    let fillChanged =
+      lastReported.hasEdits(comparedTo: original) != draft.hasEdits(comparedTo: original)
     lastReported = draft
+    if fillChanged { refreshButtons() }
     pendingDraft = draft
     guard draftWrite == nil else { return }
     draftWrite = Task {

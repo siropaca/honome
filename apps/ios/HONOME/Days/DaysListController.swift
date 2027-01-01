@@ -147,8 +147,18 @@ final class DaysListController: UIViewController, UICollectionViewDataSource,
     }
   }
 
+  @objc private func reloadVisiblePhotos() {
+    guard viewIfLoaded?.window != nil else { return }
+    for case let tray as DaysTray in list.visibleCells {
+      tray.resumeVisiblePhotos(reloading: true)
+    }
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(reloadVisiblePhotos),
+      name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     view.clipsToBounds = true
     install(paper)
     view.addSubview(list)

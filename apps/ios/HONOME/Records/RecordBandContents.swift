@@ -308,13 +308,29 @@ private struct RecordPrint: View {
   let item: RecordItemView
   let overlaps: Bool
   @State private var pixels: CGImage?
+  @State private var memoryWarnings = 0
+  @State private var displayedPhotoID: UUID?
+
+  private struct PhotoRequest: Equatable {
+    let item: RecordItemView
+    let warnings: Int
+  }
 
   var body: some View {
     RecordStripPrint(pixels: pixels, overlaps: overlaps)
-      .task(id: item) {
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.didReceiveMemoryWarningNotification
+        )
+      ) { _ in memoryWarnings += 1 }
+      .task(id: PhotoRequest(item: item, warnings: memoryWarnings)) {
         guard let photo = item.photoID else {
           pixels = nil
           return
+        }
+        if displayedPhotoID != photo {
+          displayedPhotoID = photo
+          pixels = nil
         }
         let changes = await storage.recordPreviewChanges()
         await load(photo)
@@ -333,7 +349,7 @@ private struct RecordPrint: View {
       preview: { try await storage.recordPreviewURL(photoID: photo, visible: true) },
       repairPreview: { try await storage.repairRecordPreview(photoID: photo, failedURL: $0) },
       original: { try await storage.recordPhotoURL(itemID: item.id, photoID: photo) })
-    if !Task.isCancelled { pixels = thumbnail }
+    if !Task.isCancelled, let thumbnail { pixels = thumbnail }
   }
 }
 

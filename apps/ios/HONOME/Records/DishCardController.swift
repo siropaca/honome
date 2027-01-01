@@ -26,6 +26,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let guideProbe = UIView()
   private let moving = UIView()
   private let photo = UIHostingController(rootView: AnyView(EmptyView()))
+  private let thumbnails = UIHostingController(rootView: AnyView(EmptyView()))
+  private var selectedPhotoID: UUID?
+  private var photos: [RecordMealPrint] { request.photo?.gallery ?? [] }
+  private var selectedPrint: RecordMealPrint? {
+    photos.first { $0.id == selectedPhotoID } ?? photos.first ?? request.photo
+  }
   private let background = UIHostingController(rootView: AnyView(EmptyView()))
   private let grain = UIHostingController(rootView: AnyView(EmptyView()))
   private let stamps = UIHostingController(rootView: AnyView(EmptyView()))
@@ -151,6 +157,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     zoomStyle.background.strokeWidth = 1
     zoom.configuration = zoomStyle
     zoom.addTarget(self, action: #selector(photoTapped), for: .touchUpInside)
+    thumbnails.safeAreaRegions = []
+    mount(thumbnails, in: moving)
     moving.addSubview(zoom)
     let photoTap = UITapGestureRecognizer(target: self, action: #selector(photoTapped))
     photo.view.addGestureRecognizer(photoTap)
@@ -231,7 +239,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
-      || self.request.photo?.originalRevision != request.photo?.originalRevision
+      || self.request.photo?.photoVersion != request.photo?.photoVersion
+      || self.request.photo?.gallery.map(\.photoVersion)
+        != request.photo?.gallery.map(\.photoVersion)
       || self.request.mealMemo?.photos != request.mealMemo?.photos
       || self.request.mealMemo?.place != request.mealMemo?.place
       || appearance.reduced != environment.reduced
@@ -239,8 +249,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || appearance.accountWindow !== environment.accountWindow
       || appearance.horizontal != environment.horizontal
       || appearance.vertical != environment.vertical
+    let previousPhotoID = selectedPrint?.id
     appearance = environment
     self.request = request
+    if selectedPrint?.id != previousPhotoID {
+      selectedPhotoID = nil
+      photograph = selectedPrint?.image
+      brightPhoto = photograph.map(Self.brightTop) ?? false
+    }
     if removed, isViewLoaded {
       markRemoved()
       return
@@ -297,7 +313,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       layoutMealMemo(
         meal, pageX: pageX, width: pageWidth, top: top, bottom: bottom,
         writing: writing, safeBottom: safe.bottom)
-      layoutButtons(edge: contentEdge, size: size, top: top)
+      layoutButtons(size: size, top: top)
       updateScrollAppearance()
       return
     }
@@ -351,6 +367,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     paper.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: bottom)
     paper.contentSize = words.bounds.size
     zoom.isHidden = request.itemGone || writing || visiblePhoto < 58
+    thumbnails.view.isHidden = zoom.isHidden || photos.count < 2
+    thumbnails.view.frame = CGRect(
+      x: Tokens.Layout.screenMargin,
+      y: visiblePhoto - RecordPhotoThumbs.side - Tokens.Space.space4 - (isBook ? safe.bottom : 0),
+      width: RecordPhotoThumbs.width(for: photos.count), height: RecordPhotoThumbs.side)
     zoom.frame = CGRect(
       x: max(0, photographWidth - 44),
       y: max(
@@ -359,7 +380,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     topShade.frame = CGRect(x: pageX, y: 0, width: pageWidth, height: topShadeDepth)
     lowerShade.frame = CGRect(
       x: pageX, y: max(0, bottom - shadeDepth), width: pageWidth, height: shadeDepth)
-    layoutButtons(edge: contentEdge, size: size, top: top)
+    layoutButtons(size: size, top: top)
     overlay?.view.frame = moving.bounds
     updateScrollAppearance()
   }
@@ -402,24 +423,23 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     grain.view.frame = paperCover.bounds
     stamps.view.isHidden = true
     zoom.isHidden = true
+    thumbnails.view.isHidden = true
     name.isHidden = true
     nameHint.isHidden = true
     topShade.frame = CGRect(x: pageX, y: 0, width: width, height: topShadeDepth)
     lowerShade.frame = CGRect(x: pageX, y: height - shadeDepth, width: width, height: shadeDepth)
   }
 
-  private func layoutButtons(edge: CGFloat, size: CGSize, top: CGFloat) {
+  private func layoutButtons(size: CGSize, top: CGFloat) {
     let height = RecordMealBandLayout.closeSize
     // Centered on the line of the clock over them.
-    let width =
-      band ? 2 * (RecordMealBandLayout.railWidth - RecordMealBandLayout.railCenter) : 128
-    let cancelWidth = band ? width : 132
-    let cancelX = band ? edge : 16
-    let doneX = band ? edge : size.width - 16 - width
+    let width = RecordMealBandLayout.closeSize
+    let cancelX = band ? size.width - RecordMealBandLayout.railCenter - width / 2 : 16
+    let doneX = band ? cancelX : size.width - 16 - width
     let y =
       band
       ? RecordMealBandLayout.controlTop(in: size, occlusions: regions.occlusions) : top + 4
-    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: cancelWidth, height: height)
+    cancelButton.view.frame = CGRect(x: cancelX, y: y, width: width, height: height)
     doneButton.view.frame = CGRect(x: doneX, y: band ? y + 56 : y, width: width, height: height)
   }
 
@@ -436,17 +456,26 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       mealPlace.numberOfLines = 0
     } else if request.itemGone {
       photo.rootView = appearance.apply(Color.surface)
-    } else if let print = request.photo {
+    } else if let print = selectedPrint {
+      let shown = selectedPhotoID ?? photos.first?.id
+      thumbnails.rootView = appearance.apply(
+        RecordPhotoThumbs(
+          photos: photos, selected: shown, identifierPrefix: "record.dish.photoThumb",
+          select: { [weak self] index in self?.selectPhoto(index) },
+          more: { [weak self] index in self?.openViewer(at: index) }))
       photo.rootView = appearance.apply(
         RecordMealImage(
           print: print,
           pixels: 2048, fit: true,
           onBitmap: { [weak self] image in
-            guard let self, let image, photograph !== image else { return }
+            guard let self, selectedPrint?.id == print.id,
+              let image, photograph !== image
+            else { return }
             photograph = image
             brightPhoto = Self.brightTop(image)
             setNeedsStatusBarAppearanceUpdate()
-          }, seed: photograph, fillsFrame: true))
+          }, seed: photograph, fillsFrame: true
+        ).id(print.id))
     }
     stamps.rootView = appearance.apply(
       FeelingStamps(
@@ -480,12 +509,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     view.setNeedsLayout()
   }
 
-  private func refreshButtons() {
+  func refreshButtons() {
     cancelButton.rootView = appearance.apply(
-      DishCardButton(
-        label: .dishCancel, icon: band ? "xmark" : nil, strong: false,
-        alignment: band ? .center : .leading
-      ) {
+      DishCardButton(icon: "xmark") {
         [weak self] in self?.cancel()
       }.accessibilityIdentifier("record.dish.cancel"))
     #if INTERNAL && targetEnvironment(simulator)
@@ -493,9 +519,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         ProcessInfo.processInfo.arguments.contains("-record-test-dish-undo")
       {
         doneButton.rootView = appearance.apply(
-          DishCardButton(
-            label: .dishDone, icon: "arrow.uturn.backward", strong: true, alignment: .trailing
-          ) {
+          DishCardButton(icon: "arrow.uturn.backward", filled: true) {
             [weak self] in
             guard let self else { return }
             if fieldUndo.canUndo {
@@ -510,9 +534,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       }
     #endif
     doneButton.rootView = appearance.apply(
-      DishCardButton(
-        label: .dishDone, icon: nil, strong: true, alignment: band ? .center : .trailing
-      ) {
+      DishCardButton(icon: "checkmark", filled: hasChanges) {
         [weak self] in self?.done()
       }.accessibilityIdentifier("record.dish.done"))
   }
@@ -540,17 +562,41 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       view.endEditing(true)
       return
     }
+    openViewer()
+  }
+
+  private func selectPhoto(_ index: Int) {
+    guard acceptsCardInput, travel.acceptsAction, !typingFields,
+      photos.indices.contains(index), selectedPrint?.id != photos[index].id
+    else { return }
+    let photo = photos[index]
+    selectedPhotoID = photo.id
+    request.photoChosen(photo.photoID)
+    photograph = photo.image
+    brightPhoto = photograph.map(Self.brightTop) ?? false
+    refresh()
+  }
+
+  private func openViewer(at index: Int? = nil) {
+    guard !request.itemGone, acceptsCardInput, travel.acceptsAction, !typingFields, overlay == nil
+    else { return }
+    if let index { selectPhoto(index) }
     // A photo still on its way opens too, and arrives in the viewer.
-    guard var print = request.photo,
-      photograph != nil || (print.photoID != nil && !print.photoAbsent)
+    guard var print = selectedPrint, print.image != nil || print.photoID != nil || photograph != nil
     else { return }
     showingViewer = true
     setNeedsStatusBarAppearanceUpdate()
-    if let photograph { print.image = photograph }
+    let seed = photograph
+    print.gallery = photos
+    print.gallerySelected = { [weak self] id in
+      guard let self, let index = photos.firstIndex(where: { $0.id == id }) else { return }
+      selectPhoto(index)
+    }
+    if let seed { print.image = seed }
     showOverlay(
       AnyView(
         RecordMealViewer(
-          print: print, seed: photograph, source: photoWindowFrame(),
+          print: print, seed: seed, source: photoWindowFrame(),
           returnFrame: { [weak self] in self?.photoWindowFrame() },
           close: { [weak self] in self?.hideOverlay() })))
   }
@@ -591,8 +637,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     if request.mealMemo == nil {
       photo.view.transform = CGAffineTransform(translationX: 0, y: book ? 0 : -scroll * factor)
     }
-    if !book { zoom.center.y = max(0, photoFrame.height - scroll - 22) }
+    if !book {
+      zoom.center.y = max(0, photoFrame.height - scroll - 22)
+      thumbnails.view.frame.origin.y =
+        photoFrame.height - scroll - RecordPhotoThumbs.side - Tokens.Space.space4
+    }
     zoom.alpha = book || photoFrame.height - scroll > navigationBottom + 32 ? 1 : 0
+    thumbnails.view.alpha = zoom.alpha
     let overlap =
       request.mealMemo == nil ? scroll - max(0, photoFrame.height - navigationBottom) : scroll
     let cap = book || band ? 0 : min(1, max(0, overlap / 16))

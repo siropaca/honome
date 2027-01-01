@@ -1,3 +1,4 @@
+import HONOMEStore
 import SwiftUI
 
 /// The list and review consume display values independently of the record database.
@@ -15,9 +16,20 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
   var originalAvailable: Bool?
   var previewVersion: Int?
   var caption: String?
+  var fixtureAsset: String?
+  var leadID: UUID?
+  var sourceItemID: UUID?
+
+  func isStillInGroup(_ storage: RecordStorage) async -> Bool {
+    guard let leadID, let sourceItemID, let photoID = UUID(uuidString: id) else { return true }
+    return
+      (try? await storage.hasLiveRecordPhoto(
+        itemID: leadID, photoID: photoID, sourceItemID: sourceItemID)) == true
+  }
 
   func requiresNewPreview(comparedTo previous: Self) -> Bool {
     id != previous.id || previewVersion != previous.previewVersion
+      || originalRevision != previous.originalRevision || leadID != previous.leadID
   }
 }
 
@@ -31,6 +43,13 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   var unsent: Bool?
   var inRoll: Bool?
   var photoCount: Int?
+  var additionalPhotos: [DaysPhoto]?
+  var photoSelection: String?
+
+  var photos: [DaysPhoto] { [photo] + (additionalPhotos ?? []) }
+  var selectedPhoto: DaysPhoto {
+    photos.first { $0.id == photoSelection } ?? photo
+  }
 }
 
 nonisolated struct DaysMeal: Decodable, Identifiable, Equatable, Sendable {

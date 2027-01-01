@@ -2,33 +2,22 @@ import HONOMEDesign
 import SwiftUI
 
 struct DishCardButton: View {
-  let label: LocalizedStringResource
-  let icon: String?
-  let strong: Bool
-  let alignment: Alignment
+  let icon: String
+  var filled = false
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Group {
-        if let icon {
-          Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(width: 44)
-        } else {
-          Text(label)
-            .textStyle(Tokens.Typography.body, placeCap: 1.25)
-            .fontWeight(strong ? .semibold : .regular)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 18)
-        }
-      }
-      .foregroundStyle(.ink)
-      .frame(height: 44)
-      .background(.paper.opacity(0.93), in: Capsule())
-      .overlay { Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.75) }
-      .shadow(color: .black.opacity(0.22), radius: 7, y: 3)
+      Image(systemName: icon)
+        .font(.system(size: 18, weight: .medium))
+        .foregroundStyle(filled ? Color.paper : Color.ink)
+        .frame(width: 44, height: 44)
+        .background(filled ? Color.ink : Color.clear, in: Circle())
+        // Keeps the filled button apart from a dark photo under it.
+        .overlay { if filled { Circle().strokeBorder(.paper, lineWidth: 1) } }
+        .contentShape(.circle)
     }
     .buttonStyle(.plain)
-    .frame(maxWidth: .infinity, alignment: alignment)
+    .glassEffect(.regular.interactive(), in: .circle)
   }
 }

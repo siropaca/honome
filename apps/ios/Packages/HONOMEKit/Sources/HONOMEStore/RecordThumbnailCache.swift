@@ -189,6 +189,10 @@ public actor RecordThumbnailCache {
 
   public func clearMemory() {
     for key in Array(loading.keys) { cancelLoad(for: key) }
+    discardFrames()
+  }
+
+  private func discardFrames() {
     frames.removeAll()
     frameOrder.removeAll()
     memoryBytes = 0
@@ -210,7 +214,8 @@ public actor RecordThumbnailCache {
         for await _ in NotificationCenter.default.notifications(
           named: UIApplication.didReceiveMemoryWarningNotification)
         {
-          await self?.clearMemory()
+          // A view may already be re-requesting this photo after the warning.
+          await self?.discardFrames()
         }
       }
     #endif

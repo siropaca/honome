@@ -19,7 +19,22 @@ struct RecordMealPrint: Identifiable {
   var originalRevision: Int64?
   var url: (@Sendable () async -> URL?)?
   var thumbnail: (@Sendable () async -> CGImage?)?
+  var smallThumbnail: (@Sendable () async -> CGImage?)?
+  var stillInGroup: (@Sendable () async -> Bool)?
+  /// Empty on a single print and on each entry in a gallery.
+  var gallery: [RecordMealPrint] = []
+  var gallerySelected: ((UUID) -> Void)?
   var previewEvents: (@Sendable () async -> AsyncStream<UUID>)?
+  var photoVersion: PhotoVersion {
+    .init(id: id, photoID: photoID, originalRevision: originalRevision, wait: photoWait)
+  }
+
+  struct PhotoVersion: Equatable {
+    let id: UUID
+    let photoID: UUID?
+    let originalRevision: Int64?
+    let wait: DaysPhoto.State?
+  }
 }
 
 /// Draws the fixed two-column grid and keeps the footer outside its scroll view.
@@ -622,6 +637,12 @@ struct RecordMealImage: View {
   @State private var original: CGImage?
   @State private var loaded: CGImage?
   @State private var checkedPhoto: PhotoRevision?
+  @State private var memoryWarnings = 0
+
+  private struct LoadRequest: Equatable {
+    let photo: PhotoRevision
+    let warnings: Int
+  }
 
   private struct PhotoRevision: Equatable {
     let id: UUID?
@@ -665,28 +686,45 @@ struct RecordMealImage: View {
     .onChange(of: displayed.map(ObjectIdentifier.init), initial: true) { _, _ in
       onBitmap?(displayed)
     }
-    .task(id: photoRevision) {
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.didReceiveMemoryWarningNotification
+      )
+    ) { _ in
+      if print.thumbnail != nil { memoryWarnings += 1 }
+    }
+    .task(id: LoadRequest(photo: photoRevision, warnings: memoryWarnings)) {
       let revision = photoRevision
+      if checkedPhoto?.id != revision.id {
+        original = nil
+        loaded = nil
+      }
       let changes = await print.previewEvents?()
       await load()
       guard !Task.isCancelled else { return }
       checkedPhoto = revision
-      if let changes, let photo = print.photoID, loaded == nil, original == nil {
+      if let changes, let photo = print.photoID, needsPhoto {
         for await changed in changes where changed == photo {
           await load()
-          if loaded != nil || original != nil { return }
+          if !needsPhoto { return }
         }
       }
     }
   }
 
+  private var needsPhoto: Bool {
+    fit ? original == nil : displayed == nil
+  }
+
   private func load() async {
-    if print.image == nil, let thumbnail = await print.thumbnail?(), !Task.isCancelled {
+    if let thumbnail = await print.thumbnail?(), !Task.isCancelled {
       loaded = thumbnail
     }
-    guard fit, !Task.isCancelled, let url = await print.url?() else { return }
+    guard fit, original == nil, !Task.isCancelled, let url = await print.url?() else { return }
     let image = await RecordImages.thumbnail(url, maxPixels: pixels)
-    if !Task.isCancelled, let image { original = image }
+    if let image, await print.stillInGroup?() != false, !Task.isCancelled {
+      original = image
+    }
   }
 }
 

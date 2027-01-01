@@ -61,6 +61,7 @@
       let id: String
     }
     let morePhotos: [String: [ExtraPhoto]]?
+    let photoIndex: Int?
     let placePicker: PlacePicker?
     let cardStart: CardStart?
     let outcome: Outcome?
@@ -478,7 +479,19 @@
             for dish in self.content.days[day].meals[meal].dishes.indices {
               let id = self.content.days[day].meals[meal].dishes[dish].id
               if let parts = extraPhotos[id] {
-                self.content.days[day].meals[meal].dishes[dish].photoCount = 1 + parts.count
+                var entry = self.content.days[day].meals[meal].dishes[dish]
+                entry.photoCount = 1 + parts.count
+                entry.additionalPhotos = parts.enumerated().map { index, part in
+                  DaysPhoto(
+                    id: id + ":photo:" + String(index + 1), state: .ready,
+                    aspectRatio: entry.photo.aspectRatio, fixtureAsset: part.id)
+                }
+                if content.start.dishID == id, let index = stageSix?.photoIndex,
+                  entry.photos.indices.contains(index)
+                {
+                  entry.photoSelection = entry.photos[index].id
+                }
+                self.content.days[day].meals[meal].dishes[dish] = entry
               }
             }
           }
@@ -588,8 +601,8 @@
 
     var reviewActions: DaysReviewActions {
       var actions = DaysReviewActions(
-        photo: { [weak self] _, dish, source, returnFrame in
-          self?.openPhoto(dish, at: source, returnFrame: returnFrame)
+        photo: { [weak self] _, dish, source, returnFrame, selected in
+          self?.openPhoto(dish, at: source, returnFrame: returnFrame, selected: selected)
         },
         edit: { [weak self] meal, dish, field in
           self?.reviewFeelings.leave()
@@ -712,9 +725,36 @@
     }
 
     private func openPhoto(
-      _ dish: DaysDish, at source: CGRect?, returnFrame: @escaping () -> CGRect?
+      _ dish: DaysDish, at source: CGRect?, returnFrame: @escaping () -> CGRect?,
+      selected: ((String) -> Void)? = nil
     ) {
-      viewer = .init(print: print(dish, full: true), source: source, returnFrame: returnFrame)
+      var print = photoPrint(dish, photo: dish.selectedPhoto, full: true)
+      print.gallery = gallery(dish)
+      if let selected {
+        let ids = Dictionary(
+          uniqueKeysWithValues: zip(print.gallery.map(\.id), dish.photos.map(\.id)))
+        print.gallerySelected = { id in
+          if let photo = ids[id] { selected(photo) }
+        }
+      }
+      viewer = .init(print: print, source: source, returnFrame: returnFrame)
+    }
+
+    private func photoPrint(_ dish: DaysDish, photo: DaysPhoto, full: Bool) -> RecordMealPrint {
+      RecordMealPrint(
+        id: key(dish.id + ":" + photo.id), time: dish.time, photoWait: photo.state,
+        name: dish.name ?? "", image: photos.load(photo, print: !full)?.cgImage)
+    }
+
+    private func gallery(_ dish: DaysDish) -> [RecordMealPrint] {
+      guard dish.photos.count > 1 else { return [] }
+      return dish.photos.map { photoPrint(dish, photo: $0, full: true) }
+    }
+
+    private func cardPrint(_ dish: DaysDish) -> RecordMealPrint {
+      var result = print(dish, full: true)
+      result.gallery = gallery(dish)
+      return result
     }
 
     func requestRemoval(_ id: UUID, from mealID: String) {
@@ -809,7 +849,7 @@
         name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
         focus: field.map { $0 == .name ? .name : .memo })
       let request = DishCardRequest(
-        photo: print(dish, full: true),
+        photo: cardPrint(dish),
         initial: draft,
         original: fixture?.before?.draft,
         scrollToEnd: atLaunch && content.start.cardScrollEnd == true,
@@ -875,7 +915,7 @@
 
     func load(_ photo: DaysPhoto, print: Bool) -> UIImage? {
       guard photo.state == .ready else { return nil }
-      let name = "record-fixture-" + (print ? "print-" : "") + photo.id
+      let name = "record-fixture-" + (print ? "print-" : "") + (photo.fixtureAsset ?? photo.id)
       if let image = cache.object(forKey: name as NSString) { return image }
       let image =
         Bundle.main.url(forResource: name, withExtension: "jpg")

@@ -191,22 +191,6 @@ function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
   return records.mealSelection ? 'review' : 'list'
 }
 
-function stageSixPending(
-  surface: ReturnType<typeof stageSixSurface>,
-  multiplePhotos: boolean,
-) {
-  switch (surface) {
-    case 'arrange':
-    case 'mealMenu':
-    case 'dishMenu':
-      return undefined
-    case 'dishRemoval':
-      return multiplePhotos ? 'multiplePhotoRemoval' : undefined
-    default:
-      return multiplePhotos ? 'multiplePhotos' : undefined
-  }
-}
-
 function stageSixArrangement(
   records: Partial<Records>,
   start = records.arranging,
@@ -317,7 +301,10 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
 
   return {
     surface,
-    waitingFor: stageSixPending(surface, multiplePhotos),
+    waitingFor:
+      surface === 'dishRemoval' && multiplePhotos
+        ? 'multiplePhotoRemoval'
+        : undefined,
     content: scene(
       {
         ...records,

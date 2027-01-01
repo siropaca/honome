@@ -666,8 +666,8 @@ struct MainTabs: View {
         reviewRemoval.removeDish(dish, in: meal, band: recordBand)
       }
     }
-    action.photo = { [weak daysLive] _, dish, frame, destination in
-      daysLive?.openPhoto(dish, frame: frame, returnFrame: destination)
+    action.photo = { [weak daysLive] _, dish, frame, destination, selected in
+      daysLive?.openPhoto(dish, frame: frame, returnFrame: destination, selected: selected)
     }
     action.edit = { [weak dishWindow] _, dish, field in
       guard let dishWindow, let item = UUID(uuidString: dish.id) else { return }

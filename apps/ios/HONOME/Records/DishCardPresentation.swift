@@ -27,6 +27,7 @@ struct DishCardRequest: Identifiable {
   var freezesMotion = false
   var itemGone = false
   var handle: DishCardHandle?
+  var photoChosen: (UUID?) -> Void = { _ in }
   var shown: () -> Void = {}
   var draftChanged: (DishCardDraft) async -> Void = { _ in }
   var park: ((DishCardDraft) async -> Bool)?

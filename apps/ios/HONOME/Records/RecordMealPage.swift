@@ -155,38 +155,40 @@ extension RecordMealPrint {
   @MainActor init(
     itemID: UUID, photoID: UUID?, band: RecordBandModel, name: String,
     time: String = "", originalRevision: Int64? = nil, unsent: Bool = false,
-    printID: UUID? = nil, hasReadablePhoto: Bool = false
+    printID: UUID? = nil, hasReadablePhoto: Bool = false, sourceItemID: UUID? = nil
   ) {
     let storage = band.storage
     let cache = band.thumbnails
     let wait = hasReadablePhoto ? nil : band.photoWait(photoID)
+    let isCurrent: @Sendable () async -> Bool = {
+      guard let photoID, let sourceItemID else { return true }
+      return
+        (try? await storage.hasLiveRecordPhoto(
+          itemID: itemID, photoID: photoID, sourceItemID: sourceItemID)) == true
+    }
+    let original: @Sendable () async throws -> URL? = {
+      guard let photoID, wait?.unavailable != true else { return nil }
+      return try await storage.recordPhotoURL(
+        itemID: itemID, photoID: photoID, sourceItemID: sourceItemID)
+    }
+    let load: @Sendable (RecordThumbnailCache.Size) async -> CGImage? = { size in
+      guard let photoID, await isCurrent() else { return nil }
+      let image = await cache.image(
+        photoID: photoID, size: size,
+        preview: { try await storage.recordPreviewURL(photoID: photoID, visible: true) },
+        repairPreview: { try await storage.repairRecordPreview(photoID: photoID, failedURL: $0) },
+        original: original)
+      guard !Task.isCancelled, await isCurrent() else { return nil }
+      return image
+    }
     self.init(
       id: printID ?? itemID, time: time, photoID: photoID,
       photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,
       originalRevision: originalRevision,
-      url: {
-        guard let photoID, wait?.unavailable != true else { return nil }
-        return try? await storage.recordPhotoURL(itemID: itemID, photoID: photoID)
-      },
-      thumbnail: {
-        guard let photoID else { return nil }
-        if wait?.unavailable != true,
-          let image = await cache.image(
-            photoID: photoID, size: .sheet,
-            original: {
-              try await storage.recordPhotoURL(itemID: itemID, photoID: photoID)
-            })
-        {
-          return image
-        }
-        return await cache.image(
-          photoID: photoID, size: .days,
-          preview: {
-            try await storage.recordPreviewURL(photoID: photoID, visible: true)
-          },
-          repairPreview: { try await storage.repairRecordPreview(photoID: photoID, failedURL: $0) },
-          original: { nil })
-      },
+      url: { try? await original() },
+      thumbnail: { await load(.sheet) },
+      smallThumbnail: { await load(.days) },
+      stillInGroup: sourceItemID == nil ? nil : isCurrent,
       previewEvents: { await storage.recordPreviewChanges() })
 
   }
@@ -393,6 +395,11 @@ struct RecordMealViewer: View {
   var returnFrame: () -> CGRect? = { nil }
   var removed = false
   let close: () -> Void
+  @State private var selectedPhotoID: UUID?
+  private var selectedPrint: RecordMealPrint {
+    print.gallery.first { $0.id == selectedPhotoID } ?? print
+  }
+  private var selectedSeed: CGImage? { selectedPhotoID == nil ? seed : selectedPrint.image }
   @State private var gesture = RecordPhotoGesture()
   @GestureState private var touchingPhoto = false
   @State private var photoSize: CGSize?
@@ -404,7 +411,8 @@ struct RecordMealViewer: View {
   /// Retains the viewer until its photo reaches the grid or fades out.
   private func dismiss() {
     guard !closing else { return }
-    closingFrame = removed ? nil : returnFrame()
+    let canReturn = selectedPrint.id == print.id || print.gallerySelected != nil
+    closingFrame = removed || !canReturn ? nil : returnFrame()
     closing = true
     withAnimation(
       .easeOut(
@@ -429,7 +437,11 @@ struct RecordMealViewer: View {
         let hasBand = posture == .innerSideways || posture == .outer
         let top = max(safe.safeAreaInsets.top, hasBand ? RecordMealBandLayout.pageTop : 0)
         let bottom = safe.safeAreaInsets.bottom
-        let width = min(size.width, max(0, size.height - top - bottom) * Tokens.Photo.photoCapture)
+        let hasThumbnails = print.gallery.count > 1
+        let thumbnailInset = Tokens.Space.space3
+        let thumbnailHeight = hasThumbnails ? RecordPhotoThumbs.side + thumbnailInset * 2 : 0
+        let room = max(0, size.height - top - bottom - thumbnailHeight)
+        let width = min(size.width, room * Tokens.Photo.photoCapture)
         let controlsY =
           switch posture {
           case .innerUpright:
@@ -438,10 +450,11 @@ struct RecordMealViewer: View {
           case .phone: top + 26
           }
         let frame = CGRect(x: 0, y: 0, width: width, height: width / Tokens.Photo.photoCapture)
-        let imageSize = photoSize ?? seed.map { CGSize(width: $0.width, height: $0.height) }
+        let imageSize = photoSize ?? selectedSeed.map { CGSize(width: $0.width, height: $0.height) }
         let photo = imageSize.map { SurfaceMotion.fittedPhoto($0, in: frame).size } ?? frame.size
         let pan = RecordPhotoPan(
-          viewport: size, photo: photo, baseY: (top - bottom) / 2, zoom: gesture.zoom)
+          viewport: size, photo: photo, baseY: (top - bottom - thumbnailHeight) / 2,
+          zoom: gesture.zoom)
         let drawn = pan.clamped(gesture.offset)
         let trailing: CGFloat = hasBand ? 42 : 36
         let global = full.frame(in: .global)
@@ -459,9 +472,10 @@ struct RecordMealViewer: View {
         ZStack {
           Color.black.opacity(shown ? (reduced ? 1 : 1 - progress) : 0)
           RecordMealImage(
-            print: print, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 },
-            seed: seed, fillsFrame: true
+            print: selectedPrint, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 },
+            seed: selectedSeed, fillsFrame: true, largePlaceholder: true
           )
+          .id(selectedPrint.id)
           .frame(width: box.width, height: box.height)
           .clipShape(.rect(cornerRadius: traveling ? Tokens.Radius.radiusPhoto : 0))
           .scaleEffect(traveling ? 1 : gesture.zoom)
@@ -482,6 +496,37 @@ struct RecordMealViewer: View {
                     cancelled: events.contains { $0.phase == .cancelled })
                 }
             )
+          if hasThumbnails {
+            VStack {
+              Spacer()
+              ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                  RecordPhotoThumbs(
+                    photos: print.gallery, selected: selectedPrint.id,
+                    identifierPrefix: "record.viewer.photoThumb",
+                    select: { index in
+                      guard selectedPrint.id != print.gallery[index].id else { return }
+                      gesture = RecordPhotoGesture()
+                      photoSize = nil
+                      selectedPhotoID = print.gallery[index].id
+                      print.gallerySelected?(print.gallery[index].id)
+                    }
+                  )
+                  .padding(thumbnailInset)
+                  .frame(
+                    minWidth: max(0, size.width - (hasBand ? RecordMealBandLayout.railWidth : 0)))
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: selectedPrint.id, initial: true) { _, id in
+                  proxy.scrollTo(id, anchor: .center)
+                }
+              }
+              .padding(.trailing, hasBand ? RecordMealBandLayout.railWidth : 0)
+              .padding(.bottom, bottom)
+            }
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown && !closing)
+          }
           Button(action: dismiss) {
             Image(.cameraCloseGlyph)
               .renderingMode(.template).resizable().frame(width: 20, height: 20)

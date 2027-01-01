@@ -58,6 +58,12 @@ struct MealMemoPhotoGrid: View {
     let image: DaysImage?
     let load: DaysPhotoLoader?
     @State private var bitmap: CGImage?
+    @State private var memoryWarnings = 0
+
+    private struct PhotoRequest: Equatable {
+      let photo: DaysPhoto
+      let warnings: Int
+    }
 
     var body: some View {
       GeometryReader { geometry in
@@ -79,7 +85,12 @@ struct MealMemoPhotoGrid: View {
         .frame(width: size.width, height: size.height)
         .clipped()
       }
-      .task(id: dish.photo) {
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.didReceiveMemoryWarningNotification
+        )
+      ) { _ in memoryWarnings += 1 }
+      .task(id: PhotoRequest(photo: dish.photo, warnings: memoryWarnings)) {
         if let next = await load?(dish.photo, .tray), !Task.isCancelled {
           bitmap = next.image
         }

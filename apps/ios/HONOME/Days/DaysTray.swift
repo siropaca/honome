@@ -193,10 +193,10 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     for case let cell as DaysPrintCell in photos.visibleCells { cell.releasePicture() }
   }
 
-  func resumeVisiblePhotos() {
+  func resumeVisiblePhotos(reloading: Bool = false) {
     for index in photos.indexPathsForVisibleItems {
       guard let cell = photos.cellForItem(at: index) as? DaysPrintCell else { continue }
-      configurePhoto(cell, item: index.item)
+      configurePhoto(cell, item: index.item, reloading: reloading)
     }
   }
 
@@ -239,11 +239,11 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     return dish
   }
 
-  private func configurePhoto(_ cell: DaysPrintCell, item: Int) {
+  private func configurePhoto(_ cell: DaysPrintCell, item: Int, reloading: Bool = false) {
     guard let meal, meal.dishes.indices.contains(item) else { return }
     let dish = resolved(meal.dishes[item])
     cell.configure(
-      dish: dish, image: image(dish.photo, true), load: load,
+      dish: dish, image: image(dish.photo, true), load: load, reloading: reloading,
       loaded: { [weak self] in
         self?.showReadyPrints()
       },
@@ -372,13 +372,15 @@ private final class DaysPrintCell: UICollectionViewCell {
   }
 
   func configure(
-    dish: DaysDish, image: UIImage?, load: DaysPhotoLoader?, loaded: @escaping () -> Void,
+    dish: DaysDish, image: UIImage?, load: DaysPhotoLoader?, reloading: Bool,
+    loaded: @escaping () -> Void,
     open: @escaping () -> Void
   ) {
     let previous = representedPhoto
     let samePhoto = dishID == dish.id && previous?.id == dish.photo.id
     let changed =
-      !samePhoto || previous.map { dish.photo.requiresNewPreview(comparedTo: $0) } == true
+      reloading || !samePhoto
+      || previous.map { dish.photo.requiresNewPreview(comparedTo: $0) } == true
       || (picture.image == nil && previous?.state != dish.photo.state)
     dishID = dish.id
     contentView.isHidden = false

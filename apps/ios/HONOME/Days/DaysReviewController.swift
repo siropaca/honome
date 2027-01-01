@@ -6,7 +6,10 @@ enum DaysField {
 }
 
 struct DaysReviewActions {
-  var photo: (DaysMeal, DaysDish, CGRect, @escaping () -> CGRect?) -> Void = { _, _, _, _ in }
+  var photo:
+    (
+      DaysMeal, DaysDish, CGRect, @escaping () -> CGRect?, @escaping (String) -> Void
+    ) -> Void = { _, _, _, _, _ in }
   var edit: (DaysMeal, DaysDish, DaysField?) -> Void = { _, _, _ in }
   var memo: (DaysMeal, String) -> Void = { _, _ in }
   var feeling: (DishFeelingSurface, DaysMeal, DaysDish, CGRect) -> Void = { _, _, _, _ in }
@@ -83,6 +86,10 @@ private final class DaysReviewPhoto: UIView, UIGestureRecognizerDelegate {
 final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private final class Row {
     var dish: DaysDish
+    var shown: String?
+    var selected: DaysPhoto { dish.photos.first { $0.id == shown } ?? dish.selectedPhoto }
+    var thumbnails: UIHostingController<AnyView>?
+    var thumbKeys: [String: UUID] = [:]
     let photo = DaysReviewPhoto()
     let picture = UIImageView()
     let watermark = UIImageView(image: UIImage(resource: .logoSymbol))
@@ -228,6 +235,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(reloadVisiblePhotos),
+      name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     view.clipsToBounds = true
     view.accessibilityIdentifier = "days.review"
     scroll.accessibilityIdentifier = "days.review.scroll"
@@ -301,15 +311,17 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     rows = meal.dishes.map { dish in
       guard let row = previous.removeValue(forKey: dish.id) else { return makeRow(dish) }
       if row.dish != dish {
-        let replacedPhoto = row.dish.photo.id != dish.photo.id
+        let previousPhoto = row.selected
         let changedNameWithoutPhoto = dish.photo.state == .none && row.dish.name != dish.name
         let changedPlaceholder =
           row.picture.image == nil
           && (row.dish.photo.state != dish.photo.state
             || (row.status != nil && row.dish.name != dish.name))
         row.dish = dish
+        if !dish.photos.contains(where: { $0.id == row.shown }) { row.shown = nil }
         installWords(on: row)
-        if replacedPhoto {
+        if row.thumbnails != nil { showThumbnails(on: row) }
+        if previousPhoto.id != row.selected.id {
           releasePicture(row)
         } else if changedNameWithoutPhoto || changedPlaceholder {
           updatePhoto(row, result: nil)
@@ -323,6 +335,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       row.words.willMove(toParent: nil)
       row.words.view.removeFromSuperview()
       row.words.removeFromParent()
+      removeThumbnails(from: row)
       row.photo.removeFromSuperview()
     }
     actions.retainFeelings(feelingSurface, Set(rows.map(\.id)))
@@ -443,7 +456,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     install(row.words, in: scroll)
     installWords(on: row)
     let fixture =
-      load == nil && dish.photo.state == .ready ? image(dish.photo, false)?.cgImage : nil
+      load == nil && row.selected.state == .ready ? image(row.selected, false)?.cgImage : nil
     updatePhoto(row, result: fixture.map { DaysLoadedPhoto(image: $0) })
     return row
   }
@@ -496,7 +509,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.picture.image = result.map { UIImage(cgImage: $0.image) }
     row.light = result?.light
     removeStatus(from: row)
-    let state = row.dish.photo.state
+    let state = row.selected.state
     if result == nil, state.unavailable || state.explainsDelay {
       let status = UIHostingController(
         rootView: AnyView(RecordPhotoPlaceholder(state: state, name: row.dish.name, large: true)))
@@ -510,13 +523,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     row.watermark.isHidden = !waiting
     // The small picture opens too, and the original takes its place in the viewer when it arrives.
     row.badge.isHidden = result == nil
-    row.photo.isEnabled = result != nil
+    row.photo.isEnabled = state != .none
     row.photo.accessibilityIdentifier =
       row.status != nil
       ? "days.review.photo.\(state.rawValue)"
       : waiting ? "days.review.waitingPhoto" : "days.review.photo"
     row.photo.words =
-      row.dish.photo.state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
+      state == .none ? (row.dish.name ?? String(localized: .dishUnnamed)) : nil
   }
 
   private func releasePicture(_ row: Row) {
@@ -533,7 +546,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       x: 0, y: scroll.bounds.minY, width: scroll.bounds.width,
       height: max(0, scroll.bounds.height - max(lastBottom, 0)))
     let inView = rows.indices.filter { rows[$0].photo.frame.intersects(visible) }
-    let ids = Array(inView.reversed().compactMap { UUID(uuidString: rows[$0].dish.photo.id) })
+    let ids = Array(inView.reversed().compactMap { UUID(uuidString: rows[$0].selected.id) })
     if ids != lastVisiblePhotos {
       lastVisiblePhotos = ids
       actions.viewport(ids)
@@ -544,9 +557,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     guard let first = inView.first, let last = inView.last else { return }
     let retained = (first - 1)...(last + 1)
-    for (index, row) in rows.enumerated() where load != nil {
+    for (index, row) in rows.enumerated() {
       if !retained.contains(index) {
-        if row.picture.image != nil || row.requested != nil { releasePicture(row) }
+        removeThumbnails(from: row)
+        if load != nil && (row.picture.image != nil || row.requested != nil) { releasePicture(row) }
       } else if row.fullSize, index != focused {
         row.loading?.cancel()
         row.loading = nil
@@ -557,7 +571,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     for index in inView {
       let row = rows[index]
-      let photo = row.dish.photo
+      let photo = row.selected
+      if row.thumbnails == nil, row.dish.additionalPhotos?.isEmpty == false {
+        showThumbnails(on: row)
+      }
       guard photo.state != .none else { continue }
       // Keep the standard image available when the focused print leaves the center.
       let full =
@@ -580,7 +597,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           // The list has usually shown this photo already. Its small print stands in for the large
           // one, so that a page growing out of a photo never turns into the waiting mark.
           if !full, row?.picture.image == nil, let small = await load(photo, .tray),
-            let self, let row, !Task.isCancelled, row.dish.photo.id == photo.id
+            let self, let row, !Task.isCancelled, row.selected.id == photo.id
           {
             updatePhoto(row, result: small)
             refreshWaitingCaption()
@@ -592,7 +609,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         } else {
           result = nil
         }
-        guard let self, let row, !Task.isCancelled, row.dish.photo.id == photo.id else { return }
+        guard let self, let row, !Task.isCancelled, row.selected.id == photo.id else { return }
         row.loading = nil
         if let result {
           if !full { row.standard = result }
@@ -616,6 +633,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let alpha =
         item == nil || item == row.id ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity
       row.photo.alpha = alpha
+      row.thumbnails?.view.isHidden = item != nil
       row.words.view.alpha = alpha
       row.badge.alpha = item == nil ? 1 : 0
     }
@@ -639,7 +657,87 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     guard let row = rows.first(where: { $0.id == id }), row.photo.isEnabled,
       let source = photoRect(id, in: nil)
     else { return }
-    actions.photo(meal, row.dish, source, { [weak self] in self?.photoRect(id, in: nil) })
+    var dish = row.dish
+    dish.photoSelection = row.selected.id
+    actions.photo(
+      meal, dish, source, { [weak self] in self?.photoRect(id, in: nil) },
+      { [weak self, weak row] photoID in
+        if let self, let row { choosePhoto(photoID, on: row) }
+      })
+  }
+
+  @objc private func reloadVisiblePhotos() {
+    for row in rows { row.requested = nil }
+    guard viewIfLoaded?.window != nil else { return }
+    updateLoads()
+  }
+
+  private func showThumbnails(on row: Row) {
+    let photos = row.dish.photos
+    guard photos.count > 1 else {
+      removeThumbnails(from: row)
+      return
+    }
+    let prints = photos.map { photo in
+      let key = row.thumbKeys[photo.id] ?? UUID()
+      row.thumbKeys[photo.id] = key
+      var print = RecordMealPrint(
+        id: key, time: "", photoID: UUID(uuidString: photo.id),
+        photoWait: photo.state == .ready ? nil : photo.state, name: row.dish.name ?? "",
+        image: load == nil ? image(photo, true)?.cgImage : nil,
+        originalRevision: photo.originalRevision)
+      if let load { print.thumbnail = { await load(photo, .tray)?.image } }
+      return print
+    }
+    let selected = row.thumbKeys[row.selected.id]
+    let content = AnyView(
+      RecordPhotoThumbs(
+        photos: prints, selected: selected,
+        select: { [weak self, weak row] index in
+          if let self, let row { choosePhoto(photos[index].id, on: row) }
+        },
+        more: { [weak self, weak row] index in
+          guard let self, let row else { return }
+          choosePhoto(photos[index].id, on: row)
+          openPhoto(row.id)
+        }))
+    if let thumbnails = row.thumbnails {
+      thumbnails.rootView = content
+    } else {
+      let thumbnails = UIHostingController(rootView: content)
+      row.thumbnails = thumbnails
+      install(thumbnails, in: scroll)
+      thumbnails.view.isHidden = actions.feelingItem(feelingSurface) != nil
+    }
+    layoutThumbnails(on: row)
+  }
+
+  private func choosePhoto(_ photoID: String, on row: Row) {
+    guard row.selected.id != photoID, row.dish.photos.contains(where: { $0.id == photoID }) else {
+      return
+    }
+    row.shown = photoID
+    releasePicture(row)
+    if load == nil, row.selected.state == .ready, let image = image(row.selected, false)?.cgImage {
+      updatePhoto(row, result: .init(image: image))
+    }
+    showThumbnails(on: row)
+    updateLoads()
+  }
+
+  private func layoutThumbnails(on row: Row) {
+    row.thumbnails?.view.frame = CGRect(
+      x: Tokens.Layout.screenMargin,
+      y: row.photo.frame.maxY - RecordPhotoThumbs.side - Tokens.Space.space4,
+      width: RecordPhotoThumbs.width(for: row.dish.photos.count), height: RecordPhotoThumbs.side)
+  }
+
+  private func removeThumbnails(from row: Row) {
+    guard let thumbnails = row.thumbnails else { return }
+    thumbnails.willMove(toParent: nil)
+    thumbnails.view.removeFromSuperview()
+    thumbnails.removeFromParent()
+    row.thumbnails = nil
   }
 
   private func toTop() {
@@ -782,6 +880,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let depth = width / row.ratio
       row.photo.frame = CGRect(x: 0, y: y, width: width, height: depth)
       row.picture.frame = row.photo.bounds
+      layoutThumbnails(on: row)
       row.watermark.frame = DaysWaitingPhoto.markFrame(in: row.photo.bounds)
       row.status?.view.frame = row.photo.bounds
       row.badge.frame = CGRect(x: width - 36, y: max(0, depth - 36), width: 28, height: 28)

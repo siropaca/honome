@@ -241,6 +241,7 @@ final class RecordDishWindow {
         unreadable = true
       }
       if restoring, saved == nil { return .missing }
+      if saved == nil, let live, live.itemID != item { return .retry }
       guard var payload = saved?.payload ?? live.map(RecordEditDraftPayload.init(start:)) else {
         if !restoring { problem = .gone }
         return .missing
@@ -276,10 +277,29 @@ final class RecordDishWindow {
 
   /// Reads the bitmap the sheet has cached, so the card can rise with its photo in place.
   private func photo(of item: UUID, in snapshot: RecordSnapshot?) async -> RecordMealPrint? {
-    guard let liveItem = snapshot?.sheet?.items.first(where: { $0.id == item }) else { return nil }
-    var print = RecordMealPrint(item: liveItem, band: band)
+    guard var print = cardPrint(of: item, in: snapshot) else { return nil }
     print.image = await print.thumbnail?()
+    if !print.gallery.isEmpty { print.gallery[0].image = print.image }
     return print
+  }
+
+  private func cardPrint(of item: UUID, in snapshot: RecordSnapshot?) -> RecordMealPrint? {
+    guard let items = snapshot?.sheet?.items else { return nil }
+    if let liveItem = items.first(where: { $0.id == item }) {
+      let gallery = RecordMealPrint.gallery(for: liveItem, band: band)
+      var print =
+        liveItem.photos.first.map { RecordMealPrint.print(for: $0, in: liveItem, band: band) }
+        ?? RecordMealPrint(item: liveItem, band: band)
+      print.gallery = gallery
+      return print
+    }
+    // The opened lead can become a member of another group. The draft still belongs to it.
+    for group in items {
+      if let source = group.photos.first(where: { $0.itemID == item }) {
+        return RecordMealPrint.print(for: source, in: group, band: band)
+      }
+    }
+    return nil
   }
 
   private func present(
@@ -287,15 +307,14 @@ final class RecordDishWindow {
     unreadable: Bool = false
   ) {
     session = current
-    let item = current.item
-    let liveItem = snapshot?.sheet?.items.first { $0.id == item }
-    visiblePhoto = liveItem?.photoID
+    visiblePhoto = photo?.photoID
     let request = DishCardRequest(
-      photo: photo ?? RecordMealPrint(id: item, time: ""),
+      photo: photo ?? RecordMealPrint(id: current.item, time: ""),
       initial: current.latest,
       original: current.original,
       problem: snapshot == nil ? .gone : unreadable ? .draftUnreadable : nil,
       itemGone: snapshot == nil, handle: DishCardHandle(),
+      photoChosen: { [weak self] id in self?.visiblePhoto = id },
       draftChanged: { draft in _ = await current.persist(draft) },
       park: { draft in await current.persist(draft) },
       save: { [weak self] draft, pressedAt in
@@ -387,9 +406,18 @@ final class RecordDishWindow {
   private func apply(_ snapshot: RecordSnapshot?, to requestID: UUID) {
     guard var request = card, request.id == requestID else { return }
     request.itemGone = snapshot == nil
-    let photo = snapshot?.sheet?.items.first { $0.id == request.photo?.id }
-    request.photo?.originalRevision = photo?.originalRevision
-    visiblePhoto = photo?.photoID
+    if let session, var photo = cardPrint(of: session.item, in: snapshot) {
+      if request.photo?.photoID == photo.photoID {
+        photo.image = request.photo?.image
+        if !photo.gallery.isEmpty { photo.gallery[0].image = photo.image }
+      }
+      if !photo.gallery.contains(where: { $0.photoID == visiblePhoto }) {
+        visiblePhoto = photo.photoID
+      }
+      request.photo = photo
+    } else {
+      visiblePhoto = nil
+    }
     card = request
     if let controller = request.handle?.controller, !controller.isClosing {
       controller.update(request, environment: controller.appearance)
