@@ -55,7 +55,7 @@ Mac と Xcode (版は [`.xcode-version`](../../.xcode-version)) が要る。依�
 
 ## ようこその映像を焼く
 
-トースト、紅茶、スープの順に動画を渡す。器を置く前の卓は、スープの動画の頭のコマ (`welcomeFilm` の `quietTable.at`) から取る。別に撮った卓の画像を使うときは、4 つ目に渡す。素材の動画は、共有の [`welcomeFilm`](../../packages/design/src/welcomeFilm.ts) にある記録の瞬間と、その前後の区間を含むようにする。スープと卓は同じ構図にする。いまの素材は Pexels の動画で、URL は [`apps/spec/src/mock/welcome.ts`](../../apps/spec/src/mock/welcome.ts) にある。
+トースト、紅茶、スープの順に動画を渡す。器を置く前の卓は、スープの動画の頭のコマ (`welcomeFilm` の `quietTable.at`) から取る。別に撮った卓の画像を使うときは、4 つ目に渡す。素材の動画は、共有の [`welcomeFilm`](../../packages/design/src/welcomeFilm.ts) にある記録の瞬間と、その前後の区間を含むようにする。スープと卓は同じ構図にする。いまの素材は Pexels の動画で、元の動画は [トースト](https://videos.pexels.com/video-files/5463646/5463646-hd_720_1280_25fps.mp4)、[紅茶](https://videos.pexels.com/video-files/14461052/14461052-hd_720_1280_25fps.mp4)、[スープ](https://videos.pexels.com/video-files/5950767/5950767-hd_720_1280_30fps.mp4)。
 
 ```sh
 mise exec -- task film:ios -- toast.mp4 tea.mp4 soup.mp4
@@ -122,7 +122,7 @@ task test:ios:regions:national
 
 ## 段のスクショを撮る
 
-`task stage:shoot-ios -- <段> [id ...]` で、段のパターン (`docs/stages/<段>/stage.json`) を、このアプリからシミュレータで撮り、`docs/stages/<段>/shots/impl/<id>.jpg` に置く。道具は `Scripts/shoot-ios.ts`、撮り方はスキル `stage-flow` の「置き場と道具」、道具の動きと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「パターンを id で開く方法」。数分かかる。
+`task stage:shoot-ios -- <段> [id ...] [--to mock|impl]` で、段のパターン (`docs/stages/<段>/stage.json`) を、このアプリからシミュレータで撮り、`docs/stages/<段>/shots/<mock|impl>/<id>.jpg` に置く。出力先の既定は `impl`。デザイン工程で撮るときは `--to mock` を指定する。道具は `Scripts/shoot-ios.ts`、撮り方はスキル `stage-flow` の「置き場と道具」、道具の動きと理由は [`docs/tech/ios.md`](../../docs/tech/ios.md) の「パターンを id で開く方法」。数分かかる。
 
 - 開発用の版を Release でビルドし (`--no-build` で前のビルドを使う)、パターンの道筋を `-route` で開いて撮る
 - iPhone Duo の閉じ方と開き方、ホーム画面のアプリのアイコンへの移り方は、UI テスト (`HONOMEUITests/ScreenshotTools.swift`) で行う。これらのテストは、道具が環境の値を渡したときだけ動き、ふだんの UI テストでは飛ばす

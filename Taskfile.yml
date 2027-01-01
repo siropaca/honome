@@ -34,12 +34,6 @@ tasks:
     cmds:
       - pnpm exec expo start --web
 
-  spec:
-    desc: 仕様のモックを web で動かす (port 8082)。/gallery で段のパターンの一覧
-    dir: apps/spec
-    cmds:
-      - pnpm exec expo start --web --port 8082
-
   ios:
     desc: モック (Expo のアプリ) を iOS シミュレータで動かす
     dir: apps/mobile
@@ -219,13 +213,8 @@ tasks:
     cmds:
       - pnpm -r typecheck
 
-  stage:shoot:
-    desc: 段のパターンのスクショを、仕様のモックから撮る (例 task stage:shoot -- 1、id を足すとその id だけ)
-    cmds:
-      - node .claude/skills/stage-flow/scripts/shoot.mjs {{.CLI_ARGS}}
-
   stage:shoot-ios:
-    desc: 段のパターンのスクショを、iOS のアプリからシミュレータで撮る (例 task stage:shoot-ios -- 0、id を足すとその id だけ。数分かかる)
+    desc: 段のパターンのスクショを、iOS のアプリからシミュレータで撮る (例 task stage:shoot-ios -- 0 --to mock。既定は impl。id を足すとその id だけ。数分かかる)
     cmds:
       - node apps/ios/Scripts/shoot-ios.ts {{.CLI_ARGS}}
 

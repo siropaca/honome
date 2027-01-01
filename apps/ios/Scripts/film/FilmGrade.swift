@@ -1,6 +1,6 @@
 import CoreImage
 
-/// The grading of the spec mock's films (`filmGrade` in apps/spec), with the arithmetic of the CSS
+/// Grades the welcome films using the arithmetic of the CSS
 /// filter functions: every step works on the sRGB values as they are, not on linear light, and is
 /// clamped before the next one. `FilmRaster.context` works in sRGB for the same reason.
 enum FilmGrade {

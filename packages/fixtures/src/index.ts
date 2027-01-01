@@ -1,11 +1,10 @@
 /**
- * The Google accounts of the mock: made-up people, shown on the stand-in of Google's page and
- * wherever the account signed in with is shown. Not the app's words (@honome/copy): in the app
- * they come from Google.
+ * Made-up Google accounts for development fixtures and server tests. The app receives the
+ * signed-in account from Google.
  */
 
 /** One Google account, as Google's page lists it. */
-export interface MockAccount {
+interface MockAccount {
   /** The name Google shows on its page (HONOME does not keep it). */
   readonly name: string
   readonly email: string
@@ -33,12 +32,6 @@ export const longAccount: MockAccount = {
   email: 'misaki.hinata.tabearuki.kiroku.2026@gmail.com',
   tint: '#7B5E9E',
 }
-
-/** The accounts Google's page lists, in its order. */
-export const accountsOnPhone: readonly MockAccount[] = [
-  mainAccount,
-  otherAccount,
-]
 
 /** The version of the build the mock stands in for (shown on the update screen). */
 export const mockVersion = '0.1（478）'

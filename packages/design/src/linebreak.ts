@@ -193,7 +193,7 @@ export function breakName(
 }
 
 /** The result of fitting a name in a box. */
-export interface FittedName {
+interface FittedName {
   readonly lines: readonly string[]
   readonly fontSize: number
   /** True when the name did not fit even at the smallest size and was cut. */

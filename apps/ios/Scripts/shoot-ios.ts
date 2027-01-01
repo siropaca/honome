@@ -1,16 +1,14 @@
 /**
- * Takes the screenshots of a stage's patterns from the iOS app on the iOS simulators, as
- * shoot.mjs takes them from the spec mock (docs/tech/ios.md "パターンを id で開く方法").
+ * Takes screenshots of a stage's patterns from the iOS app on the iOS simulators.
  * Needs a Mac with Xcode; runs on Node's own type stripping, with Node, xcodebuild and xcrun
  * only (no packages). Takes minutes: an agent runs it in the background.
  *
- *   node apps/ios/Scripts/shoot-ios.ts <stage number | stage folder> [id ...] [--no-build]
+ *   node apps/ios/Scripts/shoot-ios.ts <stage number | stage folder> [id ...] [--to mock|impl] [--no-build]
  *
  * - Each shot of stage.json (mock.groups[].shots[], or only the ids given) is opened in the
  *   development build with the launch argument `-route <path>` (and `-route-stage 6` for stage 6), and saved as
- *   docs/stages/<stage>/shots/impl/<id>.jpg at the size of the mock's shot. What a shot asks of
- *   the screen (device, theme, text size) is read by the stage tools' shotSettings (build.mjs),
- *   as the mock's shooter reads it.
+ *   docs/stages/<stage>/shots/<to>/<id>.jpg. The default is impl. Use --to mock for
+ *   design screenshots. The device, theme and text size come from shotSettings (build.mjs).
  * - The app is built from this checkout in the Release configuration of the development
  *   destination (only the development builds read `-route`), for the simulator, unsigned.
  *   --no-build takes this checkout's last build again.
@@ -110,7 +108,7 @@ export const DUO_FORMS: Readonly<Record<string, DuoForm>> = {
   'duo-book': { posture: 'book', display: 3 },
 }
 
-/** The text sizes of the spec mock (TEXT_SIZES) as `simctl ui content_size` names them. */
+/** The stage manifest's text sizes as `simctl ui content_size` names them. */
 export const CONTENT_SIZES: Readonly<Record<string, string>> = {
   xs: 'extra-small',
   s: 'small',
@@ -139,7 +137,7 @@ const STATUS_BAR = [
   ['--batteryLevel', '100'],
 ].flat()
 
-/** The path of the spec mock's shot of the home screen. */
+/** The route for the home screen screenshot. */
 export const HOME_ROUTE = '/app-icon'
 
 /** How often the screen is looked at for it to settle, for how long, and how many the same. */
@@ -879,10 +877,17 @@ async function deleteSimulator(sim: Simulator): Promise<void> {
  * @returns The exit code.
  */
 async function main(argv: readonly string[]): Promise<number> {
-  const args = parseShootArgs(argv, { flags: ['--no-build'] })
+  const args = parseShootArgs(argv, {
+    values: ['--to'],
+    flags: ['--no-build'],
+  })
+  const destination = args.values['--to'] ?? 'impl'
+  if (destination !== 'mock' && destination !== 'impl')
+    throw new Error('--to must be mock or impl')
   const dir = stageDir(args.stage)
   const stage = readStage(dir)
-  const excluded = Object.keys(stage.impl?.skip ?? {})
+  const excluded =
+    destination === 'impl' ? Object.keys(stage.impl?.skip ?? {}) : []
   const requestedSkip = args.ids.find((id) => excluded.includes(id))
   if (requestedSkip)
     throw new Error(`iOS screenshot excluded for "${requestedSkip}"`)
@@ -906,7 +911,8 @@ async function main(argv: readonly string[]): Promise<number> {
       ios: await sdkVersion('iphonesimulator'),
       simulators: new Map(),
     }
-    const outDir = process.env.HONOME_SHOT_OUTPUT ?? join(dir, 'shots', 'impl')
+    const outDir =
+      process.env.HONOME_SHOT_OUTPUT ?? join(dir, 'shots', destination)
     mkdirSync(outDir, { recursive: true })
     try {
       for (const planned of plan) {
@@ -916,13 +922,16 @@ async function main(argv: readonly string[]): Promise<number> {
           join(outDir, `${planned.shot.id}.jpg`),
           stage.stage,
         )
-        console.log(`shots/impl/${planned.shot.id}.jpg`)
+        console.log(`shots/${destination}/${planned.shot.id}.jpg`)
       }
     } finally {
       for (const sim of state.simulators.values()) await deleteSimulator(sim)
     }
+    const commit = built.commit.replace(/^(\w{7})\w*/, '$1')
     console.log(
-      `impl.commit ${built.commit.replace(/^(\w{7})\w*/, '$1')}, impl.build ${built.number}`,
+      destination === 'mock'
+        ? `mock.commit ${commit}`
+        : `impl.commit ${commit}, impl.build ${built.number}`,
     )
     return 0
   } finally {

@@ -516,7 +516,7 @@ function scope() {
 /** Renders the mock panel. */
 function mock() {
   const p = ph('mock')
-  const meta = [p.commit ? `撮ったコミット ${esc(p.commit)}` : '', p.url ? `<a href="${esc(p.url)}">モックを開く</a>` : ''].filter(Boolean).join('</span><span>')
+  const meta = p.commit ? `撮ったコミット ${esc(p.commit)}` : ''
   return head('mock', p) + (meta ? `<p class="meta"><span>${meta}</span></p>` : '') + gallery('mock') + answers('mock')
 }
 

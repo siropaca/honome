@@ -77,9 +77,8 @@ export function readStage(dir) {
  */
 
 /**
- * Screen sizes in points, from docs/adr/0005-devices-and-layouts.md. Both shooters take their
- * shots at SCALE times these: shoot.mjs from the spec mock, apps/ios/Scripts/shoot-ios.ts from
- * the iOS app.
+ * Screen sizes in points, from docs/adr/0005-devices-and-layouts.md. The iOS shooter
+ * takes screenshots at SCALE times these dimensions.
  * @type {Readonly<Record<string, { readonly width: number, readonly height: number }>>}
  */
 export const DEVICES = {
@@ -93,7 +92,7 @@ export const DEVICES = {
 }
 /** How many pixels a shot has for each point of its device. */
 export const SCALE = 2
-/** The text sizes of the spec mock (apps/spec/src/theme/textSize.ts); `l` is the default. */
+/** The text sizes accepted in stage paths; `l` is the default. */
 export const TEXT_SIZES = [
   'xs',
   's',
@@ -112,8 +111,7 @@ export const TEXT_SIZES = [
 export const THEMES = ['light', 'dark']
 
 /**
- * What a shot asks of the screen it is taken on. Read in one place (shotSettings) for both
- * shooters, so that the mock and the iOS app are taken the same way.
+ * The settings used for an iOS screenshot.
  * @typedef {object} ShotSettings
  * @property {string} id the pattern's id
  * @property {string} path the path with its query, opened as it is
@@ -123,13 +121,12 @@ export const THEMES = ['light', 'dark']
  * @property {string} text a text size of TEXT_SIZES
  * @property {number | undefined} wait the time to give the screen before it is taken, in
  *   milliseconds, when the shot sets it
- * @property {string[]} taps the testIDs pressed on it, in any of the flows it stands in
  */
 
 /**
  * Reads what a shot asks of the screen: its device, theme and text size. The device and the
  * theme may be written as the shot's field, in the path's query, or both (stage.json writes
- * both, so that the mock page and the shooter agree); when both are written they must agree.
+ * both). When both are written they must agree.
  * The text size is read from the query alone (`text=xxxl`).
  * @param {Shot} shot a shot of stage.json, with a path
  * @returns {ShotSettings} the settings
@@ -172,7 +169,6 @@ export function shotSettings(shot) {
     theme,
     text,
     wait: shot.wait,
-    taps: shot.tap ?? [],
   }
 }
 
@@ -203,39 +199,30 @@ export function pickShots(stage, ids) {
   const picked = new Map()
   for (const shot of shots) {
     if (ids.length && !ids.includes(shot.id)) continue
-    const settings = shotSettings(shot)
-    const before = picked.get(shot.id)
-    picked.set(shot.id, {
-      ...settings,
-      taps: [...new Set([...(before?.taps ?? []), ...settings.taps])],
-    })
+    picked.set(shot.id, shotSettings(shot))
   }
   if (!picked.size) throw new Error('no shots with a path in stage.json')
   return [...picked.values()]
 }
 
-/** Where the shooter writes the places of what is pressed, by shot and testID. */
-export const TAPS_FILE = path.join('shots', 'mock', 'taps.json')
-
 /**
- * Reads where the pressed parts lie on the mock's shots.
+ * Reads tap positions saved with older design screenshots.
  * @param {string} dir stage folder
  * @returns {Record<string, Record<string, number[]>>} by shot id and testID: left, top, width and
  *   height, in percent of the screen
  */
-export function readTaps(dir) {
-  const file = path.join(dir, TAPS_FILE)
+function readTaps(dir) {
+  const file = path.join(dir, 'shots', 'mock', 'taps.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 }
 
 /**
- * Reads a shooter's command line: the stage (its number or folder), then the ids of the shots
- * to take (none takes them all), and the options. Both shooters read it the same way
- * (`<stage> [id ...]`). An option the shooter does not know is refused, so that a misspelt one
- * does not quietly take every shot.
+ * Reads the screenshot tool's command line: the stage (its number or folder), then the ids of the shots
+ * to take (none takes them all), and the options. Misspelled options are refused so they cannot
+ * quietly trigger a capture of every shot.
  * @param {readonly string[]} args the arguments
  * @param {{ values?: readonly string[], flags?: readonly string[] }} [known] the options that
- *   take a value (`--base <url>`), and those that do not (`--no-build`)
+ *   take a value (`--to mock`), and those that do not (`--no-build`)
  * @returns {{ stage: string, ids: string[], values: Record<string, string>, flags: string[] }}
  *   what it asks for
  * @throws {Error} when the stage is missing, an option is unknown, or a value is missing
@@ -314,7 +301,6 @@ function check(stage, dir) {
       warn.push(`${key} is ok but has no ok date`)
   }
   const seen = new Map()
-  const taps = readTaps(dir)
   for (const shot of allShots(stage)) {
     if (shot.path) {
       try {
@@ -330,9 +316,6 @@ function check(stage, dir) {
     if (seen.has(shot.id) && seen.get(shot.id) !== shot.path)
       warn.push(`shot id "${shot.id}" is used for two paths`)
     seen.set(shot.id, shot.path)
-    for (const tap of shot.tap ?? [])
-      if (!taps[shot.id]?.[tap])
-        warn.push(`"${tap}" was not found on "${shot.id}"; shoot it again`)
     if ([...(shot.caption ?? '')].length > CAPTION_MAX)
       warn.push(
         `caption of "${shot.id}" is longer than ${CAPTION_MAX} characters`,
@@ -402,10 +385,6 @@ function check(stage, dir) {
       warn.push('scope.swaps has more than 3 stages')
     if (!stage.scope?.recommend) warn.push('scope.recommend is empty')
   }
-  if (shown(stage, 'mock') && /:8081\b/.test(stage.mock?.base ?? ''))
-    warn.push(
-      'mock.base points at the v0.1 prototype (8081), not the spec mock',
-    )
   if (shown(stage, 'tech')) {
     const techPath = path.join(dir, 'tech.html')
     const tech = existsSync(techPath) ? readFileSync(techPath, 'utf8') : ''

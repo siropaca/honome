@@ -22,8 +22,6 @@ dist/
 .expo/
 apps/mobile/ios/
 apps/mobile/android/
-apps/spec/ios/
-apps/spec/android/
 
 # Xcode と Swift Package Manager
 xcuserdata/

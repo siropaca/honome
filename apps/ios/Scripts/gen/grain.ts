@@ -1,11 +1,9 @@
 /**
- * The paper's grain (紙の肌理) as PNG tiles: the same filter the spec mock draws
- * (apps/spec/src/components/PaperGrain.tsx), computed here in Node so every Mac writes the same
+ * The paper's grain (紙の肌理) as PNG tiles, computed in Node so every Mac writes the same
  * bytes without a drawing tool. feTurbulence follows the reference code of the SVG 1.1
  * specification (15.15 Filter primitive 'feTurbulence'), with stitched tiles; then
  * feColorMatrix saturate 0 and the linear feComponentTransfer that stretches the gray around
- * its middle, all in sRGB as the mock's filter is. Each pixel is sampled where Chromium samples
- * it, so the tiles look as the mock does at 2x and 3x.
+ * its middle, all in sRGB. Pixel sampling matches Chromium's SVG filter at 2x and 3x.
  */
 
 import { join } from 'node:path'

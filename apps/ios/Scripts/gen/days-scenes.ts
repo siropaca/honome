@@ -9,40 +9,22 @@ import { adjacentRecordMeals } from '../../../../packages/domain/src/adjacentRec
 import { dayStartHour } from '../../../../packages/domain/src/dates.ts'
 import { mealMemoExcerpt } from '../../../../packages/domain/src/mealMemos.ts'
 import { pairNameChoices } from '../../../../packages/domain/src/recordArrangements.ts'
-import {
-  openArrangement,
-  partsOf,
-  placesToChoose,
-} from '../../../spec/src/mock/arrange.ts'
-import { arrangeScenes } from '../../../spec/src/mock/arrangeScenes.ts'
-import {
-  type DaysStart,
-  daysScenes,
-  exampleMeals,
-} from '../../../spec/src/mock/dayScenes.ts'
-import { dishEditScenes } from '../../../spec/src/mock/dishEditScenes.ts'
+import { iosRoot, writeOut } from './output.ts'
+import { openArrangement, partsOf, placesToChoose } from './scenes/arrange.ts'
+import { arrangeScenes } from './scenes/arrangeScenes.ts'
+import { dayWords, groupDays, receivedPhotos } from './scenes/dayGroups.ts'
+import { type DaysStart, daysScenes, exampleMeals } from './scenes/dayScenes.ts'
+import { dishEditScenes } from './scenes/dishEditScenes.ts'
+import { mealPlaceName, mealTime } from './scenes/placeWords.ts'
 import {
   type Dish,
   type Meal,
   mealKey,
   type Records,
-} from '../../../spec/src/mock/records.ts'
-import { daysScenes as removalScenes } from '../../../spec/src/mock/removeScenes.ts'
-import type { SyncState } from '../../../spec/src/mock/sync.ts'
-import {
-  syncScenes,
-  syncSettingsScenes,
-} from '../../../spec/src/mock/syncScenes.ts'
-import {
-  dayWords,
-  groupDays,
-  receivedPhotos,
-} from '../../../spec/src/screens/days/dayGroups.ts'
-import {
-  mealPlaceName,
-  mealTime,
-} from '../../../spec/src/screens/record/placeWords.ts'
-import { iosRoot, writeOut } from './output.ts'
+} from './scenes/records.ts'
+import { removalScenes } from './scenes/removeScenes.ts'
+import type { SyncState } from './scenes/sync.ts'
+import { syncScenes, syncSettingsScenes } from './scenes/syncScenes.ts'
 
 /** The samples of the iOS app have a photo in every dish until it can show one without. */
 function photoKey(dish: Dish) {
@@ -50,6 +32,7 @@ function photoKey(dish: Dish) {
   return dish.photo.key
 }
 
+/** Serializes a meal and the photo state of each dish it contains. */
 function mealRow(
   meal: Meal,
   received?: ReadonlySet<string>,
@@ -89,6 +72,7 @@ function mealRow(
   }
 }
 
+/** Builds the list, synchronization state and starting controls for a fixture. */
 function scene(
   records: Partial<Records>,
   start?: DaysStart,
@@ -177,6 +161,7 @@ const photos = [
 
 type StageSixShot = { id: string; path: string; caption: string }
 
+/** Chooses the surface the editing pattern opens on. */
 function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
   if (records.arranging) return 'arrange'
   if (records.open === 'mealPlace' || records.mealRemoval?.layer === 'place')
@@ -191,6 +176,7 @@ function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
   return records.mealSelection ? 'review' : 'list'
 }
 
+/** Serializes the choices and adjacent meals available in an arrangement. */
 function stageSixArrangement(
   records: Partial<Records>,
   start = records.arranging,
@@ -203,6 +189,7 @@ function stageSixArrangement(
   if (!arrangement) throw new Error(`Missing arrangement meal ${start.mealId}`)
   const offsetMinutes = 9 * 60
   const { y, m, d } = arrangement.date
+  /** Converts a fixture clock time to an instant using the record day's cutoff. */
   const atMs = (time: string) => {
     const [hour = 0, minute = 0] = time.split(':').map(Number)
     const date = d + (hour < dayStartHour ? 1 : 0)
@@ -217,6 +204,7 @@ function stageSixArrangement(
       offsetMinutes,
     })),
   })
+  /** Builds the adjacent-meal entry and indicates whether it needs a place choice. */
   const neighbor = (id: string | null) => {
     const meal = arrangement.meals.find((meal) => mealKey(meal) === id)
     return meal
@@ -264,6 +252,7 @@ function stageSixArrangement(
   }
 }
 
+/** Builds a stage 6 fixture, including the state of its editing surface. */
 function stageSixScene(records: Partial<Records>, start?: DaysStart) {
   const meals = [
     ...(records.meal ? [records.meal] : []),
@@ -337,6 +326,7 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
   }
 }
 
+/** Builds stage 6 fixtures for every route in the stage manifest. */
 export function stageSixDaysFixtures() {
   const stage = readStage(stageDir('6')) as {
     mock: { groups: { hidden?: boolean; shots: StageSixShot[] }[] }
@@ -366,6 +356,7 @@ export function stageSixDaysFixtures() {
   return { groups, scenes }
 }
 
+/** Serializes the days, removal and sync fixtures for the iOS app. */
 export function daysScenesJSON(): string {
   const scenes = Object.fromEntries(
     Object.entries(daysScenes).map(([name, value]) => {
@@ -402,12 +393,10 @@ export function daysScenesJSON(): string {
     scenes[key] = scene(fixture.records, undefined, false, false, fixture.sync)
   }
   const settings = Object.fromEntries(
-    Object.entries(syncSettingsScenes)
-      .filter(([key]) => key !== 'sync-waiting-down')
-      .map(([key, fixture]) => [
-        key,
-        scene(fixture.records, undefined, false, false, fixture.sync),
-      ]),
+    Object.entries(syncSettingsScenes).map(([key, fixture]) => [
+      key,
+      scene(fixture.records, undefined, false, false, fixture.sync),
+    ]),
   )
   const example = groupDays(exampleMeals).map(({ key, day, meals }) => ({
     id: key,
@@ -422,6 +411,7 @@ export const daysSceneFile = join(
   'HONOME/Internal/Generated/DaysPatternData.swift',
 )
 
+/** Wraps the fixture JSON in its generated Swift declarations. */
 export function daysScenesSwift(): string {
   const json = daysScenesJSON().trim()
   const example = JSON.stringify(JSON.parse(json).example)

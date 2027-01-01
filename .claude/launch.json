@@ -70,16 +70,6 @@
       ],
       "port": 8081,
       "url": "http://localhost:8081"
-    },
-    {
-      "name": "spec-web",
-      "runtimeExecutable": "sh",
-      "runtimeArgs": [
-        "-c",
-        "cd apps/spec && EXPO_NO_TELEMETRY=1 pnpm exec expo start --web --port 8082"
-      ],
-      "port": 8082,
-      "url": "http://localhost:8082"
     }
   ]
 }

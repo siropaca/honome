@@ -127,7 +127,7 @@ struct NowStrip: View {
 /// from 段 2; until then it does nothing when pressed, and gives no touch feedback either, since
 /// nothing moves. The button shows its name in the large content
 /// viewer at the largest text sizes, since its size does not grow with the text.
-/// It is drawn as the spec mock draws it (apps/spec/src/shell/Strip.tsx): a gold circle with a
+/// It is drawn as a gold circle with a
 /// thin light line just inside its edge, casting a shadow of ink.
 struct StripAddCenter: PreferenceKey {
   static let defaultValue: CGPoint? = nil

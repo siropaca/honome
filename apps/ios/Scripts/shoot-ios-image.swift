@@ -12,7 +12,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The JPEG quality of the spec mock's shots (shoot.mjs saves them at 82).
+/// The JPEG quality for stage screenshots.
 let quality = 0.82
 
 /// Stops with a message.

@@ -10,13 +10,10 @@ import { draftThreeBundle, draftThreePrivacy } from './legal-draft-3.ts'
 export { draftThreeBundle, draftThreePrivacy } from './legal-draft-3.ts'
 
 /**
- * 言葉の元: every word the app shows, in one place. The spec mock (apps/spec) reads
- * it as it is, and the iOS app reads it through the String Catalogs that apps/ios/Scripts/gen-ios.ts
- * writes from `copyTable`, so both say the same words. The rules for the words are in AGENTS.md
- * ("アプリの中の言葉") and their setting in docs/design/direction.md ("組版"). The mock's own tools
- * (the desk view's switches, the gallery) are not the app and keep their words apart
- * (apps/spec/src/frame/labels.ts), and so do the development build's own screens
- * (`developmentCopy`).
+ * The app's words are defined here. The iOS app reads the String Catalogs generated from
+ * `copyTable` by apps/ios/Scripts/gen-ios.ts. AGENTS.md ("アプリの中の言葉") defines the rules
+ * for the wording, and docs/design/direction.md ("組版") defines its typography.
+ * Development screens use `developmentCopy`.
  */
 export const copy = {
   /**
@@ -495,8 +492,7 @@ export const copy = {
   welcome: {
     /**
      * The three sample records, over two days, each set over its film when it comes to rest:
-     * when and where on one line, what under it (the day and the time are numbers,
-     * apps/spec/src/mock/welcome.ts). Home, a café and a bistro, a dish and a drink on its own;
+     * when and where on one line, what under it. Home, a café and a bistro, a dish and a drink on its own;
      * the places' names are made up, and the dishes are named as a menu might name them
      * (作り手の判断、2026-12-21).
      */

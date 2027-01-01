@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  accountsOnPhone,
   longAccount,
   mainAccount,
   mockVersion,
@@ -10,8 +9,7 @@ import {
   samplePhotoUri,
 } from './index.ts'
 
-test('the three example accounts have distinct addresses and the chooser keeps its order', () => {
-  assert.deepEqual(accountsOnPhone, [mainAccount, otherAccount])
+test('the three example accounts have distinct addresses', () => {
   assert.equal(
     new Set([mainAccount.email, otherAccount.email, longAccount.email]).size,
     3,

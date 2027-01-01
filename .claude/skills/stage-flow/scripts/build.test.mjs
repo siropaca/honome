@@ -1,4 +1,4 @@
-// Tests of what both shooters read from stage.json and their command lines (build.mjs).
+// Tests for the stage manifest and the screenshot tool's command line.
 // Run with `node --test .claude/skills/stage-flow/scripts/*.test.mjs` (task test).
 
 import assert from 'node:assert/strict'
@@ -50,14 +50,12 @@ test('a shot asks for its device, theme and text size by its fields or its query
     theme: 'light',
     text: 'l',
     wait: undefined,
-    taps: [],
   })
   assert.deepEqual(
     shotSettings({
       id: 'x',
       path: '/library?device=se&theme=dark&text=xxxl&grain=0',
       wait: 500,
-      taps: [],
     }),
     {
       id: 'x',
@@ -67,10 +65,9 @@ test('a shot asks for its device, theme and text size by its fields or its query
       theme: 'dark',
       text: 'xxxl',
       wait: 500,
-      taps: [],
     },
   )
-  // The field alone, as the mock's shooter read it before.
+  // The fields can also supply the device and theme without query parameters.
   const fields = shotSettings({
     id: 'x',
     path: '/library',
@@ -119,7 +116,7 @@ test('the shots to take are those with a path, all or the ids given, in order', 
   assert.throws(() => pickShots({}, []), /no shots/)
 })
 
-test('a shot that stands in several flows is taken once, with all that is pressed on it', () => {
+test('a shot that stands in several flows is taken once', () => {
   const shot = (/** @type {string[]} */ ...tap) => ({
     id: 'a',
     path: '/a',
@@ -130,10 +127,10 @@ test('a shot that stands in several flows is taken once, with all that is presse
   }
   const picked = pickShots(stage, [])
   assert.equal(picked.length, 1)
-  assert.deepEqual(picked[0]?.taps, ['x', 'y'])
+  assert.equal(picked[0]?.id, 'a')
 })
 
-test('both shooters read their command line the same way', () => {
+test('the screenshot tool reads its stage, ids and options', () => {
   assert.deepEqual(parseShootArgs(['0', 'library-dark', 'launch']), {
     stage: '0',
     ids: ['library-dark', 'launch'],
@@ -141,13 +138,13 @@ test('both shooters read their command line the same way', () => {
     flags: [],
   })
   assert.deepEqual(
-    parseShootArgs(['0', '--base', 'http://localhost:8082', 'a'], {
-      values: ['--base'],
+    parseShootArgs(['0', '--to', 'mock', 'a'], {
+      values: ['--to'],
     }),
     {
       stage: '0',
       ids: ['a'],
-      values: { '--base': 'http://localhost:8082' },
+      values: { '--to': 'mock' },
       flags: [],
     },
   )
@@ -160,7 +157,7 @@ test('both shooters read their command line the same way', () => {
     /unknown option --only/,
   )
   assert.throws(
-    () => parseShootArgs(['0', '--base'], { values: ['--base'] }),
+    () => parseShootArgs(['0', '--to'], { values: ['--to'] }),
     /needs a value/,
   )
   assert.throws(() => parseShootArgs([]), /usage/)
