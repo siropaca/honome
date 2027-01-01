@@ -68,6 +68,8 @@ export const opacity = {
   exampleRecordMinimum: 0.08,
   /** The selected side inside a glass choice. */
   selectedOnGlass: 0.24,
+  /** The OS's own secondary color is too faint for a small line on glass over a photo. */
+  quietOnGlass: 0.75,
   /** Keeps the picture visible under the arrangement selection wash. */
   arrangeSelectedPhoto: 0.32,
   /** Outlines the floating feeling chooser against the page. */

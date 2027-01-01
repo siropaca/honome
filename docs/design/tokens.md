@@ -172,7 +172,7 @@
 | `surfaceShadow.arrangeDock` / `feelingPanel`                           | まとめる・分ける画面の下の面 / 好みを選ぶ面                                   |
 
 - `symbol.photoStatus` は大きく開いた写真の状態を知らせる記号の大きさ。小さいプリントでは `symbol.row` を使う
-- `opacity.selectedOnGlass` は切り替えの選択側の下地。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
+- `opacity.selectedOnGlass` は切り替えの選択側の下地。`quietOnGlass` は写真の上のガラスに載せる小さな行 (日時) の文字の濃さ。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
 - `floatingControl.railButtonStep` は Duo の帯で上下に並ぶ × と ✓ の間隔。カメラのシャッターの輪と押したときの大きさは `cameraShutter`、影は `surfaceShadow.cameraShutter` に置く
 - `photoOverlay.stripPrintSeam` は帯で重なるプリント同士を見分けるための紙色の縁
 - `photoOverlay` は、写真を待つ面の透かしの比率と下限、説明を出す大きさ、写真のない品の枠に名前を収めるための寸法を持つ

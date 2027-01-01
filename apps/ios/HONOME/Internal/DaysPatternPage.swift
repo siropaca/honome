@@ -747,7 +747,8 @@
     /// Makes a print from a sample dish and its first photo.
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
-        id: key(dish.id), hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
+        id: key(dish.id), photoAbsent: dish.photo.state == .none,
+        hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
         photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
         unsent: dish.unsent == true,
         name: dish.name ?? "", feeling: dish.feeling,

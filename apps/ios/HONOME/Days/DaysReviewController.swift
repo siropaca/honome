@@ -430,7 +430,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           .foregroundStyle(meal.placeKind.isMuted ? .secondary : .primary)
           .lineLimit(1)
         Text(verbatim: RecordWords.when(day: day.title, clock: meal.time, style: .compact))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.primary.opacity(Tokens.Opacity.quietOnGlass))
           .textStyle(Tokens.Typography.caption)
           .lineLimit(1)
       }
