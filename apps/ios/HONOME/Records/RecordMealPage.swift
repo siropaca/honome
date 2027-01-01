@@ -448,8 +448,10 @@ struct RecordMealViewer: View {
         let thumbnailHeight = hasThumbnails ? RecordPhotoThumbs.side + thumbnailInset * 2 : 0
         let room = max(0, size.height - top - bottom - thumbnailHeight)
         let width = min(size.width, room * Tokens.Photo.photoCapture)
+        // The viewer hides the clock, which leaves the upright Duo without a safe area at the top.
+        let closeTop = posture == .innerUpright ? max(top, RailPlace.pageTop) : top
         let closeCenter = RailPlace.center(
-          in: size, placement: hasBand ? .duo : .page(edge: .trailing, safeTop: top),
+          in: size, placement: hasBand ? .duo : .page(edge: .trailing, safeTop: closeTop),
           occlusions: regions.occlusions)
         let frame = CGRect(x: 0, y: 0, width: width, height: width / Tokens.Photo.photoCapture)
         let imageSize = photoSize ?? selectedSeed.map { CGSize(width: $0.width, height: $0.height) }

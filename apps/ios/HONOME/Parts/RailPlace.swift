@@ -9,7 +9,7 @@ enum RailPlace {
     case duo
   }
 
-  /// A page beside the rail starts this far down, clear of the display's round corner.
+  /// A Duo page without a safe area at the top starts this far down, clear of the round corner.
   static let pageTop: CGFloat = 24
   /// The width of the rail, which the page leaves free.
   static let width: CGFloat = 84
