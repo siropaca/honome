@@ -107,6 +107,60 @@
       }
     }
 
+    /// The request of a save can fail once while the operations after it go through. By then its
+    /// item has left the meal, which has no other item.
+    @Test func lateSaveAppearsAfterItsItemMovedOutOfAnEmptiedMeal() async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 478))
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "late-save-fixture-" + UUID().uuidString.lowercased()
+      let clock = SeedClock(.now)
+      let left = try await device(
+        root: root.appending(path: "left"), subject: subject, api: client, syncClock: clock)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client, syncClock: clock)
+      try await syncArrangements(left, right)
+      let now = Int64(clock.now().timeIntervalSince1970 * 1000)
+      let install = UUID()
+      let source = try id(now)
+      let removed = try await captureForArrangement(
+        left.storage, meal: source, at: now, tone: 1, install: install,
+        intent: .init(mode: .new))
+      clock.advance(1)
+      try await syncArrangements(left, right)
+      let moved = try await captureForArrangement(
+        left.storage, meal: source, at: now + 1, tone: 2, install: install,
+        intent: .init(mode: .join, selectedPlace: .home))
+      let split = try await arrange(
+        left.storage, meal: source, action: .split(selected: [moved.itemID]), at: now + 2)
+      let removal = try await right.storage.removeItem(
+        removed.itemID, request: .init(nowMs: now + 3, offsetMinutes: 0, online: false))
+      try #require(removal.committedRemoval)
+      try await right.sync.settleFixtureUploads()
+
+      let sendAt = now + 1_000
+      let epoch = try #require(try await left.storage.syncPosition().epoch)
+      let save = try #require(
+        try await left.storage.syncOutbound(atMs: sendAt, excluding: [], readySaves: []).first)
+      try #require(save.operations.map(\.kind) == [.save, .place])
+      let pending = try await left.storage.beginSyncCommit(save, epoch: epoch, atMs: sendAt)
+      try await left.storage.deferSyncCommit(
+        pending, until: sendAt + 5_000, code: "network", rejected: false, retryWindowMs: nil)
+      try await left.sync.settleFixtureUploads()
+      clock.advance(6)
+      try await syncArrangements(left, right)
+
+      let received = try #require(try await right.storage.mealSnapshot(id: split.mealID))
+      #expect(received.items.map(\.id) == [moved.itemID])
+      #expect(received.items.first?.photos.map(\.photoID) == [moved.photoID])
+      guard case .decided(let place, _) = received.place else {
+        Issue.record("Missing inherited place")
+        return
+      }
+      #expect(place.kind == .home)
+      #expect(try await right.storage.mealSnapshot(id: source) == nil)
+    }
+
     private func captureForArrangement(
       _ storage: RecordStorage, meal: UUID, at: Int64, tone: Int, install: UUID,
       intent: RecordPreviewIntent

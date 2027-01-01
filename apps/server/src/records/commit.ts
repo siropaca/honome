@@ -41,7 +41,8 @@ type CommitOptions = {
   deferMealMemoPurge?: true
   deferMealCleanup?: boolean
   recordFirst?: boolean
-  purgeEmptyPlace?: boolean
+  /** What to do with a place whose meal has no visible items. Omitted: refuse it. */
+  emptyPlace?: 'keep' | 'purge' | undefined
 }
 
 function isSweptReservation(row: PhotoObject) {
@@ -116,8 +117,14 @@ export async function commitCommands(
     first.result === 'alreadySaved' || first.result === 'needPhoto'
       ? { ...first, op: paired.wire.op }
       : await apply(sql, state, paired, probe, now, undefined, {
-          purgeEmptyPlace:
-            first.result === 'committed' && primary.body.kind === 'locate',
+          emptyPlace:
+            first.result !== 'committed'
+              ? undefined
+              : primary.body.kind === 'save'
+                ? 'keep'
+                : primary.body.kind === 'locate'
+                  ? 'purge'
+                  : undefined,
         })
   return {
     ...state,
@@ -298,10 +305,15 @@ async function apply(
       mealId = body.decision.mealId
       const presence = await readMealPresence(sql, owner, mealId)
       if (presence === 'empty') {
-        if (!options?.purgeEmptyPlace) return receipt(wire, 'emptyMeal')
-        // A committed locate refers to this op even when the place has nowhere to apply.
-        purged = true
-        break
+        // Other devices hold a committed save or locate until this op arrives, even when the
+        // place has nowhere to apply.
+        if (options?.emptyPlace === 'purge') {
+          purged = true
+          break
+        }
+        // The item of this save has already moved away. Keep its place, as when the save comes
+        // first, so that the order of arrival does not change the result.
+        if (options?.emptyPlace !== 'keep') return receipt(wire, 'emptyMeal')
       }
       // The place keeps its original meal ID, even if its live dishes are displayed elsewhere.
       if (presence === 'arranged')

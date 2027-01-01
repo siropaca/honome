@@ -184,6 +184,41 @@ export async function arrangeMealWriteCases(t: TestContext, db: Db) {
     },
   )
 
+  await t.test(
+    'a save that arrives after its item moved keeps its place, as when it comes first',
+    async () => {
+      const first = capture(owner)
+      const late = capture(owner, true)
+      const meal = first.membership.mealId
+      late.membership.mealId = meal
+      late.membership.action = 'add'
+      await accept(command(first))
+      await accept(remove(first))
+      await accept(command(arrangeMove(owner, late.item.itemId, meal)))
+      assert.ok(late.pairedPlaceId)
+      const save = command(late)
+      const choice = command(
+        place(owner, meal, late.pairedPlaceId, late.saveId),
+      )
+      const results = await commitBatch([save, choice], 1129)
+      assert.deepEqual(
+        results.map(({ result }) => result),
+        ['committed', 'committed'],
+      )
+      assert.deepEqual(await changeKinds([save, choice]), [
+        { kind: 'save', purged: false },
+        { kind: 'place', purged: false },
+      ])
+      assert.deepEqual(await commitBatch([save, choice], 1129), results)
+      // The place goes with its item, even though the meal has been empty since.
+      await accept(remove(late))
+      assert.deepEqual(await changeKinds([save, choice]), [
+        { kind: 'purged', purged: true },
+        { kind: 'purged', purged: true },
+      ])
+    },
+  )
+
   for (const action of ['move', 'merge'] as const) {
     await t.test(
       `a place retry restores the winner once after remove then ${action}`,

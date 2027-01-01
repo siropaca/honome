@@ -67,7 +67,7 @@
 4. 同意があれば `mealSplit / dishMove / mealMerge / dishPair / dishApart` を成功時に 1 回数える。記録の内容、場所の引き継ぎ、内部の null、受信、再送は集計しない。
 5. `nextSyncOutboundRow` の通常の順は取り外し、保存、`arrange`、単独の `place`。`saveCapture` が食事を作れるため、分けた先への保存を待たせない。
 6. 2 操作の契約は変えず `arrange` と `place` を別送する。行き先を `outbox.meal_id` に入れ、再試行中もその `arrange` の受領まで、単独の `place` と、文のある `mealMemo` を待たせる。相手には一時的に場所なしや前の場所が見える。
-7. `emptyMeal` の待ちは、`arrange` か保存を受領したとき (`acceptSyncCommit`) に、保存時の食事に加えて表示上の行き先の食事も `relinkMealMemoOutbox / releaseSyncMealPlaces` で解く。`finishSyncEmptyMeals` は一覧照合後も表示上の品、保存待ち、並べ替え待ちのどれもない場合だけ場所の待ちを外す。
+7. `emptyMeal` の待ちは、`arrange` か保存を受領したとき (`acceptSyncCommit`) に、保存時の食事に加えて表示上の行き先の食事も `relinkMealMemoOutbox / releaseSyncMealPlaces` で解く。`finishSyncEmptyMeals` は一覧照合後も表示上の品、保存待ち、並べ替え待ちのどれもない場合だけ場所の待ちを外す。 保存と一緒に届いた場所は、元の食事がもう空でも断らずに確定する (`commitCommands` の `emptyPlace`)。保存の送信が 1 回失敗すると `arrange` が先に確定し、場所だけが断られて、もう 1 台が保存をいつまでも待つため。順番どおりに届いたときと同じ形になり、その品を外すと場所も消える。
 8. `arrange` は未着の参照を飛ばして適用し、関連する保存・並べ替え・取り外しが届くたびに所属と組を計算し直す。受信を小分けにした各取引内で、復号した並べ替え履歴を使い回す。名前・好み・メモの編集は所属と組に影響せず、欄の値は読むときに求める。途中の形でも外していない品は隠さない。
 9. 取り外しのあとに自分の移動・統合が一覧に届き、行き先に表示中の品と受領済みの場所があるときは、その場所の原文を単独で再照合する。サーバーで空になったときに勝っていた決定と原文が一致し、いまは品があり、行き先に場所がまだなければ、サーバーが新しい `place` を 1 件だけ確定する。元の op と `purged` の受領は固定する。
 
