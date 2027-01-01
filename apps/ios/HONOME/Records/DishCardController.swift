@@ -448,12 +448,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       occlusions: occlusions)
     let done: CGPoint?
     if band {
-      done = cancel.flatMap { center in
-        RailPlace.center(
-          in: size,
-          preferred: CGPoint(x: center.x, y: center.y + Tokens.FloatingControl.railButtonStep),
-          occlusions: occlusions)
-      }
+      done = RailPlace.center(in: size, placement: .duo, occlusions: occlusions, row: 1)
     } else {
       done = RailPlace.center(
         in: size, placement: .page(edge: .trailing, safeTop: top), occlusions: occlusions)
@@ -506,7 +501,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
             photograph = image
             brightPhoto = Self.brightTop(image)
             setNeedsStatusBarAppearanceUpdate()
-          }, seed: photograph, fillsFrame: true
+          }, seed: photograph, fillsFrame: true, explains: true
         ).id(print.id))
     }
     stamps.rootView = appearance.apply(
@@ -1020,8 +1015,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         }
       }
     case .tooLong:
-      action(.dishDiscardNo, .cancel, preferred: true, resume)
-      action(.dishCopyAll) {
+      action(.dishDiscardNo, .cancel, resume)
+      action(.dishCopyAll, preferred: true) {
         copy()
         resume()
       }

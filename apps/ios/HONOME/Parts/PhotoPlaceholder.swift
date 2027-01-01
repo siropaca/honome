@@ -5,7 +5,8 @@ import SwiftUI
 struct PhotoPlaceholder: View {
   var state: DaysPhoto.State?
   var name: String?
-  var fullFrame = false
+  /// A frame that shows one photo says why it is not there; a print among others does not.
+  var explains = false
 
   /// Fits the shared watermark into the photo's shortest edge.
   static func markFrame(in bounds: CGRect) -> CGRect {
@@ -28,10 +29,8 @@ struct PhotoPlaceholder: View {
   var body: some View {
     GeometryReader { geometry in
       let bounds = CGRect(origin: .zero, size: geometry.size)
-      let side = min(bounds.width, bounds.height)
-      let large = fullFrame || side >= Tokens.PhotoOverlay.fullStatusSide
       if let state {
-        face(state, in: bounds, large: large)
+        face(state, in: bounds, large: explains)
           .accessibilityIdentifier("record.photo.placeholder.\(state.rawValue)")
       } else {
         watermark(in: bounds)

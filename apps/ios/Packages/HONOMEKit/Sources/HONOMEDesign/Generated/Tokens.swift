@@ -96,7 +96,6 @@ public enum Tokens {
     public static let stripPrintSeam: CGFloat = 1.5
     public static let watermarkShare: CGFloat = 0.4
     public static let watermarkMinimumSide: CGFloat = 48
-    public static let fullStatusSide: CGFloat = 120
     public static let slipPaperOnlySide: CGFloat = 60
     public static let slipNameShare: CGFloat = 0.15
     public static let slipNameMinimum: CGFloat = 9
@@ -122,7 +121,6 @@ public enum Tokens {
     public static let railCenter: CGFloat = 48
     public static let railTop: CGFloat = 148
     public static let occlusionGap: CGFloat = 2
-    public static let railButtonStep: CGFloat = 56
   }
 
   /// Shadow geometry and opacity (surface.ts).

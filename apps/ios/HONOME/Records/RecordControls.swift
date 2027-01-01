@@ -138,7 +138,7 @@ struct RecordPhotoNotice: View {
       }
     }
     .padding(.horizontal, Tokens.Space.space4)
-    .frame(minHeight: 40)
+    .frame(minHeight: Tokens.Touch.touchLeast)
     .modifier(GlassPanel(ground: .photoNotice))
   }
 

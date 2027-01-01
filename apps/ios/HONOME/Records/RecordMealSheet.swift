@@ -106,17 +106,10 @@ struct RecordMealSheet: View {
         openFeeling(id, actions: dishActions)
       }
       .noticeAlert(
-        Text(feelingNotice?.title ?? .dishFailed),
-        isPresented: Binding(
-          get: { feelingNotice != nil },
-          set: { if !$0, scenePhase == .active { feelings.dismissFailure(on: .sheet) } }
-        ),
-        message: feelingNotice?.note.map { Text($0) },
-        dismissID: "record.dish.feeling.failure.dismiss")
-  }
-
-  private var feelingNotice: DishFeelingPanelModel.Notice? {
-    scenePhase == .active ? feelings.notice(for: .sheet) : nil
+        item: Binding(
+          get: { scenePhase == .active ? feelings.notice(for: .sheet) : nil },
+          set: { if $0 == nil, scenePhase == .active { feelings.dismissFailure(on: .sheet) } }),
+        title: { Text($0.title) }, message: { $0.note.map { Text($0) } })
   }
 
   private var mealSurface: some View {
@@ -211,9 +204,8 @@ struct RecordMealSheet: View {
     .animation(FeelingPanel.fade, value: openPanel)
   }
 
-  @ViewBuilder
   /// Places the open panel at its measured line and routes taps to neighboring dishes.
-  private func feelingPanel(
+  @ViewBuilder private func feelingPanel(
     _ actions: DishSheetActions, page: CGRect, global: CGRect, bottom: CGFloat, visible: CGRect
   )
     -> some View
@@ -521,7 +513,7 @@ private struct RecordMealTile: View {
       guard canEnlarge else { return }
       show(bitmap, frame)
     } label: {
-      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 })
+      RecordMealImage(print: print, pixels: 700, onBitmap: { bitmap = $0 }, explains: true)
         .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
           if bitmap != nil, showsZoom, canEnlarge {
@@ -567,6 +559,7 @@ struct RecordMealImage: View {
   var onBitmap: ((CGImage?) -> Void)?
   var seed: CGImage?
   var fillsFrame = false
+  var explains = false
   private var displayed: CGImage? {
     print.photoAbsent ? nil : original ?? print.image ?? loaded ?? seed
   }
@@ -593,7 +586,7 @@ struct RecordMealImage: View {
     PhotoPrint(
       image: displayed.map { Image(decorative: $0, scale: 1) },
       state: placeholder, name: print.name,
-      crop: fit && !fillsFrame ? .fit : fillsFrame ? .fill : .square
+      crop: fit && !fillsFrame ? .fit : fillsFrame ? .fill : .square, explains: explains
     )
     .onChange(
       of: displayed.map {

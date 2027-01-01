@@ -87,8 +87,6 @@ export const photoOverlay = {
   stripPrintSeam: 1.5,
   watermarkShare: 0.4,
   watermarkMinimumSide: 48,
-  /** A square at this size can hold the full status and its explanation. */
-  fullStatusSide: 120,
   /** Small squares use only the paper of the name slip. */
   slipPaperOnlySide: 60,
   slipNameShare: 0.15,
@@ -116,8 +114,6 @@ export const floatingControl = {
   railTop: 148,
   /** Keeps a little air between the control and a reserved display region. */
   occlusionGap: 2,
-  /** Vertical distance between stacked round actions on the right rail. */
-  railButtonStep: 56,
 } as const
 
 /** Shadows of custom floating surfaces, which sit at different depths. */

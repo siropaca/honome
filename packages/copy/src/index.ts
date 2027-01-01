@@ -280,10 +280,6 @@ export const copy = {
     feelingDecline: '付けない',
     editingElsewhere: 'ほかの画面で編集中です',
     draftUnreadable: '前の書きかけを読み込めませんでした',
-    /** Keeps what was written, and closes the card. */
-    done: '完了',
-    /** Closes the card without it: asks first when something was changed. */
-    cancel: 'キャンセル',
     discardAsk: '編集した内容を破棄しますか？',
     discardNote: '破棄した内容は、元に戻せません。',
     discardNo: '編集を続ける',

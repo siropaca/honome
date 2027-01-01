@@ -118,8 +118,8 @@ final class RecordMealFlow {
     }
   }
 
-  /// Changes the observed meal without switching another open modal to an unrelated item.
-  /// Refreshes the pinned meal or marks it closed when it disappears.
+  /// Refreshes the pinned meal or marks it closed when it disappears, without switching another
+  /// open modal to an unrelated item.
   private func apply(_ value: RecordSnapshot) {
     guard let next = value.sheet, !next.items.isEmpty else {
       // The open confirmation checks its own target, which can survive in another meal.
@@ -133,14 +133,12 @@ final class RecordMealFlow {
     if let shownPhoto, !next.items.contains(where: { $0.id == shownPhoto }) { hidePhoto() }
   }
 
-  /// Loads the catalog from the meal's stored location, independently of the device's position.
-  /// Loads the recorded shops for this meal and its current position.
+  /// Loads the recorded shops from the meal's stored position, not the device's.
   func catalog() async throws -> RecordShopCatalog {
     try await storage.previousShopCatalog(search: .sheet(id))
   }
 
-  /// Makes the measured region available even if an explicit shop is currently selected.
-  /// Resolves the area from the positions stored on the current meal.
+  /// Resolves the area from the positions stored on the meal, even while a shop is selected.
   func area() async -> RecordPlace? {
     guard let item = meal.items.first(where: { $0.position != nil }),
       let position = item.position, let accuracy = position.point.accuracyM,
@@ -177,7 +175,6 @@ final class RecordMealFlow {
   /// Releases the place picker’s retained meal.
   func closePlace() { placeOpening = nil }
 
-  /// Commits the meal and displayed decision captured when the picker opened.
   /// Queues a place change against the meal captured when the picker opened.
   func changePlace(_ place: RecordPlace) {
     defer { closePlace() }

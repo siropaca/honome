@@ -129,10 +129,9 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     /// Where the opened photo was laid out first, for the test that it does not move afterwards.
     private var openedPhotoTop: CGFloat?
   #endif
-  /// The back button's box. It is 44pt at every text size. In 日々 it starts 10pt under the clock,
-  /// level with the settings button of the list. The OS places it higher in the other tabs.
+  /// The back button's box. It is 44pt at every text size. In 日々 it starts level with the settings button of the list. The OS places it higher in the other tabs.
   private static let backButton = Tokens.Touch.touchLeast
-  static let backButtonTop: CGFloat = 10
+  static let backButtonTop = Tokens.FloatingControl.topInset
   private static let backButtonInset = Tokens.FloatingControl.navBarInset
   /// Where the page is free of the back button.
   static let besideBackButton = backButtonInset + backButton + Tokens.Space.space3
@@ -539,7 +538,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         .environment(\.dynamicTypeSize, textSize))
     }
     return AnyView(
-      PhotoPlaceholder(state: row.selected.state, name: row.dish.name, fullFrame: true))
+      PhotoPlaceholder(state: row.selected.state, name: row.dish.name, explains: true))
   }
 
   /// Mounts glass only for readable photos within the scroll viewport.

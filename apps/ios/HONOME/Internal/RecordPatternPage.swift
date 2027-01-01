@@ -356,7 +356,7 @@
               get: { patternAlert && remove == nil }, set: { patternAlert = $0 }),
             message: Text(
               values.removeFailed == true ? .mealRemoveFailedNote : .mealPlaceFailedNote),
-            dismissRole: nil, defaultAction: true)
+            dismissRole: nil)
         }
       }
     }

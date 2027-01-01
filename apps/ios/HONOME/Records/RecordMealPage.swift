@@ -132,7 +132,7 @@ struct RecordMealProblemAlert: ViewModifier {
       Text(model.problem?.title ?? .mealRemoveFailed),
       isPresented: Binding(
         get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }),
-      message: model.problem.map { Text($0.note) },
+      presenting: model.problem, message: { Text($0.note) },
       dismissID: "record.meal.problem.dismiss")
   }
 }
@@ -474,7 +474,7 @@ struct RecordMealViewer: View {
           Color.black.opacity(shown ? (reduced ? 1 : 1 - progress) : 0)
           RecordMealImage(
             print: selectedPrint, pixels: 3072, fit: true, onPhotoSize: { photoSize = $0 },
-            seed: selectedSeed, fillsFrame: true
+            seed: selectedSeed, fillsFrame: true, explains: true
           )
           .id(selectedPrint.id)
           .frame(width: box.width, height: box.height)

@@ -9,6 +9,7 @@ struct PhotoPrint: View {
   var state: DaysPhoto.State?
   var name: String?
   var crop: Crop = .square
+  var explains = false
 
   var body: some View {
     GeometryReader { geometry in
@@ -20,7 +21,7 @@ struct PhotoPrint: View {
         DishSlip(name: name, width: min(size.width, size.height))
           .frame(width: size.width, height: size.height)
       } else if let state {
-        PhotoPlaceholder(state: state, name: name)
+        PhotoPlaceholder(state: state, name: name, explains: explains)
       } else {
         Color.surface
       }

@@ -12,6 +12,13 @@ struct PaperSheet<Content: View>: View {
     var canPull = true
   }
 
+  /// A question before the record changes dims both pages of the Duo, lets its photos run past the
+  /// margins, and stays while the change is being saved.
+  enum Role: Equatable {
+    case page
+    case confirmation(saving: Bool)
+  }
+
   var photo: PhotoPlacement?
   var dimsBackdrop = true
   var fraction: CGFloat?
@@ -21,9 +28,7 @@ struct PaperSheet<Content: View>: View {
   let travel: SheetTravel
   var decoration: ((CGRect, CGRect, CGFloat, CGRect) -> AnyView)?
   var onInteraction: (() -> Void)?
-  var dimsBook = false
-  var contentBleeds = false
-  var canDismiss = true
+  var role = Role.page
   @ViewBuilder let content: (CGFloat, CameraLayout.Posture, CGFloat) -> Content
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -35,6 +40,8 @@ struct PaperSheet<Content: View>: View {
   @State private var moreBelow = false
   @State private var visibleScrollFrame = CGRect.zero
   @Environment(\.accessibilityReduceMotion) private var reduced
+
+  private var canDismiss: Bool { role != .confirmation(saving: true) }
 
   /// Closes from the backdrop or rail only when the caller allows dismissal.
   private func dismiss() {
@@ -68,7 +75,7 @@ struct PaperSheet<Content: View>: View {
         let tallest = max(0, size.height - top - 10)
         let limit = fraction.map { min(tallest, size.height * $0) } ?? tallest
         ZStack(alignment: .bottomLeading) {
-          if !book || dimsBook {
+          if !book || role != .page {
             backdrop
           }
           panel(
@@ -136,7 +143,7 @@ struct PaperSheet<Content: View>: View {
         if phase == .tracking || phase == .interacting { onInteraction?() }
       }
       .scrollIndicators(.hidden)
-      .scrollClipDisabled(contentBleeds)
+      .scrollClipDisabled(role != .page)
       .scrollBounceBehavior(.basedOnSize)
       .frame(width: contentWidth, height: max(1, height - head - footerHeight))
       .onGeometryChange(for: CGRect.self) {

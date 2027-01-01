@@ -59,6 +59,8 @@ struct HonomeIcon: View {
         // the drawing's own there, and as the regular SF Symbols below.
         .font(.system(size: points, weight: .light))
         .imageScale(.medium)
+        // A symbol's own frame is a little taller than its drawing, and made its row taller too.
+        .frame(width: points, height: points)
     case .systemSymbol(let name):
       Image(systemName: name)
         .font(.system(size: points * Tokens.Symbol.systemRatio, weight: .regular))

@@ -650,17 +650,6 @@
         }
       }
     },
-    "dish.cancel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンセル"
-          }
-        }
-      }
-    },
     "dish.copyAll" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -745,17 +734,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "破棄する"
-          }
-        }
-      }
-    },
-    "dish.done" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完了"
           }
         }
       }

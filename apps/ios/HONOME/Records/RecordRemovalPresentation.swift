@@ -46,7 +46,7 @@ struct RecordRemoveMealSheet: View {
   var body: some View {
     PaperSheet(
       controlID: "record.removeMeal", close: close, footer: AnyView(buttons), travel: travel,
-      dimsBook: true, contentBleeds: true, canDismiss: !committing
+      role: .confirmation(saving: committing)
     ) { width, posture, gutter in
       VStack(alignment: .leading, spacing: space(Tokens.Space.space4)) {
         Text(.mealRemoveMealAsk)

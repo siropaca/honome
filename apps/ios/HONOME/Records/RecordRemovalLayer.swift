@@ -67,11 +67,14 @@ struct RecordRemovalLayer: ViewModifier {
         Text(flow.problem?.title ?? .mealRemoveFailed),
         isPresented: Binding(
           get: { flow.problem != nil }, set: { if !$0 { flow.cancel() } }),
-        message: flow.problem.map { Text($0.note) },
+        presenting: flow.problem.map { (problem: $0, target: flow.target) },
+        message: { Text($0.problem.note) },
         dismissID: "record.remove.failure.dismiss",
-        retry: flow.target.map { target in
-          AlertRetry(id: "record.remove.retry") {
-            Task { await flow.prepare(target) }
+        retry: { failure in
+          failure.target.map { target in
+            AlertRetry(id: "record.remove.retry") {
+              Task { await flow.prepare(target) }
+            }
           }
         })
   }

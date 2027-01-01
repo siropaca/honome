@@ -13,14 +13,13 @@ extension View {
     _ title: Text, isPresented: Binding<Bool>, message: Text? = nil,
     cancelTitle: Text = Text(.mealRemoveNo), cancelID: String? = nil,
     confirmTitle: Text, confirmID: String? = nil, destructive: Bool = false,
-    canConfirm: Bool = true,
-    cancel: @escaping () -> Void = {}, confirm: @escaping () -> Void
+    canConfirm: Bool = true, confirm: @escaping () -> Void
   ) -> some View {
     alert(title, isPresented: isPresented) {
       confirmationButtons(
         cancelTitle: cancelTitle, cancelID: cancelID, confirmTitle: confirmTitle,
         confirmID: confirmID, destructive: destructive, canConfirm: canConfirm,
-        cancel: cancel, confirm: confirm)
+        confirm: confirm)
     } message: {
       message
     }
@@ -49,10 +48,13 @@ extension View {
   private func confirmationButtons(
     cancelTitle: Text, cancelID: String?, confirmTitle: Text, confirmID: String?,
     destructive: Bool, canConfirm: Bool = true, defaultAction: Bool = false,
-    cancel: @escaping () -> Void = {}, confirm: @escaping () -> Void
+    confirm: @escaping () -> Void
   ) -> some View {
-    Button(role: .cancel, action: cancel) { cancelTitle }
-      .accessibilityIdentifier(cancelID ?? "", isEnabled: cancelID != nil)
+    Button(role: .cancel) {
+    } label: {
+      cancelTitle
+    }
+    .accessibilityIdentifier(cancelID ?? "", isEnabled: cancelID != nil)
     Button(role: destructive ? .destructive : nil, action: confirm) { confirmTitle }
       .keyboardShortcut(defaultAction ? .defaultAction : nil)
       .accessibilityIdentifier(confirmID ?? "", isEnabled: confirmID != nil)
@@ -63,19 +65,40 @@ extension View {
   func noticeAlert(
     _ title: Text, isPresented: Binding<Bool>, message: Text? = nil,
     dismissID: String? = nil, dismissRole: ButtonRole? = .cancel,
-    retry: AlertRetry? = nil, defaultAction: Bool = false, dismiss: @escaping () -> Void = {}
+    retry: AlertRetry? = nil, dismiss: @escaping () -> Void = {}
   ) -> some View {
     alert(title, isPresented: isPresented) {
-      if let retry {
-        Button(action: retry.action) { retry.title }
-          .accessibilityIdentifier(retry.id)
-      }
-      Button(role: dismissRole, action: dismiss) { Text(.mealOk) }
-        .keyboardShortcut(defaultAction ? .defaultAction : nil)
-        .accessibilityIdentifier(dismissID ?? "", isEnabled: dismissID != nil)
+      noticeButtons(dismissID: dismissID, dismissRole: dismissRole, retry: retry, dismiss: dismiss)
     } message: {
       message
     }
+  }
+
+  /// Keeps the words and the retry of a failure while the alert fades after its value is cleared.
+  func noticeAlert<Value>(
+    _ title: Text, isPresented: Binding<Bool>, presenting value: Value?,
+    message: @escaping (Value) -> Text?, dismissID: String? = nil,
+    retry: @escaping (Value) -> AlertRetry? = { _ in nil }
+  ) -> some View {
+    alert(title, isPresented: isPresented, presenting: value) { value in
+      noticeButtons(dismissID: dismissID, dismissRole: .cancel, retry: retry(value))
+    } message: { value in
+      message(value)
+    }
+  }
+
+  /// Puts the optional retry before the OK button of a notice.
+  @ViewBuilder
+  private func noticeButtons(
+    dismissID: String?, dismissRole: ButtonRole?, retry: AlertRetry?,
+    dismiss: @escaping () -> Void = {}
+  ) -> some View {
+    if let retry {
+      Button(action: retry.action) { retry.title }
+        .accessibilityIdentifier(retry.id)
+    }
+    Button(role: dismissRole, action: dismiss) { Text(.mealOk) }
+      .accessibilityIdentifier(dismissID ?? "", isEnabled: dismissID != nil)
   }
 
   /// Acknowledges each item separately when another notice can be queued during dismissal.
