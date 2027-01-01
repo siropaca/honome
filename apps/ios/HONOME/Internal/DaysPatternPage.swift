@@ -479,6 +479,8 @@
       stageSixBandMealID = stageSix?.bandMealID
       self.stageSix = stageSix != nil
       arrangementEntries = stageSix?.arrangementEntries ?? [:]
+      let mixedTestRatios = ProcessInfo.processInfo.arguments.contains(
+        "-record-test-mixed-photo-ratios")
       if let extraPhotos = stageSix?.morePhotos {
         for day in self.content.days.indices {
           for meal in self.content.days[day].meals.indices {
@@ -486,12 +488,20 @@
               let id = self.content.days[day].meals[meal].dishes[dish].id
               if let parts = extraPhotos[id] {
                 var entry = self.content.days[day].meals[meal].dishes[dish]
-                entry.photoCount = 1 + parts.count
-                entry.additionalPhotos = parts.enumerated().map { index, part in
-                  DaysPhoto(
-                    id: id + ":photo:" + String(index + 1), state: .ready,
-                    aspectRatio: entry.photo.aspectRatio, fixtureAsset: part.id)
+                if mixedTestRatios, content.start.dishID == id {
+                  entry.photo = DaysPhoto(
+                    id: "mixed-ratio-wide", state: .ready, aspectRatio: 4.0 / 3)
+                  entry.additionalPhotos = [
+                    DaysPhoto(id: "mixed-ratio-tall", state: .ready, aspectRatio: 3.0 / 4)
+                  ]
+                } else {
+                  entry.additionalPhotos = parts.enumerated().map { index, part in
+                    DaysPhoto(
+                      id: id + ":photo:" + String(index + 1), state: .ready,
+                      aspectRatio: entry.photo.aspectRatio, fixtureAsset: part.id)
+                  }
                 }
+                entry.photoCount = entry.photos.count
                 if content.start.dishID == id, let index = stageSix?.photoIndex,
                   entry.photos.indices.contains(index)
                 {
@@ -499,6 +509,11 @@
                 }
                 self.content.days[day].meals[meal].dishes[dish] = entry
               }
+            }
+            if mixedTestRatios, let id = content.start.dishID,
+              self.content.days[day].meals[meal].id == content.start.mealID
+            {
+              self.content.days[day].meals[meal].dishes.removeAll { $0.id != id }
             }
           }
         }
@@ -939,7 +954,9 @@
       if let image = cache.object(forKey: name as NSString) { return image }
       let image =
         Bundle.main.url(forResource: name, withExtension: "jpg")
-        .flatMap { UIImage(contentsOfFile: $0.path) } ?? plain(print: print)
+        .flatMap { UIImage(contentsOfFile: $0.path) }
+        ?? plain(
+          print: print, ratio: photo.id.hasPrefix("mixed-ratio-") ? photo.aspectRatio : 0.75)
       let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
       cache.setObject(image, forKey: name as NSString, cost: bytes)
       return image
@@ -947,8 +964,8 @@
 
     /// Stands in for a photo that is not on this Mac. The photos are kept out of git, so a fresh
     /// checkout (CI) has none, and the screens would wait for them forever.
-    private func plain(print: Bool) -> UIImage {
-      let size = print ? CGSize(width: 360, height: 360) : CGSize(width: 900, height: 1200)
+    private func plain(print: Bool, ratio: CGFloat) -> UIImage {
+      let size = print ? CGSize(width: 360, height: 360) : CGSize(width: 900, height: 900 / ratio)
       let format = UIGraphicsImageRendererFormat()
       format.scale = 1
       format.opaque = true

@@ -105,7 +105,10 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     var loading: Task<Void, Never>?
     var line: CGRect?
     var id: String { dish.id }
-    var ratio: CGFloat { max(0.1, dish.photo.aspectRatio) }
+    var ratio: CGFloat {
+      let ratio = selected.aspectRatio
+      return ratio > 0 && ratio.isFinite ? ratio : 0.75
+    }
 
     init(_ dish: DaysDish) { self.dish = dish }
   }
@@ -707,7 +710,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         id: key, time: "", photoID: UUID(uuidString: photo.id),
         photoWait: photo.state == .ready ? nil : photo.state, name: row.dish.name ?? "",
         image: load == nil ? image(photo, true)?.cgImage : nil,
-        originalRevision: photo.originalRevision)
+        originalRevision: photo.originalRevision, previewVersion: photo.previewVersion)
       if let load { print.thumbnail = { await load(photo, .tray)?.image } }
       return print
     }
@@ -738,12 +741,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     guard row.selected.id != photoID, row.dish.photos.contains(where: { $0.id == photoID }) else {
       return
     }
+    let previousRatio = row.ratio
     row.shown = photoID
     releasePicture(row)
     if load == nil, row.selected.state == .ready, let image = image(row.selected, false)?.cgImage {
       updatePhoto(row, result: .init(image: image))
     }
     showThumbnails(on: row)
+    if row.ratio != previousRatio {
+      let offset = scroll.contentOffset.y
+      needsReflow = true
+      let resize = { self.reflowIfNeeded(keeping: nil, atOffset: offset) }
+      if UIAccessibility.isReduceMotionEnabled {
+        UIView.performWithoutAnimation(resize)
+      } else {
+        UIView.animate(
+          withDuration: SurfaceMotion.fadeSeconds,
+          delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction],
+          animations: resize)
+      }
+    }
     updateLoads()
   }
 
@@ -855,7 +872,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     bar.addSubview(barTouches)
   }
 
-  private func reflowIfNeeded(keeping place: Anchor?) {
+  private func reflowIfNeeded(keeping place: Anchor?, atOffset fixedOffset: CGFloat? = nil) {
     let width = view.bounds.width
     let height = view.bounds.height
     let windowTop = view.clockDepth
@@ -916,7 +933,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     refreshWaitingCaption()
     let lastStart = rows.last?.photo.frame.minY ?? 0
     scroll.contentSize = CGSize(
-      width: width, height: max(y + bottom, lastStart + view.bounds.height))
+      width: width, height: max(y + bottom, max(lastStart, fixedOffset ?? 0) + height))
     if firstLayout {
       firstLayout = false
       if let startDish, startDish != rows.first?.id,
@@ -928,6 +945,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       } else if startsPinned, let first = rows.first, first.dish.photo.state.unavailable {
         scroll.contentOffset.y = first.photo.frame.minY
       }
+    } else if let fixedOffset {
+      if scroll.contentOffset.y != fixedOffset { scroll.contentOffset.y = fixedOffset }
     } else if let at {
       let ids = [at.id] + at.neighbors
       if let row = ids.lazy.compactMap({ id in self.rows.first(where: { $0.id == id }) }).first {

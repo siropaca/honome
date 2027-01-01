@@ -1,3 +1,4 @@
+import HONOMEShell
 import HONOMEStore
 import SwiftUI
 
@@ -28,8 +29,11 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
   }
 
   func requiresNewPreview(comparedTo previous: Self) -> Bool {
-    id != previous.id || previewVersion != previous.previewVersion
-      || originalRevision != previous.originalRevision || leadID != previous.leadID
+    id != previous.id || revision != previous.revision || leadID != previous.leadID
+  }
+
+  private var revision: RecordPhotoRevision {
+    .init(original: originalRevision, preview: previewVersion)
   }
 }
 

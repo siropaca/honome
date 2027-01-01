@@ -7,6 +7,23 @@ import Testing
 struct RecordArrangementReadTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
+  @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 8])
+  func photoRatioFollowsOrientation(_ orientation: Int) {
+    #expect(
+      RecordPhotoAttributes.displayAspectRatio(
+        pixelWidth: 400, pixelHeight: 300, orientation: orientation)
+        == (orientation < 5 ? 4.0 / 3.0 : 0.75))
+  }
+
+  @Test func missingPhotoDimensionsUsePortraitRatio() {
+    #expect(
+      RecordPhotoAttributes.displayAspectRatio(pixelWidth: nil, pixelHeight: nil, orientation: nil)
+        == 0.75)
+    #expect(
+      RecordPhotoAttributes.displayAspectRatio(pixelWidth: 400, pixelHeight: 0, orientation: 6)
+        == 0.75)
+  }
+
   @Test(.timeLimit(.minutes(1))) func movedGroupUsesItsLeadAndKeepsEachPhoto() async throws {
     let storage = try openStorage()
     let tied = try [cap(), cap()].sorted { $0.itemID.recordKey < $1.itemID.recordKey }
@@ -56,6 +73,9 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(detail.items.first?.photos.map(\.itemID) == captures.map(\.itemID))
     #expect(detail.items.first?.photos.map(\.photoID) == captures.map(\.photoID))
     #expect(detail.items.first?.photos.map(\.atMs) == captures.map(\.atMs))
+    #expect(detail.items.first?.photos.map(\.pixelWidth) == [8, 8, 8])
+    #expect(detail.items.first?.photos.map(\.pixelHeight) == [6, 6, 6])
+    #expect(detail.items.first?.photos.map(\.orientation) == [1, 1, 1])
     #expect(detail.appearances.first?.photo?.photoID == lead.photoID)
     for capture in captures {
       let editing = try await storage.editedItemSnapshot(

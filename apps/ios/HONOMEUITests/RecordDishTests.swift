@@ -372,7 +372,11 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(home.waitForNonExistence(timeout: 8))
     let heading = app.staticTexts["days.review.title"]
     XCTAssertTrue(waitFor { heading.exists && heading.label == String(localized: .placeHome) })
-    app.navigationBars.buttons["BackButton"].tap()
+    // The closed Duo keeps the back button on the rail.
+    let back =
+      TestDevice.isDuo
+      ? app.buttons["days.review.back"] : app.navigationBars.buttons["BackButton"]
+    back.tap()
     openMeal(app)
     app.buttons["record.meal.place"].tap()
     XCTAssertTrue(home.waitForExistence(timeout: 8))

@@ -15,6 +15,11 @@ final class RecordDishWindow {
   let feelings = DishFeelingPanelModel()
   private(set) var card: DishCardRequest?
   private(set) var visiblePhoto: UUID?
+  var previewPriority: [UUID] {
+    guard let visiblePhoto else { return [] }
+    let gallery = card?.photo?.gallery.compactMap(\.photoID) ?? []
+    return [visiblePhoto] + gallery.filter { $0 != visiblePhoto }
+  }
   private var session: RecordDishSession?
   private var retained: RecordDishSession?
   private var observation: Task<Void, Never>?

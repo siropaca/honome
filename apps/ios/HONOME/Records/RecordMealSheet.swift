@@ -17,6 +17,7 @@ struct RecordMealPrint: Identifiable {
   var feeling: DishFeeling?
   var image: CGImage?
   var originalRevision: Int64?
+  var previewVersion: Int?
   var url: (@Sendable () async -> URL?)?
   var thumbnail: (@Sendable () async -> CGImage?)?
   var smallThumbnail: (@Sendable () async -> CGImage?)?
@@ -25,14 +26,18 @@ struct RecordMealPrint: Identifiable {
   var gallery: [RecordMealPrint] = []
   var gallerySelected: ((UUID) -> Void)?
   var previewEvents: (@Sendable () async -> AsyncStream<UUID>)?
+  var revision: RecordPhotoRevision {
+    .init(original: originalRevision, preview: previewVersion)
+  }
+
   var photoVersion: PhotoVersion {
-    .init(id: id, photoID: photoID, originalRevision: originalRevision, wait: photoWait)
+    .init(id: id, photoID: photoID, revision: revision, wait: photoWait)
   }
 
   struct PhotoVersion: Equatable {
     let id: UUID
     let photoID: UUID?
-    let originalRevision: Int64?
+    let revision: RecordPhotoRevision
     let wait: DaysPhoto.State?
   }
 }
@@ -640,17 +645,17 @@ struct RecordMealImage: View {
   @State private var memoryWarnings = 0
 
   private struct LoadRequest: Equatable {
-    let photo: PhotoRevision
+    let photo: RecordMealPrint.PhotoVersion
     let warnings: Int
   }
 
   private struct PhotoRevision: Equatable {
     let id: UUID?
-    let revision: Int64?
+    let revision: RecordPhotoRevision
   }
 
   private var photoRevision: PhotoRevision {
-    .init(id: print.photoID, revision: print.originalRevision)
+    .init(id: print.photoID, revision: print.revision)
   }
 
   var body: some View {
@@ -693,7 +698,7 @@ struct RecordMealImage: View {
     ) { _ in
       if print.thumbnail != nil { memoryWarnings += 1 }
     }
-    .task(id: LoadRequest(photo: photoRevision, warnings: memoryWarnings)) {
+    .task(id: LoadRequest(photo: print.photoVersion, warnings: memoryWarnings)) {
       let revision = photoRevision
       if checkedPhoto?.id != revision.id {
         original = nil

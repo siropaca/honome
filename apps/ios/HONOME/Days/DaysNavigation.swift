@@ -415,7 +415,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         guard
           let photo = review?.photoRect(source.dish, in: context.zoomedViewController.view)
         else { return .null }
-        // The list shows the middle of the photo, so the two only overlap on that part.
+        // The review frame follows the selected photo. Align its middle with the list's crop.
         return photo.middle(shapedLike: context.sourceView.bounds.size)
       }
       review.preferredTransition = .zoom(options: options) { _ in sourceCell()?.button }

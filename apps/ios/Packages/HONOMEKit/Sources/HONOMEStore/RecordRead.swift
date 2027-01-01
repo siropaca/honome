@@ -73,6 +73,9 @@ public struct RecordItemPhotoView: Equatable, Sendable {
   public let atMs: Int64
   /// The original item's name, as it will appear when the photos are separated.
   public let name: String?
+  public let pixelWidth: Int?
+  public let pixelHeight: Int?
+  public let orientation: Int?
   /// Changes when an original arrives, is replaced, or becomes unavailable.
   public let originalRevision: Int64?
   public let hasReadablePhoto: Bool
@@ -201,7 +204,8 @@ extension RecordStore {
   }
 
   private static let itemPhotoColumns = """
-    p.photo_id, o.publication_version, o.state AS original_state,
+    p.photo_id, f.pixel_w, f.pixel_h, f.orientation,
+    o.publication_version, o.state AS original_state,
     EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
       AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
       AS in_camera_roll
@@ -209,6 +213,7 @@ extension RecordStore {
 
   private static let itemPhotoJoins = """
     LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+    LEFT JOIN photos f ON f.account_id = p.account_id AND f.photo_id = p.photo_id
     LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
     """
 
@@ -216,11 +221,16 @@ extension RecordStore {
     guard let photoID = (row["photo_id"] as String?).flatMap(UUID.init(uuidString:)) else {
       return nil
     }
+    let pixelWidth: Int? = row["pixel_w"]
+    let pixelHeight: Int? = row["pixel_h"]
+    let orientation: Int? = row["orientation"]
+    let hasReadablePhoto =
+      (row["original_state"] as String?) == "available" || hasReadableSyncPreview(photoID)
     return .init(
       itemID: itemID, photoID: photoID, atMs: row["at"], name: row["edit_name"],
+      pixelWidth: pixelWidth, pixelHeight: pixelHeight, orientation: orientation,
       originalRevision: row["publication_version"],
-      hasReadablePhoto: (row["original_state"] as String?) == "available"
-        || hasReadableSyncPreview(photoID),
+      hasReadablePhoto: hasReadablePhoto,
       isInCameraRoll: row["in_camera_roll"])
   }
 

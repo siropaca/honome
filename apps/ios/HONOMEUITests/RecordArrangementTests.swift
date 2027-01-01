@@ -68,7 +68,10 @@ final class RecordArrangementTests: XCTestCase {
     } else {
       let backdrop = app.buttons["record.meal.backdrop"]
       XCTAssertTrue(backdrop.waitForExistence(timeout: 8))
-      backdrop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).tap()
+      // The sheet of the closed Duo starts higher.
+      backdrop.coordinate(
+        withNormalizedOffset: CGVector(dx: 0.5, dy: TestDevice.isDuo ? 0.05 : 0.13)
+      ).tap()
     }
     XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.waitForNonExistence(timeout: 8))
 

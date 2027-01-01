@@ -51,6 +51,14 @@ public struct RecordPhotoAttributes: Equatable, Sendable {
   public let state: RecordPhotoState?
   public var originalAvailable: Bool { state == .available }
   public let publicationVersion: Int64?
+
+  public static func displayAspectRatio(
+    pixelWidth: Int?, pixelHeight: Int?, orientation: Int?
+  ) -> Double {
+    guard let pixelWidth, let pixelHeight, pixelWidth > 0, pixelHeight > 0 else { return 0.75 }
+    let ratio = Double(pixelWidth) / Double(pixelHeight)
+    return (5...8).contains(orientation ?? 1) ? 1 / ratio : ratio
+  }
 }
 
 public struct RecordDayItemAppearance: Equatable, Sendable {

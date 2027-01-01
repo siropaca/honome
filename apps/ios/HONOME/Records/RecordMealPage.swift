@@ -185,6 +185,7 @@ extension RecordMealPrint {
       id: printID ?? itemID, time: time, photoID: photoID,
       photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,
       originalRevision: originalRevision,
+      previewVersion: photoID.flatMap { band.previewVersions[$0] },
       url: { try? await original() },
       thumbnail: { await load(.sheet) },
       smallThumbnail: { await load(.days) },

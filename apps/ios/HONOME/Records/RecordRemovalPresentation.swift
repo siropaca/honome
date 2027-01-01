@@ -193,6 +193,10 @@ struct RecordRemoveMealSheet: View {
         guard travel.acceptsAction, !committing else { return }
         remove {
           await withCheckedContinuation { continuation in
+            guard !travel.isClosing else {
+              continuation.resume()
+              return
+            }
             travel.dismiss(reduced: reduced) { continuation.resume() }
           }
         }
@@ -209,6 +213,7 @@ struct RecordRemoveMealSheet: View {
 
   private var cancel: some View {
     Button {
+      guard travel.acceptsAction, !committing else { return }
       travel.dismiss(reduced: reduced, close: close)
     } label: {
       outline(Text(.mealRemoveNo), color: .ink)

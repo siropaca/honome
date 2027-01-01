@@ -25,7 +25,10 @@ extension DaysRecordProjection {
         id: entry.photoID, version: versions[entry.photoID], wait: wait(entry.photoID))
       return .init(
         id: result.id, state: entry.hasReadablePhoto ? .ready : result.state,
-        aspectRatio: result.aspectRatio, originalRevision: entry.originalRevision,
+        aspectRatio: RecordPhotoAttributes.displayAspectRatio(
+          pixelWidth: entry.pixelWidth, pixelHeight: entry.pixelHeight,
+          orientation: entry.orientation),
+        originalRevision: entry.originalRevision,
         originalAvailable: entry.hasReadablePhoto, previewVersion: result.previewVersion,
         leadID: item.id, sourceItemID: entry.itemID)
     }

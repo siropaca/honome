@@ -16,6 +16,7 @@ final class RecordBandModel {
   /// The sync-status adapter may supply a connection reason for photos still on their way.
   enum PhotoDelay: Equatable { case offline, down }
   var photoDelay: PhotoDelay?
+  var previewVersions: [UUID: Int] = [:]
 
   var usage: UsageRecorder?
   var visiblePhotos: Set<UUID> = []

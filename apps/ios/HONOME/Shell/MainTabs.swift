@@ -144,7 +144,7 @@ struct MainTabs: View {
       guard daysContent == nil else { return }
       let meal =
         tab == .days
-        ? (arrangementDestination == nil ? daysReviewKey : liveReviewCommand?.mealID)
+        ? (arrangementDestination?.commandID == nil ? daysReviewKey : liveReviewCommand?.mealID)
           .flatMap(UUID.init(uuidString:))
         : reviewCommands[tab].flatMap {
           UUID(uuidString: $0.mealID)
@@ -356,6 +356,9 @@ struct MainTabs: View {
     }
     .onChange(of: mealFlow?.visiblePhotos, initial: true) { _, photos in
       daysLive?.setSheetPriority(photos ?? [])
+    }
+    .onChange(of: dishWindow?.previewPriority, initial: true) { _, photos in
+      daysLive?.setCardPreviewPriority(photos ?? [])
     }
     .onChange(of: recordBand?.visiblePhotos, initial: true) { _, photos in
       daysLive?.setStripPriority(photos ?? [])
@@ -866,7 +869,8 @@ struct MainTabs: View {
   }
 
   private struct ArrangementDestination {
-    let commandID: UUID
+    /// A superseded navigation closes the sheet in place and still shows the save notice.
+    let commandID: UUID?
     let operation: ArrangeMealOperation
     let count: Int
     var placed = false
@@ -879,6 +883,7 @@ struct MainTabs: View {
       inPlace || arrangement?.revision == entry.revision
     else { return false }
     let worker = recordWorker
+    let originalReview = live.reviewID
     do {
       let usage = await band.usage?.editUsageConsent()
       guard recordBand === band else { return false }
@@ -887,13 +892,23 @@ struct MainTabs: View {
       switch result {
       case .saved(let saved):
         await worker?.wake(.committed)
-        let reviewedMeal = inPlace ? live.reviewID : saved.mealID
-        if await !live.refreshArrangement(mealID: reviewedMeal) {
+        let reviewedMeal = inPlace ? originalReview : saved.mealID
+        let showDestination: Bool
+        switch await live.refreshArrangement(mealID: reviewedMeal, replacing: originalReview) {
+        case .loaded(let id):
+          showDestination = live.reviewID == id
+        case .superseded:
+          showDestination = false
+        case .failed:
           await live.refreshClock()
+          showDestination = live.reviewID == originalReview
         }
         guard recordBand === band else { return true }
         if inPlace {
           showArrangementNotice(operation.notice(count: saved.itemCount), on: band)
+        } else if !showDestination {
+          arrangementDestination = .init(
+            commandID: nil, operation: operation, count: saved.itemCount, placed: true)
         } else {
           let intended = DaysReviewBookmark(
             mealID: saved.mealID.uuidString,
@@ -943,7 +958,9 @@ struct MainTabs: View {
       if let band = recordBand {
         showArrangementNotice(result.operation.notice(count: result.count), on: band)
       }
-      if liveReviewCommand?.id == result.commandID { liveReviewCommand = nil }
+      if let command = result.commandID, liveReviewCommand?.id == command {
+        liveReviewCommand = nil
+      }
     }
     arrangementDestination = nil
     arrangement = nil

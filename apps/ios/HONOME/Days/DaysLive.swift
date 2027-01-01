@@ -31,7 +31,6 @@ final class DaysLive {
   @ObservationIgnored private var expandedPhotoID: UUID?
   @ObservationIgnored private var reviewSource: RecordMealReview?
   @ObservationIgnored private var reviewShopRegion: String?
-  @ObservationIgnored private var versions: [UUID: Int] = [:]
   @ObservationIgnored private var itemAppearances: [RecordDayItemAppearance] = []
   @ObservationIgnored private var appearanceWindowTask: Task<Void, Never>?
   @ObservationIgnored private var appearanceTask: Task<Void, Never>?
@@ -47,6 +46,7 @@ final class DaysLive {
   @ObservationIgnored private var observedIDs: Set<UUID> = []
   @ObservationIgnored private var explicitReview: UUID?
   @ObservationIgnored private var sheetPriority: [UUID] = []
+  @ObservationIgnored private var cardPreviewPriority: [UUID] = []
   @ObservationIgnored private var stripPriority: [UUID] = []
   @ObservationIgnored private var active = false
   @ObservationIgnored private var runID = UUID()
@@ -174,12 +174,19 @@ final class DaysLive {
     }
   }
 
-  /// Installs the durable result before the navigation command can use it.
-  @discardableResult
-  func refreshArrangement(mealID: UUID?) async -> Bool {
+  enum ArrangementRefresh {
+    case loaded(reviewID: UUID?)
+    case superseded
+    case failed
+  }
+
+  /// Installs the durable result while the user is still on the original review.
+  func refreshArrangement(mealID: UUID?, replacing originalReview: UUID?) async
+    -> ArrangementRefresh
+  {
     for _ in 0..<2 {
       guard let value = try? await band.storage.arrangementPresentation(request(mealID: mealID))
-      else { return false }
+      else { return .failed }
       let revision = clockRevision
       let projection = await Task.detached(priority: .userInitiated) {
         DaysRecordProjection.content(value.days)
@@ -188,6 +195,7 @@ final class DaysLive {
       clockRevision += 1
       publishDays(value.days, projection: projection)
       band.snapshot = value.band
+      guard reviewID == originalReview else { return .superseded }
       if let mealID, let source = value.review {
         setReview(mealID, explicit: false)
         reviewSource = source
@@ -195,9 +203,9 @@ final class DaysLive {
         reviewLoading = false
         publish(source)
       }
-      return true
+      return .loaded(reviewID: reviewID)
     }
-    return false
+    return .failed
   }
 
   func setAvailability(_ next: RecordDaysAvailability) {
@@ -236,7 +244,7 @@ final class DaysLive {
   private func observePreviews() async {
     for await id in await band.storage.recordPreviewChanges() {
       guard !Task.isCancelled else { return }
-      versions[id, default: 0] += 1
+      band.previewVersions[id, default: 0] += 1
       if initialPhotos?.contains(id) == true { checkInitialPhotos() }
       if itemAppearances.contains(where: { $0.photo?.photoID == id }) { publishAppearances() }
       if let source = reviewSource,
@@ -355,7 +363,7 @@ final class DaysLive {
         return (
           appearance.itemID.uuidString,
           DaysRecordProjection.photo(
-            id: photo.photoID, attributes: photo, version: versions[photo.photoID],
+            id: photo.photoID, attributes: photo, version: band.previewVersions[photo.photoID],
             wait: band.photoWait(photo.photoID))
         )
       })
@@ -448,7 +456,7 @@ final class DaysLive {
   }
 
   private func publish(_ source: RecordMealReview) {
-    let versions = self.versions
+    let versions = band.previewVersions
     let current = content.currentMeal?.id == source.id.uuidString
     review = DaysRecordProjection.review(
       source, current: current, versions: versions, unsent: reviewUnsent,
@@ -482,6 +490,12 @@ final class DaysLive {
     schedulePriority()
   }
 
+  func setCardPreviewPriority(_ photos: [UUID]) {
+    guard cardPreviewPriority != photos else { return }
+    cardPreviewPriority = photos
+    schedulePriority()
+  }
+
   private func updateVisiblePhotos() {
     let next = Set(visibleListPhotos + reviewVisible)
     if next != visiblePhotos { visiblePhotos = next }
@@ -489,6 +503,16 @@ final class DaysLive {
 
   private var visibleListPhotos: [UUID] {
     listVisible ? viewport.visible.compactMap { UUID(uuidString: $0.photo.id) } : []
+  }
+
+  private var reviewGroupPreviews: [UUID] {
+    var selected = Set(reviewVisible)
+    if let expandedPhotoID { selected.insert(expandedPhotoID) }
+    return reviewSource?.items.flatMap { item -> [UUID] in
+      guard item.photos.count > 1, item.photos.contains(where: { selected.contains($0.photoID) })
+      else { return [] }
+      return item.photos.map(\.photoID).filter { !selected.contains($0) }
+    } ?? []
   }
 
   private func schedulePriority(immediate: Bool = false) {
@@ -500,11 +524,14 @@ final class DaysLive {
     func available(_ photos: [UUID]) -> [UUID] {
       photos.filter { !excluded.contains($0) }
     }
+    let expanded = expandedID.map { [$0] } ?? []
+    let openPreviews =
+      expanded + cardPreviewPriority + reviewVisible + sheetPriority + reviewGroupPreviews
     let priority = RecordPhotoPriority(
-      expandedOriginals: expandedID.map { [$0] } ?? [],
+      expandedOriginals: expanded,
       visiblePreviews: fast
         ? []
-        : available(visibleListPhotos + stripPriority),
+        : available(openPreviews + visibleListPhotos + stripPriority),
       openMealOriginals: available(sheetPriority + reviewVisible),
       nearbyPreviews: listVisible && !fast
         ? available(viewport.nearby.compactMap { UUID(uuidString: $0.photo.id) }) : [],
@@ -697,13 +724,9 @@ nonisolated enum DaysRecordProjection {
     wait: DaysPhoto.State? = nil
   ) -> DaysPhoto {
     guard let id else { return .init(id: "", state: .none, aspectRatio: 1) }
-    let ratio: CGFloat
-    if let attributes, attributes.pixelWidth > 0, attributes.pixelHeight > 0 {
-      let size = CGFloat(attributes.pixelWidth) / CGFloat(attributes.pixelHeight)
-      ratio = (5...8).contains(attributes.orientation) ? 1 / size : size
-    } else {
-      ratio = 0.75
-    }
+    let ratio = RecordPhotoAttributes.displayAspectRatio(
+      pixelWidth: attributes?.pixelWidth, pixelHeight: attributes?.pixelHeight,
+      orientation: attributes?.orientation)
     return .init(
       id: id.uuidString,
       state: attributes?.originalAvailable == true
