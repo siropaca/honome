@@ -387,7 +387,8 @@ extension RecordStore {
       try db.inSavepoint {
         // Projection may replace the queued save or remove the local tombstone's outbox row.
         let firstReceipt = try awaitsStreamReceipt(db, entry: entry, raw: raw, body: body)
-        try materializeSyncRecord(db, body: body, seq: entry.seq, removals: &appliedRemoval)
+        try materializeSyncRecord(
+          db, body: body, seq: entry.seq, atMs: atMs, removals: &appliedRemoval)
         try matchSyncReceipt(db, entry: entry, raw: raw, body: body, atMs: atMs)
         if firstReceipt {
           try Self.recordSyncProgress(db, owner: owner, atMs: atMs)

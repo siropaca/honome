@@ -121,6 +121,8 @@ async function warmLanes(port: string, lanes: string[]) {
 async function main() {
   const all = process.argv[2] === '--all'
   const ui = process.argv[2] === '--ui'
+  const filtering = process.argv[2] === '--filter'
+  const filter = process.argv[3]
   const [, , , manifest, simulator, result, ...selected] = process.argv
   if (
     ui
@@ -128,10 +130,12 @@ async function main() {
         !simulator?.match(/^[0-9a-f-]{36}$/i) ||
         !result ||
         selected.some((name) => !/^[A-Za-z][A-Za-z0-9]*$/.test(name))
-      : process.argv.length !== (all ? 3 : 2)
+      : filtering
+        ? !filter || process.argv.length !== 4
+        : process.argv.length !== (all ? 3 : 2)
   )
     throw new Error(
-      'Expected --all or --ui <xctestrun> <simulator UUID> <xcresult> [test suffix ...]',
+      'Expected --all, --filter <Swift test pattern>, or --ui <xctestrun> <simulator UUID> <xcresult> [test suffix ...]',
     )
   const server = spawn(
     process.execPath,
@@ -180,7 +184,7 @@ async function main() {
       await warmLanes(port, ['', '/loss', '/review', '/seed1', '/seed2'])
       await run(
         port,
-        [],
+        filter ? ['--filter', filter] : [],
         {
           HONOME_SYNC_FIRST_SEED: '1',
           HONOME_SYNC_LAST_SEED: '2',

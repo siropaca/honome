@@ -398,12 +398,20 @@ extension RecordStore {
   }
 
   func relinkMealMemoOutbox(_ db: Database, meal: String) throws {
+    guard
+      try Bool.fetchOne(
+        db,
+        sql: """
+          SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo')
+          """, arguments: [owner, meal]) == true
+    else { return }
     try db.execute(
       sql: """
         DELETE FROM outbox_items WHERE account_id = ? AND op IN (
           SELECT op FROM outbox WHERE account_id = ? AND meal_id = ? AND kind = 'mealMemo')
         """, arguments: [owner, owner, meal])
-    let items = try liveItemKeys(db, meal: meal)
+    var links = try arrangementMealLinks(db)
+    let items = try arrangementLiveItemKeys(db, meal: links.target(meal))
     if items.isEmpty {
       try db.execute(
         sql: """

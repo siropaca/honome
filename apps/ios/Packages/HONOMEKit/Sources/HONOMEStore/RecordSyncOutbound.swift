@@ -160,19 +160,35 @@ extension RecordStorage {
     try access { store in try store.read { db, _ in try store.hasDueSyncRemovals(db, atMs: atMs) } }
   }
 
-  /// Drops empty-meal send work only after a complete read and with no pending capture to establish it.
+  /// Drops a deferred place only if a complete read leaves no way to establish its meal.
   public func finishSyncEmptyMeals() throws {
     try access { store in
       try store.write { db, owner in
-        try db.execute(
+        let meals = try String.fetchAll(
+          db,
           sql: """
-            DELETE FROM outbox AS p WHERE p.account_id = ? AND p.kind = 'place'
-            AND p.last_code = 'emptyMeal'
-            AND NOT EXISTS (SELECT 1 FROM outbox s WHERE s.account_id = p.account_id
-              AND s.meal_id = p.meal_id AND s.kind = 'save')
-            AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.account_id = p.account_id
-              AND m.meal_id = p.meal_id)
+            SELECT DISTINCT meal_id FROM outbox WHERE account_id = ? AND kind = 'place'
+              AND last_code = 'emptyMeal' AND meal_id IS NOT NULL
             """, arguments: [owner])
+        if !meals.isEmpty {
+          var links = try store.arrangementMealLinks(db)
+          for meal in meals {
+            let target = links.target(meal)
+            try db.execute(
+              sql: """
+                DELETE FROM outbox AS q WHERE q.account_id = :owner AND q.meal_id = :meal
+                  AND q.kind = 'place' AND q.last_code = 'emptyMeal'
+                  AND NOT EXISTS (SELECT 1 FROM outbox pending
+                    WHERE pending.account_id = q.account_id
+                      AND pending.meal_id IN (q.meal_id, :target)
+                      AND pending.kind IN ('save', 'arrange') AND pending.receipt_epoch IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM record_meal_items m
+                    WHERE m.account_id = q.account_id AND m.meal_id = :target
+                      AND NOT EXISTS (SELECT 1 FROM removed_items r
+                        WHERE r.account_id = m.account_id AND r.item_id = m.item_id))
+                """, arguments: ["owner": owner, "meal": meal, "target": target])
+          }
+        }
         try store.pruneUnusedPlaces(db)
       }
     }
@@ -270,7 +286,8 @@ extension RecordStore {
             AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
         ))
         AND (q.kind <> 'place' OR (
-          NOT EXISTS (SELECT 1 FROM outbox primary_op
+          \(Self.syncArrangementReceivedSQL)
+          AND NOT EXISTS (SELECT 1 FROM outbox primary_op
             WHERE primary_op.account_id = q.account_id AND primary_op.paired_place_id = q.op
               AND primary_op.receipt_epoch IS NULL AND primary_op.repair = 0)
           AND (NOT EXISTS (SELECT 1 FROM memberships m
@@ -285,7 +302,8 @@ extension RecordStore {
         ))
         ORDER BY CASE WHEN q.kind = 'remove' THEN 0 WHEN q.repair = 1 THEN 3
           WHEN q.replay_order IS NOT NULL THEN 1 ELSE 2 END,
-          q.replay_order, CASE q.kind WHEN 'save' THEN 0 WHEN 'place' THEN 1 ELSE 2 END,
+          q.replay_order,
+          CASE q.kind WHEN 'save' THEN 0 WHEN 'arrange' THEN 1 WHEN 'place' THEN 2 ELSE 3 END,
           q.enqueued_at, q.op LIMIT 1
         """,
       arguments: [
@@ -334,7 +352,14 @@ extension RecordStore {
   private static let syncConfirmedEditSQL = """
     ((q.kind = 'mealMemo' AND \(mealMemoValueTypeSQL(body: "q.body")) = 'null')
     OR ((q.kind = 'edit' OR (\(mealMemoValueTypeSQL(body: "q.body")) = 'text'
-      AND coalesce(q.last_code, '') <> 'emptyMeal')) AND \(syncConfirmedEditItemSQL)))
+      AND coalesce(q.last_code, '') <> 'emptyMeal' AND \(syncArrangementReceivedSQL)))
+      AND \(syncConfirmedEditItemSQL)))
+    """
+
+  // A deferred arrangement is still unconfirmed, even when it is not due in this pass.
+  private static let syncArrangementReceivedSQL = """
+    NOT EXISTS (SELECT 1 FROM outbox a WHERE a.account_id = q.account_id
+      AND a.meal_id = q.meal_id AND a.kind = 'arrange' AND a.receipt_epoch IS NULL)
     """
 
   private static let syncConfirmedEditItemSQL = """
@@ -369,8 +394,13 @@ extension RecordStore {
             SELECT 1 FROM outbox AS q
             WHERE q.account_id = ? AND q.op = ? AND q.body = ? AND q.receipt_epoch IS NULL
               AND (q.kind <> 'save' OR q.repair = ?)
+              AND (q.kind <> 'place' OR NOT ? OR \(Self.syncArrangementReceivedSQL))
               AND (q.kind NOT IN ('edit', 'mealMemo') OR \(Self.syncConfirmedEditSQL)))
-          """, arguments: [owner, op.op, Data(op.body.utf8), request.recordFirst != true])
+          """,
+        arguments: [
+          owner, op.op, Data(op.body.utf8), request.recordFirst != true,
+          request.operations.count == 1,
+        ])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }
   }

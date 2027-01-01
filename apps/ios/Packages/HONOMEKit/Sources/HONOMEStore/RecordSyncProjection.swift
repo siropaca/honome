@@ -5,7 +5,8 @@ import HONOMEAPI
 extension RecordStore {
   /// Applies a validated body without changing either the cursor or the raw body.
   func materializeSyncRecord(
-    _ db: Database, body: SyncRecordBody, seq: Int, removals: inout SyncRemovals
+    _ db: Database, body: SyncRecordBody, seq: Int, atMs: Int64 = recordMilliseconds(.now),
+    removals: inout SyncRemovals
   ) throws {
     switch body {
     case .save(let value):
@@ -16,7 +17,7 @@ extension RecordStore {
       try requirePairedSyncDecision(
         db, pair: value.pairedPlaceId, save: value.saveId,
         meal: value.membership.mealId)
-      try receiveSyncSave(db, value)
+      try receiveSyncSave(db, value, atMs: atMs)
     case .edit(let value):
       if try isSyncRemoved(db, item: value.itemId) {
         try purgeRemovedInbox(db, item: value.itemId, photos: [])
@@ -27,6 +28,7 @@ extension RecordStore {
       try projectItemEdit(db, value)
     case .arrange(let operation, let raw):
       try projectArrangement(db, operation: operation, raw: raw, madeHere: false)
+      try releaseSyncMealWork(db, arrangement: operation, atMs: atMs)
     case .mealMemo(let value):
       try projectMealMemo(db, value)
     case .place(let value):
@@ -104,7 +106,7 @@ extension RecordStore {
   }
 
   /// Installs a first save and reuses the local competing-save transaction when applicable.
-  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody) throws {
+  func receiveSyncSave(_ db: Database, _ value: SaveRecordBody, atMs: Int64) throws {
     let item = value.item.itemId
     let photo = value.photo
     if let prior = try Row.fetchOne(
@@ -143,9 +145,8 @@ extension RecordStore {
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value)
     }
-    try relinkMealMemoOutbox(db, meal: value.membership.mealId)
+    try releaseSyncMealWork(db, save: value, atMs: atMs)
     try requestRedactedSyncShops(db, meal: value.membership.mealId, item: item)
-    try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: recordMilliseconds(.now))
     try db.execute(
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)

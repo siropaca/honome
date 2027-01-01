@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import HONOMEAPI
+import HONOMEDomain
 
 extension RecordStorage {
   /// Applies a complete receipt without advancing the change cursor.
@@ -91,8 +92,13 @@ extension RecordStore {
             madeProgress = madeProgress || confirmed
           }
         }
-        if case .save(let value) = sent {
-          try releaseSyncMealPlaces(db, meal: value.membership.mealId, atMs: atMs)
+        switch sent {
+        case .save(let value):
+          try releaseSyncMealWork(db, save: value, atMs: atMs)
+        case .arrange(let operation, _):
+          try releaseSyncMealWork(db, arrangement: operation, atMs: atMs)
+        default:
+          break
         }
       case .needPhoto:
         guard entry == nil, let photo = receipt.photoId, syncID(photo) else {
@@ -139,7 +145,7 @@ extension RecordStore {
           local.itemId == correction.itemId
         else { throw RecordSyncError.invalidReply }
         try materializeSyncRecord(
-          db, body: .voidRemove(correction), seq: entry.seq, removals: &removed)
+          db, body: .voidRemove(correction), seq: entry.seq, atMs: atMs, removals: &removed)
         settledWork = true
       case .removed:
         guard let entry, entry.kind == "remove",
@@ -160,11 +166,10 @@ extension RecordStore {
         else { throw RecordSyncError.invalidReply }
         alreadySaved = receipt.entry
         guard let queued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
-        try receiveSyncSave(db, found)
+        try receiveSyncSave(db, found, atMs: atMs)
         try keepSaveReceipt(
           db, entry: entry, save: found, epoch: response.epoch,
           enqueuedAt: queued["enqueued_at"], atMs: atMs)
-        try releaseSyncMealPlaces(db, meal: found.membership.mealId, atMs: atMs)
         madeProgress = madeProgress || firstRecordReceipt
         settledWork = true
       case .emptyMeal:
@@ -208,8 +213,36 @@ extension RecordStore {
         """, arguments: [owner, item]) == true
   }
 
-  /// Lets a now-established meal's deferred place proceed immediately.
-  func releaseSyncMealPlaces(_ db: Database, meal: String, atMs: Int64) throws {
+  /// A late save can establish both the original meal and the meal that displays the dish.
+  func releaseSyncMealWork(_ db: Database, save: SaveRecordBody, atMs: Int64) throws {
+    let savedMeal = save.membership.mealId
+    let shownMeal = try String.fetchOne(
+      db,
+      sql: """
+        SELECT lead.meal_id FROM arranged_items a
+        JOIN record_memberships lead ON lead.account_id = a.account_id AND lead.item_id = a.lead_id
+        WHERE a.account_id = ? AND a.item_id = ?
+        """, arguments: [owner, save.item.itemId])
+    for meal in Set([savedMeal, shownMeal ?? savedMeal]) {
+      try relinkMealMemoOutbox(db, meal: meal)
+      try releaseSyncMealPlaces(db, meal: meal, atMs: atMs)
+    }
+  }
+
+  /// A receipt can establish a destination using saves that have already reached the server.
+  func releaseSyncMealWork(
+    _ db: Database, arrangement: ArrangementOperation, atMs: Int64
+  ) throws {
+    var links = try arrangementMealLinks(db)
+    let touched = Set([arrangement.from, arrangement.replayMeal] + arrangement.mergeMeals)
+    for meal in touched.union(touched.map { links.target($0) }) {
+      try relinkMealMemoOutbox(db, meal: meal)
+      try releaseSyncMealPlaces(db, meal: meal, atMs: atMs)
+    }
+  }
+
+  /// Makes a meal's deferred places and text eligible for selection again.
+  private func releaseSyncMealPlaces(_ db: Database, meal: String, atMs: Int64) throws {
     try db.execute(
       sql: """
         UPDATE outbox SET next_at = ?, last_code = NULL WHERE account_id = ? AND meal_id = ?
