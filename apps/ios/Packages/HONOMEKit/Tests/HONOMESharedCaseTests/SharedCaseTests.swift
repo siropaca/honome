@@ -136,9 +136,13 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
       let capture: RecordCapture
       let items: [MealItem]
       let band: Bool
+      let mergedMealIds: Set<String>?
     }
     let value = try input.read(Input.self)
-    return try .write(mealCandidate(capture: value.capture, items: value.items, band: value.band))
+    return try .write(
+      mealCandidate(
+        capture: value.capture, items: value.items, band: value.band,
+        mergedMealIDs: value.mergedMealIds ?? []))
   },
   "winningPlace": { input in
     struct Input: Decodable {

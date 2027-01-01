@@ -686,6 +686,162 @@
         "band": false
       },
       "expected": null
+    },
+    {
+      "name": "manual merge joins when a later dish is close",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "id": "b",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false,
+        "mergedMealIds": ["m"]
+      },
+      "expected": "m"
+    },
+    {
+      "name": "manual merge ignores close photos outside displayed dishes",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "id": "b",
+            "mealId": "m",
+            "removed": false,
+            "leadId": "a"
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false,
+        "mergedMealIds": ["m"]
+      },
+      "expected": null
+    },
+    {
+      "name": "strip uses latest representative rather than latest photo",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "b",
+            "mealId": "n",
+            "removed": false,
+            "leadId": "a"
+          },
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "m"
+    },
+    {
+      "name": "strip cannot mark an older meal current when the latest is in the future",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798200600000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "b",
+            "mealId": "n",
+            "removed": false
+          },
+          {
+            "atMs": 1798200000000,
+            "offsetMinutes": 0,
+            "position": null,
+            "id": "c",
+            "mealId": "o",
+            "removed": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": null
     }
   ]
 }

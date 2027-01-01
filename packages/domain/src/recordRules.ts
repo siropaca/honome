@@ -1,7 +1,7 @@
 import { dayId, dayOf } from './dates.ts'
 
 /** Version persisted with the displayed membership. */
-export const mealRule = 2
+export const mealRule = 3
 
 /** Position and uncertainty in meters. */
 export interface RecordPosition {
@@ -21,6 +21,7 @@ export interface RecordCapture {
 export interface MealItem extends RecordCapture {
   readonly id: string
   readonly mealId: string
+  readonly leadId?: string
   readonly removed: boolean
 }
 
@@ -49,37 +50,60 @@ export function mealCandidate(input: {
   readonly capture: RecordCapture
   readonly items: readonly MealItem[]
   readonly band?: boolean
+  readonly mergedMealIds?: readonly string[]
 }): string | null {
   const { items, capture, band } = input
   const day = dayOf(new Date(capture.atMs), capture.offsetMinutes)
   if (!day) return null
+  const eligible = items.filter(
+    (item) =>
+      !item.removed &&
+      (item.leadId ?? item.id) === item.id &&
+      (band || item.atMs <= capture.atMs),
+  )
   let latest: MealItem | undefined
-  for (const item of items) {
-    if (item.removed || item.atMs > capture.atMs) continue
+  for (const item of eligible) {
     if (!latest || compareItems(item, latest) > 0) latest = item
   }
-  if (!latest || capture.atMs - latest.atMs > 10800000) return null
+  if (
+    !latest ||
+    latest.atMs > capture.atMs ||
+    capture.atMs - latest.atMs > 10800000
+  )
+    return null
   const latestDay = dayOf(new Date(latest.atMs), latest.offsetMinutes)
   if (!latestDay || dayId(day) !== dayId(latestDay)) return null
   if (band || !capture.position) return latest.mealId
 
-  let first = latest
-  for (const item of items) {
-    if (
-      item.mealId === latest.mealId &&
-      !item.removed &&
-      compareItems(item, first) < 0
+  const meal = latest.mealId
+  const members = eligible.filter((item) => item.mealId === meal)
+  const position = capture.position
+  if (input.mergedMealIds?.includes(meal)) {
+    const known = members.flatMap((item) =>
+      item.position ? [item.position] : [],
     )
-      first = item
+    return !known.length ||
+      known.some((point) => withinMealDistance(position, point))
+      ? meal
+      : null
   }
-  const a = capture.position
-  const b = first.position
-  if (!b) return latest.mealId
-  if (a.accuracyM === null || b.accuracyM === null) return null
+
+  const first = members.reduce(
+    (earliest, item) => (compareItems(item, earliest) < 0 ? item : earliest),
+    latest,
+  )
+  return !first.position || withinMealDistance(position, first.position)
+    ? meal
+    : null
+}
+
+/** Uses the same uncertainty-adjusted distance for either kind of meal. */
+function withinMealDistance(a: RecordPosition, b: RecordPosition): boolean {
+  if (a.accuracyM === null || b.accuracyM === null) return false
   const limit = Math.round(
     Math.max(75, Math.min(250, a.accuracyM + b.accuracyM)) * 1000,
   )
-  return distanceMm(a, b) <= limit ? latest.mealId : null
+  return distanceMm(a, b) <= limit
 }
 
 /** The fields that order a place decision, independent of clocks. */

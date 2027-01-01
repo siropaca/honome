@@ -414,10 +414,14 @@ extension RecordStore {
       position: fix.position?.wirePosition, region: fix.region, resolvedAt: recordDate(fix.atMs))
     try insertLocation(db, value)
     var place: PlaceRecordBody?
-    if let region = fix.region, try decisionWinner(db, meal: meal) == nil {
-      place = try writePlace(
-        db, place: .region(recordWireCopy(region)), meal: meal, save: save,
-        parent: nil, automatic: true, surface: .location, position: nil, atMs: fix.atMs)
+    if let region = fix.region {
+      var links = try arrangementMealLinks(db)
+      let displayedMeal = links.target(meal)
+      if try displayedPlaceDecision(db, meal: displayedMeal, links: links) == nil {
+        place = try writePlace(
+          db, place: .region(recordWireCopy(region)), meal: meal, save: save,
+          parent: nil, automatic: true, surface: .location, position: nil, atMs: fix.atMs)
+      }
     }
     let body = try LocateRecordBody(
       owner: owner, op: op, changedAt: recordDate(fix.atMs),

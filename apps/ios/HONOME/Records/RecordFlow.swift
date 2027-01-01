@@ -608,15 +608,17 @@ final class RecordFlow {
   func selectMeal(new: Bool) {
     guard !blocked, !replacementPaused else { return }
     let mode: RecordPreviewIntent.Switch = new ? .new : .join
+    let target = displayedProjection?.joinOption?.mealID
     if draft != nil {
       updateSelection { storage, id, revision in
-        try await storage.switchPreviewMeal(itemID: id, revision: revision, mode: mode)
+        try await storage.switchPreviewMeal(
+          itemID: id, revision: revision, mode: mode, shownJoinMealID: target)
       }
     } else {
       let joining =
         projection?.joinOption?.mealID == projection?.meal?.id
         ? projection?.meal?.place.joiningSelection : nil
-      intent = intent.switchingMeal(to: mode, joiningPlace: joining)
+      intent = intent.showingJoinTarget(target).switchingMeal(to: mode, joiningPlace: joining)
       changeFailed = false
       refreshUnprotectedProjection()
     }
@@ -800,6 +802,7 @@ final class RecordFlow {
   /// Allocates IDs and starts the location window at the camera's shutter timestamp.
   private func shutter(_ stamp: ShutterStamp) {
     band.recordUsage { await $0.shutter() }
+    intent = intent.showingJoinTarget(displayedProjection?.joinOption?.mealID)
     let context = captureContext(stamp, position: nil)
     draftContext = context
     shutterFinderFix = finderFix
@@ -817,6 +820,7 @@ final class RecordFlow {
       locationSession?.cancel(itemID: id)
     }
     draftContext = nil
+    intent = intent.showingJoinTarget(nil)
     captureDecisionFinished?()
   }
 
@@ -870,7 +874,7 @@ final class RecordFlow {
         itemID: shown.itemID, revision: protected.revision, mealID: shown.mealID,
         action: shown.action, basis: shown.basis, count: shown.count, place: shown.place,
         shownDecisionID: shown.shownDecisionID, choice: shown.choice, surface: shown.surface,
-        locationRevision: shown.locationRevision)
+        locationRevision: shown.locationRevision, shownLeadIDs: shown.shownLeadIDs)
       commit(shown: written, context: context, pressedAt: queuedSave.pressedAt)
     } else {
       project(capture: context, editing: true)

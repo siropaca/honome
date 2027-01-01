@@ -1,7 +1,7 @@
 import Foundation
 
 /// Version persisted with the displayed membership.
-public let mealRule = 2
+public let mealRule = 3
 
 /// Position and uncertainty in meters.
 public struct RecordPosition: Codable, Sendable, Equatable {
@@ -35,15 +35,19 @@ public struct RecordCapture: Codable, Sendable, Equatable {
 public struct MealItem: Codable, Sendable {
   public let id: String
   public let mealId: String
+  public let leadId: String?
   public let atMs: Int64
   public let offsetMinutes: Int?
   public let position: RecordPosition?
   public let removed: Bool
 
   /// Creates a projection from a persisted record.
-  public init(id: String, mealId: String, capture: RecordCapture, removed: Bool) {
+  public init(
+    id: String, mealId: String, capture: RecordCapture, removed: Bool, leadId: String? = nil
+  ) {
     self.id = id
     self.mealId = mealId
+    self.leadId = leadId
     self.atMs = capture.atMs
     self.offsetMinutes = capture.offsetMinutes
     self.position = capture.position
@@ -67,21 +71,34 @@ public func distanceMm(_ a: RecordPosition, _ b: RecordPosition) -> Int {
 }
 
 /// Resolves the automatic candidate at capture time, or the strip's current instant.
-public func mealCandidate(capture: RecordCapture, items: [MealItem], band: Bool = false) -> String?
-{
-  let live = items.filter { !$0.removed }
+public func mealCandidate(
+  capture: RecordCapture, items: [MealItem], band: Bool = false, mergedMealIDs: Set<String> = []
+) -> String? {
+  let eligible = items.filter {
+    !$0.removed && ($0.leadId ?? $0.id) == $0.id && (band || $0.atMs <= capture.atMs)
+  }
   guard let day = dayOf(atMs: capture.atMs, offsetMinutes: capture.offsetMinutes),
-    let latest = live.lazy.filter({ $0.atMs <= capture.atMs }).max(by: { $0.precedes($1) }),
+    let latest = eligible.max(by: { $0.precedes($1) }),
+    latest.atMs <= capture.atMs,
     capture.atMs - latest.atMs <= 10_800_000,
     day == dayOf(atMs: latest.atMs, offsetMinutes: latest.offsetMinutes)
   else { return nil }
-  guard !band, let a = capture.position,
-    let first = live.lazy.filter({ $0.mealId == latest.mealId }).min(by: { $0.precedes($1) }),
-    let b = first.position
-  else { return latest.mealId }
-  guard let aM = a.accuracyM, let bM = b.accuracyM else { return nil }
+  let meal = latest.mealId
+  guard !band, let position = capture.position else { return meal }
+  let members = eligible.lazy.filter { $0.mealId == meal }
+  if mergedMealIDs.contains(meal) {
+    let known = members.compactMap(\.position)
+    return known.isEmpty || known.contains { withinMealDistance(position, $0) } ? meal : nil
+  }
+  guard let origin = members.min(by: { $0.precedes($1) })?.position else { return meal }
+  return withinMealDistance(position, origin) ? meal : nil
+}
+
+/// Uses the same uncertainty-adjusted distance for either kind of meal.
+private func withinMealDistance(_ a: RecordPosition, _ b: RecordPosition) -> Bool {
+  guard let aM = a.accuracyM, let bM = b.accuracyM else { return false }
   let limit = Int((max(75, min(250, aM + bM)) * 1000).rounded())
-  return distanceMm(a, b) <= limit ? latest.mealId : nil
+  return distanceMm(a, b) <= limit
 }
 
 /// The fields that order a place decision, independent of clocks.

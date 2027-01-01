@@ -6,7 +6,8 @@ import HONOMEDomain
 extension RecordStorage {
   /// Builds a bounded exchange using the exact state that a reply may acknowledge.
   package func prepareFeelingQuestionSync(
-    epoch: String, bandMealID: UUID?, lookupBand: Bool, atMs: Int64
+    epoch: String, bandMealID: UUID?, lookupBand: Bool, atMs: Int64,
+    checkedMealIDs: Set<String> = []
   ) throws -> RecordsQuestionsRequest? {
     try access { store in
       let hasExpired = try store.read { db, _ in
@@ -17,22 +18,38 @@ extension RecordStorage {
       }
       return try store.read { db, _ in
         guard try store.syncPosition(db).epoch == epoch else { return nil }
-        var entries = try Row.fetchAll(
+        let bandMeal = bandMealID?.recordKey
+        let lookups: [String]
+        if lookupBand, let bandMeal {
+          lookups = try store.feelingQuestionMealIDs(db, meal: bandMeal)
+            .filter { !checkedMealIDs.contains($0) }
+        } else {
+          lookups = []
+        }
+        let limit = RecordsQuestionsRequest.mealLimit
+        let priority = lookups.prefix(limit)
+        var entries = try priority.map { meal in
+          let question = try store.mealQuestion(db, meal: meal)
+          return RecordsQuestionsRequestMealsItem(
+            mealId: meal, state: question?.dirty == true ? question?.state.requestState : nil)
+        }
+        let dirty = try Row.fetchAll(
           db,
           sql: """
             SELECT * FROM meal_questions WHERE account_id = ? AND dirty = 1 ORDER BY meal_id LIMIT ?
-            """, arguments: [store.owner, RecordsQuestionsRequest.mealLimit]
-        ).map(StoredMealQuestion.init).map { question in
-          RecordsQuestionsRequestMealsItem(
-            mealId: question.meal, state: question.state.requestState)
-        }
-        if let meal = bandMealID?.recordKey, lookupBand || !entries.isEmpty,
-          !entries.contains(where: { $0.mealId == meal })
+            """, arguments: [store.owner, limit]
+        ).lazy.map(StoredMealQuestion.init)
+          .filter { !priority.contains($0.meal) }
+          .prefix(limit - entries.count)
+        entries += dirty.map { .init(mealId: $0.meal, state: $0.state.requestState) }
+        if lookups.isEmpty, let bandMeal, !entries.isEmpty,
+          !entries.contains(where: { $0.mealId == bandMeal })
         {
-          let question = try store.mealQuestion(db, meal: meal)
-          if entries.count == RecordsQuestionsRequest.mealLimit { entries.removeLast() }
+          let question = try store.mealQuestion(db, meal: bandMeal)
+          if entries.count == limit { entries.removeLast() }
           entries.append(
-            .init(mealId: meal, state: question?.dirty == true ? question?.state.requestState : nil)
+            .init(
+              mealId: bandMeal, state: question?.dirty == true ? question?.state.requestState : nil)
           )
         }
         guard !entries.isEmpty else { return nil }

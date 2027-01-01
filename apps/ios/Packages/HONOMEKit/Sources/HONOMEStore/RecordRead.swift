@@ -325,7 +325,9 @@ extension RecordStore {
   }
 
   /// Selects the domain candidate and applies only explicit changes from the preview intent.
-  func previewView(_ db: Database, request: RecordPreviewRequest) throws
+  func previewView(
+    _ db: Database, request: RecordPreviewRequest, shownJoinMealID: UUID? = nil
+  ) throws
     -> (
       view: RecordSaveView, locating: Bool, joinID: UUID?, joinCount: Int,
       joiningPlace: RecordPlace?
@@ -357,13 +359,26 @@ extension RecordStore {
       fix = entry.draft.fix
       finderRegion = entry.draft.finderRegion
     }
-    let candidateKey = try latestMealKey(db, through: context.atMs)
+    var links = try arrangementMealLinks(db)
+    let shown = shownJoinMealID ?? intent.shownJoinMealID
+    let candidateKey =
+      try shown.map { links.target($0.recordKey) } ?? latestMealKey(db, through: context.atMs)
     let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
     let captured = RecordCapture(
       atMs: context.atMs, offsetMinutes: context.offsetMinutes,
       position: position?.point)
-    let selection = mealCandidate(capture: captured, items: domainItems(items, meal: candidateKey))
-    let previous = try selection.flatMap { try decisionWinner(db, meal: $0) }
+    let selection: String?
+    if shown != nil {
+      selection = items.isEmpty ? nil : candidateKey
+    } else if let candidateKey {
+      let merged = links.sources(for: candidateKey).placeOrder.count > 1
+      selection = mealCandidate(
+        capture: captured, items: domainItems(items, meal: candidateKey),
+        mergedMealIDs: merged ? [candidateKey] : [])
+    } else {
+      selection = nil
+    }
+    let previous = try selection.flatMap { try displayedPlaceDecision(db, meal: $0, links: links) }
     let previousPlace =
       previous.map { RecordMealPlace.decided($0.decision, shop: $0.shop).selection } ?? nil
     let choice = previewChoice(
@@ -387,7 +402,8 @@ extension RecordStore {
       action: choice.action, basis: choice.basis, count: existing == nil ? 1 : items.count + 1,
       place: place,
       shownDecisionID: existing == nil ? nil : previous.flatMap { UUID(uuidString: $0.op) },
-      choice: origin, surface: intent.surface, locationRevision: locationRevision)
+      choice: origin, surface: intent.surface, locationRevision: locationRevision,
+      shownLeadIDs: existing == nil ? [] : items.map(\.id))
     let locating =
       request.cameraIntent == nil
       ? fix == nil && position?.source != .photo : request.finderLocating
@@ -398,8 +414,7 @@ extension RecordStore {
   }
 
   /// Supplies the domain meal rule with the bounded local query's candidates.
-  private func domainItems(_ items: [RecordItemView], meal: String?) -> [MealItem] {
-    guard let meal else { return [] }
+  private func domainItems(_ items: [RecordItemView], meal: String) -> [MealItem] {
     return items.map {
       .init(
         id: $0.id.recordKey, mealId: meal,
@@ -430,10 +445,10 @@ extension RecordStore {
         db,
         sql: """
           SELECT i.item_id, i.at, i.offset_min FROM record_meal_items m CROSS JOIN items i USING (account_id, item_id)
-          WHERE m.account_id = ? AND m.meal_id = ? AND i.at <= ?
+          WHERE m.account_id = ? AND m.meal_id = ?
             AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
           ORDER BY i.at DESC, i.item_id DESC LIMIT 1
-          """, arguments: [owner, displayed, nowMs])
+          """, arguments: [owner, displayed])
     else { return nil }
     return mealCandidate(
       capture: .init(atMs: nowMs, offsetMinutes: offset, position: nil),
@@ -491,7 +506,7 @@ extension RecordStore {
   private func refreshBoundary(
     _ request: RecordReadRequest, latest: RecordItemView?, pendingScopes: [Int64]
   ) -> Int64? {
-    var candidates = [latest.map { $0.atMs + 10_800_001 }]
+    var candidates = [latest?.atMs, latest.map { $0.atMs + 10_800_001 }]
     if request.online { candidates += pendingScopes.map { $0 + 8000 } }
     if let offset = request.offsetMinutes, (-840...840).contains(offset) {
       let day: Int64 = 86_400_000

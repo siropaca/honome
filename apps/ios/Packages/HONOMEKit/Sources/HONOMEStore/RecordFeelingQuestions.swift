@@ -83,10 +83,11 @@ struct StoredMealQuestion: Sendable {
 }
 
 extension RecordStorage {
-  package func feelingQuestionBandMealID() throws -> UUID? {
+  package func feelingQuestionBandMealIDs() throws -> [String] {
     try access { store in
       try store.read { db, _ in
-        try store.latestMealKey(db, through: .max).flatMap(UUID.init(uuidString:))
+        guard let meal = try store.latestMealKey(db, through: .max) else { return [] }
+        return try store.feelingQuestionMealIDs(db, meal: meal)
       }
     }
   }
@@ -104,7 +105,8 @@ extension RecordStorage {
       bufferingPolicy: .bufferingNewest(1))
     let token = DatabaseRegionObservation(
       tracking: Table("items"), Table("memberships"), Table("removed_items"), Table("item_edits"),
-      Table("meal_questions"), Table("signed_in_account"), Table("auth_state")
+      Table("arrangements"), Table("arranged_items"), Table("meal_questions"),
+      Table("signed_in_account"), Table("auth_state")
     ).start(in: store.database.queue) { error in
       value.finish(throwing: error)
       change.finish()
@@ -225,10 +227,48 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  /// Splits and merges connect question history in both directions. Moving a dish does not.
+  func feelingQuestionMealIDs(_ db: Database, meal: String) throws -> [String] {
+    try String.fetchAll(
+      db,
+      sql: """
+        WITH RECURSIVE edges(source, destination) AS MATERIALIZED (
+          SELECT json_extract(CAST(body AS TEXT), '$.from'),
+            coalesce(json_extract(CAST(body AS TEXT), '$.to'),
+              json_extract(CAST(body AS TEXT), '$.other'))
+          FROM arrangements WHERE account_id = ?
+            AND json_extract(CAST(body AS TEXT), '$.action') IN ('split', 'merge')
+        ), related(meal_id) AS (
+          VALUES (?)
+          UNION
+          SELECT CASE WHEN source = meal_id THEN destination ELSE source END
+          FROM related JOIN edges ON source = meal_id OR destination = meal_id
+        )
+        SELECT meal_id FROM related ORDER BY meal_id <> ?, meal_id
+        """, arguments: [owner, meal, meal])
+  }
+
   func mealQuestion(_ db: Database, meal: String) throws -> StoredMealQuestion? {
     try Row.fetchOne(
       db, sql: "SELECT * FROM meal_questions WHERE account_id = ? AND meal_id = ?",
       arguments: [owner, meal]
+    ).map(StoredMealQuestion.init)
+  }
+
+  /// An active question can continue under its own visible ID. History under any related ID
+  /// prevents another start without copying the row or changing the ID sent to the server.
+  private func relatedMealQuestion(_ db: Database, meal: String) throws -> StoredMealQuestion? {
+    if let direct = try mealQuestion(db, meal: meal) { return direct }
+    let related = try feelingQuestionMealIDs(db, meal: meal)
+    guard related.count > 1 else { return nil }
+    let keys = String(decoding: try JSONEncoder().encode(related), as: UTF8.self)
+    return try Row.fetchOne(
+      db,
+      sql: """
+        SELECT * FROM meal_questions WHERE account_id = ?
+          AND meal_id IN (SELECT value FROM json_each(?))
+        ORDER BY asked_at, meal_id LIMIT 1
+        """, arguments: [owner, keys]
     ).map(StoredMealQuestion.init)
   }
 
@@ -289,8 +329,17 @@ extension RecordStore {
   func answerMealQuestion(
     _ db: Database, item: String, answeredAt: Int64, local: Bool
   ) throws {
-    guard let meal = try liveItemMeal(db, item: item),
-      let question = try mealQuestion(db, meal: meal)
+    guard
+      let meal = try String.fetchOne(
+        db,
+        sql: """
+          SELECT lead.meal_id FROM record_memberships m
+          JOIN record_meal_items lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
+          WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
+            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
+              AND r.item_id IN (m.item_id, lead.item_id))
+          """, arguments: [owner, item]),
+      let question = try relatedMealQuestion(db, meal: meal)
     else { return }
     if local, question.state.end?.reason == .opened { return }
     let answer = max(answeredAt, question.state.askedAtMs)
@@ -331,16 +380,15 @@ extension RecordStore {
     let candidate = context.candidateMealID?.recordKey
     let meal = bandMeal == candidate ? bandMeal : nil
     let items = try meal.map { try recordItems(db, meal: $0) } ?? []
-    let question = try meal.flatMap { try mealQuestion(db, meal: $0) }
-    let rated =
-      try meal.flatMap { meal in
-        try items.last.map { try ratedQuestionNames(db, meal: meal, before: $0.atMs) }
-      } ?? []
+    let question = try meal.flatMap { try relatedMealQuestion(db, meal: $0) }
+    let rated = try meal.map { try ratedQuestionNames(db, meal: $0, items: items) } ?? []
     let nextDay = context.offsetMinutes.flatMap { offset in
       (-840...840).contains(offset)
         ? feelingQuestionDayEnd(.init(mealId: "", askedAtMs: atMs, offsetMin: offset)) : nil
     }
-    let refreshAt = items.first.map { $0.atMs + 10_800_001 }
+    let refreshAt = items.first.map { item in
+      item.atMs > atMs ? item.atMs : item.atMs + 10_800_001
+    }
     let result = feelingQuestion(
       .init(
         nowMs: atMs, candidateMealId: candidate, band: band, mealId: bandMeal,
@@ -348,28 +396,46 @@ extension RecordStore {
         items: items.map {
           .init(id: $0.id.recordKey, atMs: $0.atMs, name: $0.name, answer: $0.feelingAnswer)
         },
-        ratedNames: rated, question: question?.input, startedHere: question?.askedHere == true,
+        ratedNames: rated, question: question?.input,
+        startedHere: question?.meal == meal && question?.askedHere == true,
         nextDayAtMs: nextDay ?? atMs, refreshAtMs: refreshAt))
     return (result, bandMeal)
   }
 
-  private func ratedQuestionNames(_ db: Database, meal: String, before: Int64) throws -> [String] {
-    try String.fetchAll(
+  private func ratedQuestionNames(_ db: Database, meal: String, items: [RecordItemView]) throws
+    -> [String]
+  {
+    let names = items.compactMap(\.name)
+    guard let first = items.last, !names.isEmpty else { return [] }
+    let keys = String(decoding: try JSONEncoder().encode(names), as: UTF8.self)
+    let rows = try Row.fetchAll(
       db,
       sql: """
-        WITH wanted AS (
-          SELECT e.value FROM memberships m JOIN item_edits e USING (account_id, item_id)
-          WHERE m.account_id = ? AND m.meal_id = ? AND e.field = 'name' AND e.value IS NOT NULL
-        )
-        SELECT DISTINCT edit_name.value
-        FROM memberships m JOIN items i USING (account_id, item_id)
+        WITH wanted(value) AS (SELECT value FROM json_each(?))
+        SELECT i.item_id, m.pair_op, edit_name.value AS name
+        FROM record_meal_items m JOIN items i USING (account_id, item_id)
         \(Self.itemEditJoins)
         WHERE i.account_id = ? AND m.meal_id <> ? AND i.at < ?
-          AND edit_feeling.value IN ('love', 'like', 'okay', 'notForMe')
-          AND edit_name.value IN (SELECT value FROM wanted)
+          AND ((m.pair_op IS NOT NULL AND EXISTS (
+            SELECT 1 FROM arranged_items a JOIN item_edits e USING (account_id, item_id)
+            WHERE a.account_id = m.account_id AND a.lead_id = m.item_id
+              AND e.field = 'name' AND e.value IN wanted
+          )) OR (m.pair_op IS NULL AND
+            edit_feeling.value IN ('love', 'like', 'okay', 'notForMe')
+            AND edit_name.value IN wanted))
           AND NOT EXISTS (
             SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
           )
-        """, arguments: [owner, meal, owner, meal, before])
+        """, arguments: [keys, owner, meal, first.atMs])
+    let pairs: [String] = rows.compactMap { row in
+      (row["pair_op"] as String?) != nil ? row["item_id"] : nil
+    }
+    let singles: [String] = rows.compactMap { row in
+      (row["pair_op"] as String?) == nil ? row["name"] : nil
+    }
+    return singles
+      + (try arrangedDishes(db, leads: pairs).values.compactMap { dish in
+        dish.fields.feeling.value == nil ? nil : dish.fields.name.value
+      })
   }
 }

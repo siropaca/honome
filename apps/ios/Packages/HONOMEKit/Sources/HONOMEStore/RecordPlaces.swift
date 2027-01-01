@@ -83,13 +83,14 @@ extension RecordStore {
 
   /// Adds a choice only when the displayed view represents an actual decision.
   func pairedSavePlace(
-    _ db: Database, shown: RecordSaveView, viewed: PlaceRecordBody?,
+    _ db: Database, shown: RecordSaveView, choice: SaveRecordBodyMembershipChoice,
+    viewed: PlaceRecordBody?,
     position: SaveRecordBodyLocationPosition?, resolvedRegion: SaveRecordBodyLocationRegion?,
     meal: String, save: String, atMs: Int64
   ) throws -> PlaceRecordBody? {
-    guard shown.choice != .kept else { return nil }
+    guard choice != .kept else { return nil }
     let place: RecordPlace?
-    if shown.choice == .automatic {
+    if choice == .automatic {
       guard let resolvedRegion, try decisionWinner(db, meal: meal) == nil else { return nil }
       place = .region(try recordWireCopy(resolvedRegion))
     } else {
@@ -98,7 +99,7 @@ extension RecordStore {
     guard let place else { return nil }
     return try writePlace(
       db, place: place, meal: meal, save: save, parent: viewed?.decision,
-      automatic: shown.choice == .automatic, surface: shown.surface, position: position, atMs: atMs)
+      automatic: choice == .automatic, surface: shown.surface, position: position, atMs: atMs)
   }
 
   /// Writes and returns a decision with ancestry fixed to what the user saw.

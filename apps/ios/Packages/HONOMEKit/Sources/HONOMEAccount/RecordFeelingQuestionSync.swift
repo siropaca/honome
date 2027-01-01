@@ -3,10 +3,15 @@ import HONOMEAPI
 import HONOMEDomain
 import HONOMEStore
 
-struct RecordQuestionLookup: Equatable {
+struct RecordQuestionLookup {
   let epoch: String
-  let mealID: UUID?
+  let mealIDs: [String]
   let foreground: UInt64
+  var checked: Set<String> = []
+
+  func matches(epoch: String, meals: [String], foreground: UInt64) -> Bool {
+    self.epoch == epoch && mealIDs == meals && self.foreground == foreground
+  }
 }
 
 struct RecordQuestionWait {
@@ -197,12 +202,19 @@ extension RecordSync {
     -> Bool
   {
     guard let epoch = try await storage.syncPosition().epoch else { return false }
-    let band = try await storage.feelingQuestionBandMealID()
-    let lookup = RecordQuestionLookup(
-      epoch: epoch, mealID: band, foreground: questionForegroundCycle)
+    let meals = try await storage.feelingQuestionBandMealIDs()
+    var lookup = RecordQuestionLookup(
+      epoch: epoch, mealIDs: meals, foreground: questionForegroundCycle)
+    if let previous = lastQuestionLookup,
+      previous.matches(epoch: epoch, meals: meals, foreground: lookup.foreground)
+    {
+      lookup.checked = previous.checked
+    }
+    let needsLookup = lookup.checked.count < meals.count
     guard
       let request = try await storage.prepareFeelingQuestionSync(
-        epoch: epoch, bandMealID: band, lookupBand: lastQuestionLookup != lookup, atMs: nowMs)
+        epoch: epoch, bandMealID: meals.first.flatMap(UUID.init(uuidString:)),
+        lookupBand: needsLookup, atMs: nowMs, checkedMealIDs: lookup.checked)
     else { return false }
     let reply: RecordsQuestionsResponse
     do {
@@ -220,9 +232,12 @@ extension RecordSync {
     let acknowledged = try await storage.acceptFeelingQuestionSync(
       reply, request: request, atMs: nowMs)
     guard questionFlightID == id else { return false }
+    lookup.checked.formUnion(Set(request.meals.map(\.mealId)).intersection(meals))
     lastQuestionLookup = lookup
     questionWait = nil
     questionFailures = .init()
-    return request.meals.count == RecordsQuestionsRequest.mealLimit && acknowledged > 0
+    return lookup.checked.count < meals.count
+      || (request.meals.count == RecordsQuestionsRequest.mealLimit
+        && (needsLookup || acknowledged > 0))
   }
 }

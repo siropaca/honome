@@ -32,13 +32,15 @@ public struct RecordSaveView: Equatable, Sendable {
   public let choice: SaveRecordBodyMembershipChoice
   public let surface: PlaceRecordBodyDecisionSurface
   public let locationRevision: Int?
+  public let shownLeadIDs: [UUID]
 
   /// Captures the meal and place the user saw at the point of saving.
   public init(
     itemID: UUID, revision: Int, mealID: UUID, action: SaveRecordBodyMembershipAction,
     basis: SaveRecordBodyMembershipBasis, count: Int, place: RecordPlace?,
     shownDecisionID: UUID?, choice: SaveRecordBodyMembershipChoice,
-    surface: PlaceRecordBodyDecisionSurface = .preview, locationRevision: Int? = nil
+    surface: PlaceRecordBodyDecisionSurface = .preview, locationRevision: Int? = nil,
+    shownLeadIDs: [UUID] = []
   ) {
     self.itemID = itemID
     self.revision = revision
@@ -52,6 +54,7 @@ public struct RecordSaveView: Equatable, Sendable {
     self.choice = choice
     self.surface = surface
     self.locationRevision = locationRevision
+    self.shownLeadIDs = shownLeadIDs
   }
 }
 
@@ -61,15 +64,22 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
   public let mode: Switch
   public let selectedPlace: RecordPlace?
   public let surface: PlaceRecordBodyDecisionSurface
+  public let shownJoinMealID: UUID?
 
   /// Keeps explicit choices separate from the current calculated candidate.
   public init(
     mode: Switch = .automatic, selectedPlace: RecordPlace? = nil,
-    surface: PlaceRecordBodyDecisionSurface = .preview
+    surface: PlaceRecordBodyDecisionSurface = .preview, shownJoinMealID: UUID? = nil
   ) {
     self.mode = mode
     self.selectedPlace = selectedPlace
     self.surface = surface
+    self.shownJoinMealID = shownJoinMealID
+  }
+
+  /// Carries the displayed option from the finder into the protected preview.
+  public func showingJoinTarget(_ mealID: UUID?) -> Self {
+    .init(mode: mode, selectedPlace: selectedPlace, surface: surface, shownJoinMealID: mealID)
   }
 
   /// Changes the meal switch, clearing a place choice that would split an existing shop or home.
@@ -79,7 +89,8 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
     let leaves = mode == .new && self.mode != .new && selectedPlace == joiningPlace
     let splits = mode == .join && (self.mode == .new || conflictsWithLockedPlace(joiningPlace))
     return .init(
-      mode: mode, selectedPlace: leaves || splits ? nil : selectedPlace, surface: surface)
+      mode: mode, selectedPlace: leaves || splits ? nil : selectedPlace, surface: surface,
+      shownJoinMealID: shownJoinMealID)
   }
 
   /// Records a hand selection independently of the previous join switch.
@@ -88,7 +99,7 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
   {
     .init(
       mode: mode == .join ? .automatic : mode, selectedPlace: place,
-      surface: surface ?? self.surface)
+      surface: surface ?? self.surface, shownJoinMealID: shownJoinMealID)
   }
 
   /// Detects an explicit choice that would split a meal with a locked shop or home.
@@ -118,16 +129,17 @@ extension RecordStorage {
 
   /// Applies the meal switch without turning a displayed automatic place into a hand selection.
   public func switchPreviewMeal(
-    itemID: UUID, revision: Int, mode: RecordPreviewIntent.Switch
+    itemID: UUID, revision: Int, mode: RecordPreviewIntent.Switch, shownJoinMealID: UUID? = nil
   ) throws -> RecordDraft {
     try access { store in
       try store.updateDraft(itemID: itemID, expectedRevision: revision) { db, draft in
         let joining = try store.previewView(
-          db,
-          request: .init(
-            capture: draft.capture.context, newMealID: itemID))?.joiningPlace
+          db, request: .init(capture: draft.capture.context, newMealID: itemID),
+          shownJoinMealID: shownJoinMealID)
         return try JSONEncoder().encode(
-          draft.previewIntent().switchingMeal(to: mode, joiningPlace: joining))
+          draft.previewIntent()
+            .showingJoinTarget(shownJoinMealID ?? joining?.joinID)
+            .switchingMeal(to: mode, joiningPlace: joining?.joiningPlace))
       }
     }
   }
@@ -235,14 +247,23 @@ extension RecordStore {
         let itemClock = SaveRecordBodyItemClockSource(rawValue: context.clockSource.rawValue),
         let photoClock = SaveRecordBodyPhotoClockSource(rawValue: context.clockSource.rawValue)
       else { throw RecordStoreError.invalidCapture }
-      let meal = shown.mealID.recordKey
-      let existingItems = try liveItemKeys(db, meal: meal)
-      guard shown.action == .new ? existingItems.isEmpty : !existingItems.isEmpty else {
-        throw RecordStoreError.staleRevision
+      let drawnMeal = shown.mealID.recordKey
+      var links = try arrangementMealLinks(db)
+      let target = links.target(drawnMeal)
+      let meal = shown.action == .add ? target : drawnMeal
+      let count = try visibleDishCount(db, meal: meal)
+      if shown.action == .new {
+        guard count == 0, shown.count == 1, target == drawnMeal else {
+          throw RecordStoreError.staleRevision
+        }
+      } else {
+        guard try count > 0 || anyShownLeadStillLives(db, ids: shown.shownLeadIDs) else {
+          throw RecordStoreError.staleRevision
+        }
       }
-      guard existingItems.count + 1 == shown.count else { throw RecordStoreError.staleRevision }
-      if shown.action == .add {
-        let winner = try decisionWinner(db, meal: meal)
+      let winner =
+        try shown.action == .add ? displayedPlaceDecision(db, meal: meal, links: links) : nil
+      if shown.action == .add && meal == drawnMeal {
         let firstAutomaticDecision =
           shown.shownDecisionID == nil && winner?.decision.origin == .auto
         guard winner?.op == shown.shownDecisionID?.recordKey || firstAutomaticDecision else {
@@ -251,20 +272,25 @@ extension RecordStore {
       }
       try db.execute(
         sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
-      let viewed = try shown.shownDecisionID.map {
-        try readDecision(db, id: $0.recordKey, meal: meal)
+      // A decision inherited from an absorbed meal can't be an embedded copy or a parent here.
+      let viewed = winner.flatMap { decision in
+        decision.decision.mealId == meal
+          && (meal != drawnMeal || decision.op == shown.shownDecisionID?.recordKey) ? decision : nil
       }
+      let choice: SaveRecordBodyMembershipChoice =
+        meal != drawnMeal && shown.choice != .selected
+        ? (winner == nil ? .automatic : .kept) : shown.choice
       let save = saveID.recordKey
       let now = recordDate(atMs)
       let name = context.name
       let location = try initialLocation(db, draft: draft, save: save)
       let place = try pairedSavePlace(
-        db, shown: shown, viewed: viewed, position: location.position,
-        resolvedRegion: location.region,
+        db, shown: shown, choice: choice, viewed: viewed, position: location.position,
+        resolvedRegion: winner == nil ? location.region : nil,
         meal: meal, save: save, atMs: atMs)
       let day = dayOf(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
         .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }
-      let kept = shown.choice == .kept ? viewed : nil
+      let kept = choice == .kept ? viewed : nil
       let body = SaveRecordBody(
         owner: owner, op: save, changedAt: now, saveId: save,
         item: .init(
@@ -282,7 +308,7 @@ extension RecordStore {
         membership: .init(
           itemId: name.item, op: save, mealId: meal, saveId: save,
           action: shown.action, basis: shown.basis, rule: shown.rule, dayKey: day,
-          shownDecisionId: shown.shownDecisionID?.recordKey, choice: shown.choice, decidedAt: now),
+          shownDecisionId: viewed?.op, choice: choice, decidedAt: now),
         location: location, pairedPlaceId: place?.op,
         shownDecision: try kept.map { try recordWireCopy($0.decision) },
         shownShop: try kept?.shop.map { try recordWireCopy($0) })
@@ -294,11 +320,38 @@ extension RecordStore {
       if let place {
         try enqueue(
           db, body: place, op: place.op, kind: place.kind, save: save, meal: meal,
-          atMs: atMs, items: existingItems + [name.item])
+          atMs: atMs, items: arrangementLiveItemKeys(db, meal: meal))
       }
       try saveRollJob(
         db, draft: draft, install: install.recordKey, save: save, meal: meal, atMs: atMs)
     }
+  }
+
+  /// Counts the dishes shown in the effective meal, including saves with no arrangement row.
+  private func visibleDishCount(_ db: Database, meal: String) throws -> Int {
+    try Int.fetchOne(
+      db,
+      sql: """
+        SELECT count(*) FROM record_meal_items m WHERE m.account_id = ? AND m.meal_id = ?
+          AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+        """, arguments: [owner, meal]) ?? 0
+  }
+
+  /// Concurrent partial moves can empty a drawn target while leaving its dishes alive.
+  private func anyShownLeadStillLives(_ db: Database, ids: [UUID]) throws -> Bool {
+    guard !ids.isEmpty else { return false }
+    let keys = String(decoding: try JSONEncoder().encode(ids.map(\.recordKey)), as: UTF8.self)
+    return try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM json_each(?) AS keys
+          CROSS JOIN memberships m ON m.account_id = ? AND m.item_id = keys.value
+          WHERE NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = m.account_id AND r.item_id = m.item_id)
+        )
+        """, arguments: [keys, owner]) == true
   }
 
   /// Returns current members of the exact meal shown by the caller.
