@@ -299,16 +299,6 @@ extension CameraLayout {
 }
 
 extension View {
-  /// The dark capsule shared by the controls on the photo.
-  func recordGlass(radius: CGFloat = 22, tint: Color = .paper, opacity: Double = 0.62)
-    -> some View
-  {
-    let shape = RoundedRectangle(cornerRadius: radius)
-    return background(tint.opacity(opacity), in: shape)
-      .glassEffect(.clear, in: shape)
-      .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-  }
-
   /// Anchors short notices under the controls, even when a second line grows.
   func recordNoticePosition(in layout: CameraLayout) -> some View {
     let top = layout.closeCenter.y + 26 + Tokens.Layout.screenMargin

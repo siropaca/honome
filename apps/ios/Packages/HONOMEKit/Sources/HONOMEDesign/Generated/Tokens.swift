@@ -3,8 +3,8 @@
 
 import CoreGraphics
 
-/// The tokens of packages/design for the paper layer, under the names they have there. The
-/// control layer (tab bar, strip, sheets) is the OS glass and has no tokens.
+/// The tokens of packages/design for paper and HONOME controls. The OS supplies the glass
+/// material for native controls.
 public enum Tokens {
   /// Spacing steps on a 4pt grid (layout.ts `space`).
   public enum Space {
@@ -24,11 +24,82 @@ public enum Tokens {
     public static let rate: CGFloat = 0.5
   }
 
-  /// Corner radii of the paper layer (layout.ts `radius`).
+  /// Corner radii of paper and HONOME controls (layout.ts `radius`).
   public enum Radius {
     public static let radiusPhoto: CGFloat = 3
     public static let radiusSlip: CGFloat = 6
     public static let radiusField: CGFloat = 12
+    public static let radiusSheet: CGFloat = 34
+    public static let radiusPanel: CGFloat = 22
+    public static let radiusButton: CGFloat = 26
+    public static let radiusCard: CGFloat = 14
+    public static let radiusDock: CGFloat = 40
+    public static let radiusDockFlush: CGFloat = 26
+  }
+
+  /// Control dimensions (surface.ts).
+  public enum Touch {
+    public static let touchLeast: CGFloat = 44
+    public static let buttonHeight: CGFloat = 52
+  }
+
+  /// Symbol sizes by placement (surface.ts).
+  public enum Symbol {
+    public static let button: CGFloat = 20
+    public static let row: CGFloat = 18
+    public static let notice: CGFloat = 16
+    public static let chevron: CGFloat = 13
+    public static let chevronDown: CGFloat = 12
+    public static let noticeLead: CGFloat = 20
+  }
+
+  /// Opacity of controls and overlays (surface.ts).
+  public enum Opacity {
+    public static let disabled: Double = 0.3
+    public static let pressedFill: Double = 0.85
+    public static let pressedWords: Double = 0.6
+    public static let behindSheet: Double = 0.28
+    public static let grabber: Double = 0.6
+    public static let glassOnPhoto: Double = 0.62
+    public static let noticeOnPhoto: Double = 0.82
+    public static let countOnPhoto: Double = 0.52
+  }
+
+  /// Sheet grabber geometry (surface.ts).
+  public enum Grabber {
+    public static let width: CGFloat = 36
+    public static let height: CGFloat = 5
+    public static let levelHeight: CGFloat = 28
+  }
+
+  /// Photo overlay geometry (surface.ts).
+  public enum PhotoOverlay {
+    public static let zoomMarkDiameter: CGFloat = 28
+  }
+
+  /// Floating navigation geometry (surface.ts).
+  public enum FloatingControl {
+    public static let navBarInset: CGFloat = 16
+    public static let topInset: CGFloat = 4
+    public static let railCenter: CGFloat = 48
+    public static let railTop: CGFloat = 148
+    public static let occlusionGap: CGFloat = 2
+  }
+
+  /// Shadow geometry and opacity (surface.ts).
+  public enum SurfaceShadow {
+    /// `arrangeDock`
+    public enum ArrangeDock {
+      public static let opacity: CGFloat = 0.12
+      public static let radius: CGFloat = 14
+      public static let y: CGFloat = -2
+    }
+    /// `feelingPanel`
+    public enum FeelingPanel {
+      public static let opacity: CGFloat = 0.22
+      public static let radius: CGFloat = 13
+      public static let y: CGFloat = 8
+    }
   }
 
   /// The geometry of the days and meal rows.
@@ -125,6 +196,7 @@ public enum Tokens {
     public static let iconLabelGap: CGFloat = 6
     public static let iconLabelRatio: CGFloat = 1.2
     public static let buttonStackGap: CGFloat = 12
+    public static let pressGap: CGFloat = 32
     public static let footNoteGap: CGFloat = 20
     public static let screenMargin: CGFloat = 20
     public static let bottomEdgeMin: CGFloat = 12

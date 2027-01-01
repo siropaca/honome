@@ -5,6 +5,14 @@ import Testing
 
 @Suite("Launch route")
 struct LaunchRouteTests {
+  /// Opens each component category directly and preserves the shared paper query.
+  @Test(arguments: PartsRoute.allCases)
+  func componentGallery(_ part: PartsRoute) throws {
+    let route = try LaunchRoute.find(in: ["HONOME", "-route", part.rawValue + "?grain=0"])
+    #expect(route?.screen == .parts(part))
+    #expect(route?.windowStart == WindowStart(screen: .tab(.days), showsGrain: false))
+  }
+
   @Test(
     "the paths of stage.json open their tabs",
     arguments: [

@@ -1,6 +1,6 @@
 /**
  * Tokens.swift: the spacing, radius, type and motion tokens of packages/design (layout.ts,
- * type.ts, motion.ts, grain.ts) as constants, under the names they have there. The way text
+ * surface.ts, type.ts, motion.ts, grain.ts) as constants, under the names they have there. The way text
  * grows with the text size, held under each token's cap, is hand-written Swift beside it
  * (TextScaling.swift), as it is code to test and not a value.
  */
@@ -21,18 +21,23 @@ import {
   dynamicTypeSizes,
   type FontRole,
   feelingStamp,
+  floatingControl,
   fontFamilies,
   footNoteGap,
+  grabber,
   iconLabelGap,
   iconLabelRatio,
   keepMotion,
   line,
   monthThumb,
+  opacity,
   paperGrain,
   photo,
   photoMotion,
+  photoOverlay,
   place,
   press,
+  pressGap,
   printGap,
   quietMotion,
   radius,
@@ -45,9 +50,12 @@ import {
   stampBurst,
   stripMotion,
   stripTextCap,
+  surfaceShadow,
+  symbol,
   type TextStyleToken,
   textStyles,
   toastMs,
+  touch,
   wordmarkHeight,
 } from '@honome/design'
 import { num, swiftHeader, writeOut } from './output.ts'
@@ -166,6 +174,7 @@ export function tokensSwift(): string {
     iconLabelGap,
     iconLabelRatio,
     buttonStackGap: space[buttonStackGap],
+    pressGap: space[pressGap],
     footNoteGap: space[footNoteGap],
     screenMargin,
     bottomEdgeMin,
@@ -199,8 +208,8 @@ export function tokensSwift(): string {
     swiftHeader,
     'import CoreGraphics',
     '',
-    '/// The tokens of packages/design for the paper layer, under the names they have there. The',
-    '/// control layer (tab bar, strip, sheets) is the OS glass and has no tokens.',
+    '/// The tokens of packages/design for paper and HONOME controls. The OS supplies the glass',
+    '/// material for native controls.',
     'public enum Tokens {',
     ...indent([
       ...valueEnum(
@@ -219,8 +228,57 @@ export function tokensSwift(): string {
       '',
       ...valueEnum(
         'Radius',
-        'Corner radii of the paper layer (layout.ts `radius`).',
+        'Corner radii of paper and HONOME controls (layout.ts `radius`).',
         radius,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'Touch',
+        'Control dimensions (surface.ts).',
+        touch,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'Symbol',
+        'Symbol sizes by placement (surface.ts).',
+        symbol,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'Opacity',
+        'Opacity of controls and overlays (surface.ts).',
+        opacity,
+        'Double',
+      ),
+      '',
+      ...valueEnum(
+        'Grabber',
+        'Sheet grabber geometry (surface.ts).',
+        grabber,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'PhotoOverlay',
+        'Photo overlay geometry (surface.ts).',
+        photoOverlay,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'FloatingControl',
+        'Floating navigation geometry (surface.ts).',
+        floatingControl,
+        'CGFloat',
+      ),
+      '',
+      ...valueEnum(
+        'SurfaceShadow',
+        'Shadow geometry and opacity (surface.ts).',
+        surfaceShadow,
         'CGFloat',
       ),
       '',

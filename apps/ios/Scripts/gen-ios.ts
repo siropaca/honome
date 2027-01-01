@@ -41,7 +41,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { writeAccountData } from './gen/account-data.ts'
 import { writeAPI } from './gen/api.ts'
-import { writeCameraGlyphs } from './gen/camera-glyphs.ts'
+import { writeCameraGlyphs, writeIconNames } from './gen/camera-glyphs.ts'
 import { writeColors } from './gen/colors.ts'
 import { fontProblems, fontsFolder, writeFonts } from './gen/fonts.ts'
 import { writeGrain } from './gen/grain.ts'
@@ -83,6 +83,7 @@ function writePlain(out: Outputs): void {
   writeOut(join(assets, 'Contents.json'), contentsJson())
   writeColors(assets)
   writeCameraGlyphs(assets)
+  writeIconNames(out.appGenerated)
   writeWordmark(assets)
   writeLockup(assets)
   writeLogoSymbol(assets)

@@ -143,6 +143,29 @@
 | `radiusField` | 入力欄 (名前、メモ、問い合わせ) と、シートの中の検索欄 (場所、種類を選ぶ) |
 | (OS に任せる) | タブバー、メニュー、検索のタブの欄。ガラスの形                            |
 
+## HONOME が組む操作部品
+
+ガラスの素材には OS のものを使う。HONOME が置く部品の寸法、記号の大きさ、下地や押したときの濃さは `layout.ts` と `surface.ts` に集め、iOS の `Tokens` に書き出す。開発版は `-route /parts` で紙と写真の上の見本を開ける。
+
+| 名前                                                      | 使う所                                                                        |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `radiusSheet`                                             | 下から出るシートの上の角                                                      |
+| `radiusPanel`                                             | ガラスの札、トースト                                                          |
+| `radiusButton`                                            | 高さ 52pt のボタンの角                                                        |
+| `radiusCard`                                              | 好みを選ぶ小さな面                                                            |
+| `radiusDock` / `radiusDockFlush`                          | まとめる・分ける画面の下の面。下に安全域がある場合 / ない場合                 |
+| `touchLeast` / `buttonHeight`                             | 丸いボタンの直径と文字ボタンの高さの下限 / 大きなボタンと設定の行の高さの下限 |
+| `symbol.button` / `row` / `notice` / `noticeLead`         | 丸いボタン / 行の左 / 小さな知らせと拡大の目印 / 知らせの囲みの左             |
+| `symbol.chevron` / `chevronDown`                          | 行の右 / 下向きの矢印                                                         |
+| `opacity.disabled` / `pressedFill` / `pressedWords`       | 無効 / 塗りボタンを押したとき / 文字ボタンを押したとき                        |
+| `opacity.behindSheet` / `grabber`                         | シートの後ろの暗さ / つまみの濃さ                                             |
+| `opacity.glassOnPhoto` / `noticeOnPhoto` / `countOnPhoto` | 写真の上のガラス / 読ませる知らせ / 写真に重ねた枚数                          |
+| `grabber.width` / `height` / `levelHeight`                | シートのつまみとその段                                                        |
+| `photoOverlay.zoomMarkDiameter`                           | 写真の右下に置く拡大の目印の直径                                              |
+| `floatingControl.navBarInset` / `topInset`                | 帯がない画面の端 / 上の安全域からの距離                                       |
+| `floatingControl.railCenter` / `railTop` / `occlusionGap` | Duo の右端からボタンの中心 / 上のボタンの基準位置 / 予約領域との間隔          |
+| `surfaceShadow.arrangeDock` / `feelingPanel`              | まとめる・分ける画面の下の面 / 好みを選ぶ面                                   |
+
 ## 線
 
 | 名前         | 使う所                                                            |

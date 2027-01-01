@@ -51,7 +51,7 @@ export function scaledSpace(space: number, bodyRatio: number): number {
   return Math.round(space * spaceGrowthFactor(bodyRatio))
 }
 
-/** Corner radii of the paper layer. The control layer (glass) is left to the OS. */
+/** Corner radii of paper surfaces and the controls laid out by HONOME. */
 export const radius = {
   /** Photos keep near-square corners, like a printed photo. */
   radiusPhoto: 3,
@@ -62,6 +62,18 @@ export const radius = {
    * The search tab's field is the OS glass.
    */
   radiusField: 12,
+  /** Upper corners of a sheet rising from the bottom, clear of the grabber. */
+  radiusSheet: 34,
+  /** Glass notices and toasts read as a capsule on one line. */
+  radiusPanel: 22,
+  /** Half the standard button height, so the ends are round on one line. */
+  radiusButton: 26,
+  /** Compact feeling choices keep softer corners than a photo print. */
+  radiusCard: 14,
+  /** The arrange dock follows the bottom display corners where a safe area exists. */
+  radiusDock: 40,
+  /** The arrange dock on a flat bottom edge can use a tighter corner. */
+  radiusDockFlush: 26,
 } as const
 
 /** Line widths. */

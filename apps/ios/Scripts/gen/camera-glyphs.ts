@@ -1,22 +1,31 @@
 import { join } from 'node:path'
-import { iconStroke, icons } from '@honome/design'
-import { writeOut } from './output.ts'
+import {
+  customSymbolPrefix,
+  type IconName,
+  iconStroke,
+  icons,
+} from '@honome/design'
+import { swiftHeader, writeOut } from './output.ts'
 import { contentsJson } from './xcode-json.ts'
+
+/** Drawings that iOS uses at their original stroke widths. */
+const templateAssets: Partial<Record<IconName, string>> = {
+  close: 'cameraCloseGlyph',
+  flash: 'cameraFlashGlyph',
+  flashOff: 'cameraFlashOffGlyph',
+  camera: 'mealCameraGlyph',
+  zoom: 'mealZoomGlyph',
+  more: 'moreGlyph',
+}
 
 /**
  * Writes the exact 24-grid drawings used in the camera and the meal sheet as template images, retaining their stroke widths.
  * @param assets - The generated asset catalog.
  */
 export function writeCameraGlyphs(assets: string): void {
-  for (const name of [
-    'close',
-    'flash',
-    'flashOff',
-    'camera',
-    'zoom',
-  ] as const) {
-    const prefix = name === 'camera' || name === 'zoom' ? 'meal' : 'camera'
-    const asset = `${prefix}${name[0]?.toUpperCase()}${name.slice(1)}Glyph`
+  for (const name of Object.keys(templateAssets) as IconName[]) {
+    const asset = templateAssets[name]
+    if (!asset) continue
     const folder = join(assets, `${asset}.imageset`)
     const paths = icons[name].elements.map((element) => {
       const stroke = `stroke-width="${element.w ?? iconStroke}"`
@@ -24,7 +33,7 @@ export function writeCameraGlyphs(assets: string): void {
         case 'path':
           return `  <path d="${element.d}" ${stroke}/>`
         case 'circle':
-          return `  <circle cx="${element.cx}" cy="${element.cy}" r="${element.r}" ${stroke}/>`
+          return `  <circle cx="${element.cx}" cy="${element.cy}" r="${element.r}" ${element.fill ? 'fill="black" stroke="none"' : stroke}/>`
         default:
           throw new Error(`Unsupported element in ${name}`)
       }
@@ -47,4 +56,43 @@ export function writeCameraGlyphs(assets: string): void {
       }),
     )
   }
+}
+
+/** Writes the shared icon names and the artwork available for each name on iOS. */
+export function writeIconNames(folder: string): void {
+  const names = Object.keys(icons) as IconName[]
+  const entries = names.map((name) => {
+    const template = templateAssets[name]
+    if (template) return `    case .${name}: .template(.${template})`
+    const { sf } = icons[name]
+    const kind = sf.startsWith(customSymbolPrefix)
+      ? 'customSymbol'
+      : 'systemSymbol'
+    return `    case .${name}: .${kind}(${JSON.stringify(sf)})`
+  })
+  writeOut(
+    join(folder, 'IconNames.swift'),
+    [
+      swiftHeader,
+      'import SwiftUI',
+      '',
+      '/// Icon names and iOS artwork from packages/design (icons.ts).',
+      'enum HonomeIconName: String, CaseIterable, Sendable {',
+      ...names.map((name) => `  case ${name}`),
+      '',
+      '  enum Artwork {',
+      '    case template(ImageResource)',
+      '    case customSymbol(String)',
+      '    case systemSymbol(String)',
+      '  }',
+      '',
+      '  var artwork: Artwork {',
+      '    switch self {',
+      ...entries,
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  )
 }

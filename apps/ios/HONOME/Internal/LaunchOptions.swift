@@ -36,6 +36,12 @@ enum LaunchOptions {
   }
 
   #if INTERNAL
+    /// The index or category of the component gallery to show at launch.
+    static var parts: PartsRoute? {
+      if case .parts(let part)? = route?.screen { return part }
+      return nil
+    }
+
     static let freezesPatternMotion = ProcessInfo.processInfo.arguments.contains("-static-shot")
 
     static var dishPattern: RecordPattern? {

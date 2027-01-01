@@ -136,7 +136,9 @@ struct AccountRootView: View {
   @ViewBuilder
   private var content: some View {
     #if INTERNAL
-      if let path = LaunchOptions.stageSixDaysPath {
+      if let part = LaunchOptions.parts {
+        PartsPage(start: part)
+      } else if let path = LaunchOptions.stageSixDaysPath {
         DaysPatternPage(stageSixPath: path)
       } else if let pattern = LaunchOptions.dishPattern {
         DishPatternPage(pattern: pattern)

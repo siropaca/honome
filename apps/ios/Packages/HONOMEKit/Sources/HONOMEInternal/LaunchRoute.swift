@@ -15,6 +15,7 @@ public struct LaunchRoute: Equatable, Sendable {
     /// The development screen over the first page of 日々: `/developer`. Not a pattern of a
     /// stage; it lets an agent open the screen on the simulator without the icon's quick action.
     case developer
+    case parts(PartsRoute)
     case account(AccountPattern)
     case record(RecordPattern)
     case stageSixDays(String)
@@ -88,6 +89,7 @@ public struct LaunchRoute: Equatable, Sendable {
     try parse(text, stage: nil)
   }
 
+  /// Resolves a route, with stage six using its own set of paths under /days.
   private static func parse(_ text: String, stage: Int?) throws(ParseError) -> LaunchRoute {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
@@ -99,7 +101,8 @@ public struct LaunchRoute: Equatable, Sendable {
         throw .unknownPath(text)
       }
       screen = .stageSixDays(path)
-    } else if let legacy = screens[path] ?? AccountPattern(rawValue: path).map(Screen.account)
+    } else if let legacy = screens[path] ?? PartsRoute(rawValue: path).map(Screen.parts)
+      ?? AccountPattern(rawValue: path).map(Screen.account)
       ?? RecordPattern(rawValue: path).map(Screen.record)
     {
       screen = legacy
@@ -159,11 +162,20 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
-    case .account, .record, .stageSixDays: WindowStart(screen: .tab(.days), showsGrain: showsGrain)
+    case .account, .record, .stageSixDays, .parts:
+      WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)
     }
   }
+}
+
+/// The index and categories of the development-only component gallery.
+public enum PartsRoute: String, CaseIterable, Sendable {
+  case index = "/parts"
+  case buttons = "/parts/buttons"
+  case marks = "/parts/marks"
+  case rows = "/parts/rows"
 }
 
 /// The poses of the stage 1 account flow. They never use the live account.
