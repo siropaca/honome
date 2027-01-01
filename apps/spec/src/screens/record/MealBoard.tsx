@@ -8,7 +8,6 @@ import { Slip } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
-import { useMockSettings } from '../../frame/settings'
 import {
   type Dish,
   type Meal,
@@ -131,7 +130,6 @@ export function MealBoard({
 }) {
   const s = useSpace()
   const { dishShown, naming, feelingOpen } = useRecords()
-  const { slip } = useMockSettings().settings
   const cell = (width - gap * (sheetColumns - 1)) / sheetColumns
   return (
     <View
@@ -156,11 +154,7 @@ export function MealBoard({
           >
             <DishPrint dish={dish} size={cell} shown={dishShown === dish.id} />
             {naming ? (
-              <DishLines
-                dish={dish}
-                removable
-                named={!dish.photo && slip === 'once'}
-              />
+              <DishLines dish={dish} removable named={!dish.photo} />
             ) : (
               <LegacyDishLine dish={dish} removable={meal.now} />
             )}

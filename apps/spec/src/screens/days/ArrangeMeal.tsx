@@ -33,7 +33,6 @@ import { useSheetMotion } from '../../components/sheetMotion'
 import { Text } from '../../components/Text'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
-import { useMockSettings } from '../../frame/settings'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import {
   type Arranged,
@@ -137,7 +136,6 @@ function ChoosePhoto({
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
-  const nameOnSlip = useMockSettings().settings.slip === 'once'
   // On a slip it is drawn with the inks of the paper, which the slip is a part of.
   const circle = dish.photo
     ? onPhoto
@@ -158,11 +156,7 @@ function ChoosePhoto({
     >
       <View>
         <View {...(dish.photo ? {} : keptName)}>
-          <DishPrint
-            dish={dish}
-            size={size}
-            footed={photoCircle + circleInset}
-          />
+          <DishPrint dish={dish} size={size} />
         </View>
         {chosen ? (
           <View
@@ -200,8 +194,8 @@ function ChoosePhoto({
           </View>
         )}
       </View>
-      {/* On a slip that bears the name, it is not written twice. */}
-      {!dish.photo && nameOnSlip ? null : (
+      {/* A slip bears the name: it is not written twice. */}
+      {!dish.photo ? null : (
         <View style={{ paddingTop: space.space2 }} {...(chosen ? kept : {})}>
           <DishName dish={dish} lines={2} />
         </View>

@@ -27,8 +27,7 @@ import { defaultSync, type SyncState } from './sync.ts'
 
 /*
  * Dishes recorded without a photo (stage 7), on every page a photo is shown: the patterns by the
- * last part of their path (/days/<state>). The name under a slip as well as on it is
- * chosen in the URL (?slip=both).
+ * last part of their path (/days/<state>).
  */
 
 /** A dish recorded by its name alone. */

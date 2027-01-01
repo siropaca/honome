@@ -34,14 +34,13 @@ import { PhotoThumbs } from '../../components/PhotoThumbs'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { PhotoFill } from '../../components/Print'
 import { RoundButton, roundButtonSize } from '../../components/RoundButton'
-import { Slip, SlipBand, slipPageRatio } from '../../components/Slip'
+import { SlipBand } from '../../components/Slip'
 import { Text } from '../../components/Text'
 import { fadeWords, underClockWords } from '../../components/underClock'
 import { WaitingPhoto } from '../../components/WaitingPhoto'
 import { ZoomMark } from '../../components/ZoomMark'
 import { bookPages } from '../../frame/pages'
 import { contentWidth, useScreen } from '../../frame/screen'
-import { useMockSettings } from '../../frame/settings'
 import { useStatusBarStyle } from '../../frame/statusBar'
 import { canArrange } from '../../mock/arrange'
 import type { DaysStart } from '../../mock/dayScenes'
@@ -138,15 +137,9 @@ function MealHead({
   )
 }
 
-/** Width divided by height of a dish on the page: of its photo, or of the slip in its place. */
+/** Width divided by height of a dish on the page: of its photo, or a square where it has none. */
 function dishRatio(dish: Dish): number {
-  return dish.photo ? (dish.aspectRatio ?? photo.photoCapture) : slipPageRatio
-}
-
-/** Whether a dish stands on the page as a band with its name, and not as a square or a photo. */
-function useBanded(): (dish: Dish) => boolean {
-  const { slip } = useMockSettings().settings
-  return (dish) => slip === 'once' && !dish.photo
+  return dish.photo ? (dish.aspectRatio ?? photo.photoCapture) : 1
 }
 
 /** Keeps the clock readable while this photo lies under it. */
@@ -210,7 +203,6 @@ function ReviewedDish({
   const aspectRatio = dishRatio(dish)
   const photos = dishPhotos(dish)
   const photoShown = photos[shown] ?? dish.photo
-  const banded = useBanded()(dish)
   // A photo as tall as the screen ends under the bars: its small ones stand clear of them.
   const thumbsFoot = Math.max(
     space.space4,
@@ -219,10 +211,8 @@ function ReviewedDish({
 
   return (
     <View style={{ opacity: dimmed ? dishFeelingMotion.othersOpacity : 1 }}>
-      {banded ? (
+      {!photoShown ? (
         <SlipBand name={dish.name ?? ''} width={width} />
-      ) : !photoShown ? (
-        <Slip name={dish.name} width={width} height={photoHeight} bleed />
       ) : !unavailable ? (
         <View>
           <Pressable
@@ -279,7 +269,7 @@ function ReviewedDish({
         // The name must not press against the photo above it.
         style={{ paddingHorizontal: screenMargin, paddingTop: space.space2 }}
       >
-        <DishLines dish={dish} reviewing removable named={banded} />
+        <DishLines dish={dish} reviewing removable named={!photoShown} />
       </View>
       {viewer && !unavailable && photoShown ? (
         <PhotoViewer
@@ -334,8 +324,6 @@ export function MealReview({
     removal?.layer === 'place'
   const more = useRef<ViewInstance>(null)
   const sync = useSync()
-  const isBanded = useBanded()
-  const { slip } = useMockSettings().settings
   const dishes = [...meal.dishes].reverse()
   /** Finds the placeholder reason for an unavailable photo. */
   function photoWait(id: string): PhotoWait | undefined {
@@ -432,7 +420,7 @@ export function MealReview({
     fadeWords(
       paper.current as unknown as HTMLElement | null,
       // Over a band the line before it would show between the clock and the buttons.
-      screen.band ? 0 : screen.top + (slip === 'once' ? navRowHeight / 2 : 0),
+      screen.band ? 0 : screen.top + navRowHeight / 2,
     )
   }
 
@@ -496,7 +484,7 @@ export function MealReview({
                 photos.current.set(dish.id, { top: y, bottom: y + photoHeight })
                 if (dish.id !== anchor) return
                 // A message in the frame needs to stay below the pinned controls.
-                jump.current = isBanded(dish)
+                jump.current = !dish.photo
                   ? // The name is at the very top of a band: it comes clear of the buttons.
                     Math.max(0, y - titleTop - titleHeight - space.space1)
                   : y +

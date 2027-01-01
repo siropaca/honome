@@ -91,15 +91,12 @@ export function useLargeText(): boolean {
 export function DishPrint({
   dish,
   size,
-  footed,
 }: {
   readonly dish: Dish
   readonly size: number
-  /** How much of the foot of a slip something stands on. */
-  readonly footed?: number
 }) {
   const reason = useSync().photos?.get(dish.id)
-  if (!dish.photo) return <Slip name={dish.name} width={size} footed={footed} />
+  if (!dish.photo) return <Slip name={dish.name} width={size} />
   if (!reason) return <Print photo={dish.photo} size={size} />
   return (
     <WaitingPhoto

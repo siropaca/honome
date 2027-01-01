@@ -22,9 +22,6 @@ const markSlipMax = 60
 const framedMarkRatio = 0.62
 const frameLine = 1
 
-/** Width divided by height where a square slip fills the width of a page, to compare (?slip=both). */
-export const slipPageRatio = 1
-
 /** Leading of the name (direction.md "写真のない品の札"). */
 const nameLeading = 1.42
 
@@ -72,15 +69,12 @@ export function Slip({
   name,
   width,
   height = width,
-  footed = 0,
   bleed = false,
   covered = false,
 }: {
   readonly name?: string
   readonly width: number
   readonly height?: number
-  /** How much of its foot something stands on: the name keeps clear of it. */
-  readonly footed?: number
   /** It fills the page or meets the slips beside it: no rounded corners and no edge of its own. */
   readonly bleed?: boolean
   /** In a stack, under another: in ink its edge would read as a bracket, so it is in pencil. */
@@ -114,10 +108,9 @@ export function Slip({
       </View>
     )
   const pad = Math.max(space.space2, Math.round(side * 0.08))
-  const foot = Math.max(pad, footed)
   const room = {
     width: width - Math.round(side * 0.1) * 2,
-    height: height - pad - foot,
+    height: height - pad * 2,
   }
   const face = [
     middle,
@@ -125,8 +118,7 @@ export function Slip({
       backgroundColor: colors.surface,
       borderWidth: bleed ? 0 : line.hairline,
       borderColor: colors.rule,
-      paddingTop: pad,
-      paddingBottom: foot,
+      paddingVertical: pad,
     },
   ]
   if (!name || room.height < nameRoomLeast) return <View style={face} />

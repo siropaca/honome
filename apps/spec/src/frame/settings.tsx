@@ -19,12 +19,6 @@ export type ThemeChoice = 'auto' | 'light' | 'dark'
 export type TextChoice = 'auto' | TextSize
 
 /**
- * Where the name of a dish without a photo is written: once, on its slip alone, or both there and
- * right under it, as under a photo. The second is kept only to compare the two in stage 7.
- */
-export type SlipChoice = 'once' | 'both'
-
-/**
  * How the mock is shown: on which screen, on which paper, at which text size, with the paper's
  * grain or without, and what is still to be decided. Each is a URL parameter, so a pattern opens from one URL
  * (`/library?device=se&theme=dark&text=xxxl&grain=0`).
@@ -34,7 +28,6 @@ export interface MockSettings {
   readonly theme: ThemeChoice
   readonly text: TextChoice
   readonly grain: boolean
-  readonly slip: SlipChoice
 }
 
 /** What the mock shows with no parameters. */
@@ -43,11 +36,10 @@ export const defaultSettings: MockSettings = {
   theme: 'auto',
   text: 'auto',
   grain: true,
-  slip: 'once',
 }
 
 /** The URL parameters, in the order they are written. */
-const paramNames = ['device', 'theme', 'text', 'grain', 'slip'] as const
+const paramNames = ['device', 'theme', 'text', 'grain'] as const
 
 /**
  * Reads the settings from a query string. Unknown values fall back to the defaults.
@@ -64,7 +56,6 @@ export function settingsFromQuery(search: string): MockSettings {
     theme: theme === 'light' || theme === 'dark' ? theme : 'auto',
     text: isTextSize(text) ? text : 'auto',
     grain: q.get('grain') !== '0',
-    slip: q.get('slip') === 'both' ? 'both' : 'once',
   }
 }
 
@@ -83,7 +74,6 @@ export function queryOfSettings(settings: MockSettings, search = ''): string {
   if (settings.theme !== 'auto') q.set('theme', settings.theme)
   if (settings.text !== 'auto') q.set('text', settings.text)
   if (!settings.grain) q.set('grain', '0')
-  if (settings.slip !== defaultSettings.slip) q.set('slip', settings.slip)
   const out = q.toString()
   return out ? `?${out}` : ''
 }

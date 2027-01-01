@@ -89,8 +89,8 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2027-01-01",
     "checked": "2027-01-01",
     "checkedCommit": "1d5eaa8c",
     "base": "http://localhost:8082",
@@ -352,21 +352,6 @@
             "id": "settings-slip-waiting",
             "caption": "設定の、未同期の品",
             "path": "/settings/sync-waiting-slip"
-          }
-        ]
-      },
-      {
-        "title": "写真のない品の見せ方の b",
-        "shots": [
-          {
-            "id": "detail-slip--both",
-            "caption": "b の形。食事を開いた画面",
-            "path": "/days/detail-slip?slip=both"
-          },
-          {
-            "id": "sheet-slip--both",
-            "caption": "b の形。帯を押して開くシート",
-            "path": "/days/sheet-slip?slip=both"
           }
         ]
       },
@@ -1046,7 +1031,7 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 写真より低い面に、名前を 1 回だけ大きく出す (「ほかは段7のデザインはok」)"
       }
     ],
     "requests": []
