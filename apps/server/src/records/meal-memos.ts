@@ -1,5 +1,6 @@
 import { readRecordBody } from '@honome/api'
 import type { Sql } from '../deps.ts'
+import { readMealPresence } from './meal-membership.ts'
 
 export interface MealMemoTarget {
   owner: string
@@ -46,8 +47,8 @@ interface MemoHistory extends MealMemoTarget {
 /** Streams one meal at a time without projecting untrusted JSON in SQL. */
 async function* memoHistories(
   sql: Sql,
-  emptyOnly: boolean,
   target?: MealMemoTarget,
+  legacyOnly = false,
 ) {
   let cursor: StoredMealMemo | undefined
   let meal: MemoHistory | undefined
@@ -57,12 +58,10 @@ async function* memoHistories(
       where c.kind='mealMemo' and c.meal_id is not null
         and ($1::uuid is null or (c.account_id,c.meal_id)=($1,$2::uuid))
         and ($3::uuid is null or (c.account_id,c.meal_id,c.op)>($3,$4::uuid,$5::uuid))
-        ${
-          emptyOnly
-            ? `and not exists(select 1 from memberships m
-          where m.account_id=c.account_id and m.meal_id=c.meal_id)`
-            : ''
-        }
+        and (not $6::boolean or (
+          not exists(select 1 from record_changes a where a.account_id=c.account_id and a.kind='arrange')
+          and not exists(select 1 from memberships m where m.account_id=c.account_id and m.meal_id=c.meal_id)
+        ))
       order by c.account_id,c.meal_id,c.op limit 128`,
       [
         target?.owner ?? null,
@@ -70,6 +69,7 @@ async function* memoHistories(
         cursor?.account_id ?? null,
         cursor?.meal_id ?? null,
         cursor?.op ?? null,
+        legacyOnly,
       ],
     )
     for (const row of rows) {
@@ -94,10 +94,29 @@ async function* memoHistories(
   if (meal) yield meal
 }
 
+async function* clearedMealMemos(
+  sql: Sql,
+  target?: MealMemoTarget,
+  legacyOnly = false,
+) {
+  for await (const meal of memoHistories(sql, target, legacyOnly)) {
+    if (meal.latest.clear && meal.textOps.length) yield meal
+  }
+}
+
 /** Preserves sequence anchors and clear receipts, including old clears. */
-export async function purgeMealMemos(sql: Sql, target?: MealMemoTarget) {
-  for await (const meal of memoHistories(sql, true, target)) {
-    if (!meal.latest.clear || !meal.textOps.length) continue
+export async function purgeMealMemos(
+  sql: Sql,
+  target?: MealMemoTarget,
+  options?: { knownEmpty?: true; archivedArrangedOwners?: ReadonlySet<string> },
+) {
+  for await (const meal of clearedMealMemos(sql, target)) {
+    if (options?.archivedArrangedOwners?.has(meal.owner)) continue
+    if (
+      !options?.knownEmpty &&
+      (await readMealPresence(sql, meal.owner, meal.mealId)) !== 'empty'
+    )
+      continue
     await sql.query(
       `update record_changes set kind='purged',body=null,digest=null
        where account_id=$1 and meal_id=$2 and op=any($3::uuid[])`,
@@ -106,11 +125,15 @@ export async function purgeMealMemos(sql: Sql, target?: MealMemoTarget) {
   }
 }
 
-/** Verifies restored snapshots against the same condition used by live commits. */
-export async function countUnpurgedMealMemos(sql: Sql): Promise<number> {
+/** Legacy meals cannot become empty through an arrangement while retaining their history. */
+export async function countUnpurgedMealMemos(
+  sql: Sql,
+  archivedArrangedOwners?: ReadonlySet<string>,
+): Promise<number> {
   let count = 0
-  for await (const meal of memoHistories(sql, true)) {
-    if (meal.latest.clear) count += meal.textOps.length
+  for await (const meal of clearedMealMemos(sql, undefined, true)) {
+    if (archivedArrangedOwners?.has(meal.owner)) continue
+    count += meal.textOps.length
   }
   return count
 }
@@ -122,7 +145,7 @@ export async function hiddenMemoAfterVoid(
 ) {
   const ids = new Set<string>()
   for (const target of targets) {
-    for await (const meal of memoHistories(sql, false, target)) {
+    for await (const meal of memoHistories(sql, target)) {
       if (meal.latest.clear && meal.textOps.length) ids.add(meal.mealId)
     }
   }

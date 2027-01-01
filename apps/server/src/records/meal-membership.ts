@@ -6,20 +6,11 @@ import {
 } from '@honome/domain'
 import type { Sql } from '../deps.ts'
 
-/** Checks visible membership under the record lock and reports whether a stored membership backs the requested meal. */
-export async function readMealPresence(
-  sql: Sql,
-  owner: string,
-  mealId: string,
-): Promise<'stored' | 'arranged' | 'empty'> {
-  const [presence] = await sql.query<{ stored: boolean; arranged: boolean }>(
-    `select
-       exists(select 1 from memberships where account_id=$1 and meal_id=$2) as stored,
-       exists(select 1 from record_changes where account_id=$1 and kind='arrange') as arranged`,
-    [owner, mealId],
-  )
-  if (!presence.arranged) return presence.stored ? 'stored' : 'empty'
+type MembershipRecord =
+  | (ArrangementSave & { removed: false })
+  | { itemId: string; removed: true }
 
+export async function readMealArrangements(sql: Sql, owner: string) {
   const rows = await sql.query<{ op: string; kind: string; body: string }>(
     `select op, kind, convert_from(body, 'UTF8') as body
      from record_changes where account_id=$1 and kind='arrange' order by seq`,
@@ -35,24 +26,160 @@ export async function readMealPresence(
       })
     }
   }
+  return arrangements
+}
 
-  // Removal deletes the membership and original photo link in the same transaction.
-  const saves = await sql.query<ArrangementSave>(
-    `select m.item_id as "itemId", m.meal_id as "mealId", p.photo_id as "photoId",
-       (extract(epoch from i.at) * 1000)::float8 as "atMs",
-       i.offset_min::int as "offsetMinutes"
-     from memberships m
-     join items i using (account_id, item_id, save_id)
-     join item_photos p using (account_id, item_id, save_id)
-     where m.account_id=$1`,
-    [owner],
-  )
-  const { meals, mealTargets } = resolveRecordArrangements({
-    saves,
-    arrangements,
+/** Includes every component connected by a pair, even when a later operation splits it. */
+function includePhotoGroups(
+  itemIds: Set<string>,
+  arrangements: readonly ArrangeOperation[],
+) {
+  const groups = new Map<string, (readonly string[])[]>()
+  for (const change of arrangements) {
+    if (change.action !== 'pair') continue
+    for (const itemId of change.items) {
+      const previous = groups.get(itemId)
+      if (previous) previous.push(change.items)
+      else groups.set(itemId, [change.items])
+    }
+  }
+  const visited = new Set<readonly string[]>()
+  // Iteration also visits newly added members, including transitive overlaps.
+  for (const itemId of itemIds) {
+    for (const group of groups.get(itemId) ?? []) {
+      if (visited.has(group)) continue
+      visited.add(group)
+      for (const member of group) itemIds.add(member)
+    }
+  }
+}
+
+/** Replays the shared resolver using only saves that can affect the requested items or meals. */
+export async function readMealMembership(
+  sql: Sql,
+  owner: string,
+  arrangements: readonly ArrangeOperation[],
+  mealIds: readonly string[],
+  itemIds: readonly string[] = [],
+) {
+  const { mealTargets } = resolveRecordArrangements({
+    saves: [],
+    arrangements: arrangements.filter(({ action }) => action === 'merge'),
     edits: [],
     removals: [],
   })
+  const targets = new Set(mealIds.map((id) => mealTargets[id] ?? id))
+  const sources = new Set(targets)
+  for (const [source, target] of Object.entries(mealTargets)) {
+    if (target && targets.has(target)) sources.add(source)
+  }
+
+  const stored = sources.size
+    ? await sql.query<{ itemId: string }>(
+        `select m.item_id as "itemId" from unnest($2::uuid[]) as source(meal_id)
+         cross join lateral (
+           select item_id from memberships where account_id=$1 and meal_id=source.meal_id offset 0
+         ) m`,
+        [owner, [...sources]],
+      )
+    : []
+  const candidates = new Set([
+    ...itemIds,
+    ...stored.map(({ itemId }) => itemId),
+  ])
+  for (const change of arrangements) {
+    if (
+      ((change.action === 'split' || change.action === 'move') &&
+        sources.has(change.to)) ||
+      (change.action === 'apart' && sources.has(change.from))
+    ) {
+      for (const itemId of change.items) candidates.add(itemId)
+    }
+  }
+  includePhotoGroups(candidates, arrangements)
+  const keys = [...candidates]
+  const records = keys.length
+    ? await sql.query<MembershipRecord>(
+        `select original.* from unnest($2::uuid[]) as candidate(item_id)
+         cross join lateral (
+           select m.item_id as "itemId", m.meal_id as "mealId", p.photo_id as "photoId",
+             (extract(epoch from i.at) * 1000)::float8 as "atMs",
+             i.offset_min::int as "offsetMinutes", false as removed
+           from memberships m
+           join items i using (account_id, item_id, save_id)
+           join item_photos p using (account_id, item_id, save_id)
+           where m.account_id=$1 and m.item_id=candidate.item_id
+           union all
+           select r.item_id, null, null, 0, null, true from removed_items r
+           where r.account_id=$1 and r.item_id=candidate.item_id
+         ) original`,
+        [owner, keys],
+      )
+    : []
+  const saves: ArrangementSave[] = []
+  const removals: { itemId: string }[] = []
+  // Only identity survives a removal, but it can still connect overlapping pairs.
+  const removedSaves: ArrangementSave[] = []
+  for (const record of records) {
+    const { itemId } = record
+    if (record.removed) {
+      removals.push({ itemId })
+      removedSaves.push({
+        itemId,
+        mealId: '',
+        photoId: '',
+        atMs: 0,
+        offsetMinutes: null,
+      })
+    } else {
+      saves.push(record)
+    }
+  }
+  const result = resolveRecordArrangements({
+    saves: [...saves, ...removedSaves],
+    arrangements,
+    edits: [],
+    removals,
+  })
+  return { ...result, saves, sources }
+}
+
+/** Resolves original assignment destinations without merging meals or grouping their photos. */
+export function assignedMeals(
+  saves: readonly ArrangementSave[],
+  arrangements: readonly ArrangeOperation[],
+) {
+  return resolveRecordArrangements({
+    saves,
+    arrangements: arrangements.filter(
+      ({ action }) => action !== 'merge' && action !== 'pair',
+    ),
+    edits: [],
+    removals: [],
+  }).meals.map(({ mealId }) => mealId)
+}
+
+/** Reports whether a stored membership backs the requested, visible meal. */
+export async function readMealPresence(
+  sql: Sql,
+  owner: string,
+  mealId: string,
+): Promise<'stored' | 'arranged' | 'empty'> {
+  const [presence] = await sql.query<{ stored: boolean; arranged: boolean }>(
+    `select
+       exists(select 1 from memberships where account_id=$1 and meal_id=$2) as stored,
+       exists(select 1 from record_changes where account_id=$1 and kind='arrange') as arranged`,
+    [owner, mealId],
+  )
+  if (!presence.arranged) return presence.stored ? 'stored' : 'empty'
+
+  const arrangements = await readMealArrangements(sql, owner)
+  const { meals, mealTargets } = await readMealMembership(
+    sql,
+    owner,
+    arrangements,
+    [mealId],
+  )
   const target = mealTargets[mealId] ?? mealId
   if (!meals.some((meal) => meal.mealId === target)) return 'empty'
   return presence.stored ? 'stored' : 'arranged'

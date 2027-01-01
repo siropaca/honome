@@ -7,6 +7,7 @@ import { migrate } from '../src/db/migrate.ts'
 import {
   arrangeAccountErasureCase,
   arrangeCases,
+  arrangedRemovalRestoreCase,
   arrangeRestoreCase,
 } from './arrange-cases.ts'
 import { arrangeMealWriteCases } from './arrange-meal-write-cases.ts'
@@ -54,6 +55,8 @@ test('arrange operations', (t) => arrangeCases(t, engine.db))
 test('arranged meal writes', (t) => arrangeMealWriteCases(t, engine.db))
 test('arrange survives restore comparison and replay', () =>
   arrangeRestoreCase(engine.db))
+test('arranged removal survives restore and replay of a missing move', () =>
+  arrangedRemovalRestoreCase(engine.db))
 test('arrange can be erased with its account stream', () =>
   arrangeAccountErasureCase(engine.db))
 

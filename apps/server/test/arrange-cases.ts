@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
-import { arrangeRecordBody, routes } from '@honome/api'
+import { arrangeRecordBody, readRecordBody, routes } from '@honome/api'
 import {
   assertReleasedResponse,
   checkReleasedContracts,
 } from '@honome/api/released'
+import {
+  type RecordPlaceDecision,
+  resolveRecordArrangements,
+} from '@honome/domain'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { mergeRestoreData } from '../scripts/operations/restore-data.ts'
 import { startPGlite } from '../scripts/pglite.ts'
@@ -12,8 +16,12 @@ import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import type { Db } from '../src/deps.ts'
 import { commitCommands } from '../src/records/commit.ts'
-import { lockHead } from '../src/records/stream.ts'
-import { capture, command } from './commit-cases.ts'
+import {
+  readMealArrangements,
+  readMealMembership,
+} from '../src/records/meal-membership.ts'
+import { lockHead, snapshot } from '../src/records/stream.ts'
+import { capture, command, place } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, harness, login, send } from './support.ts'
 
@@ -292,6 +300,237 @@ export async function arrangeRestoreCase(db: Db) {
       }),
     )
     assert.deepEqual(retry, { ...retainedReceipt, epoch })
+  } finally {
+    await source.close()
+  }
+}
+
+/** Replays a missing move after restore has caught up on removals and memo clears. */
+export async function arrangedRemovalRestoreCase(db: Db) {
+  const source = await startPGlite()
+  try {
+    await migrate(source.db)
+    await registerDocuments(source.db)
+    const live = harness(source.db, undefined, { photos: memoryPhotoStore() })
+    const restored = harness(db, undefined, { photos: memoryPhotoStore() })
+    const sub = id()
+    const liveSession = await login(live, { sub })
+    const owner = liveSession.account.id
+    const { epoch: oldEpoch } = await snapshot(db, owner)
+    await db.transaction((sql) =>
+      mergeRestoreData(sql, source.db, oldEpoch, new Date(), []),
+    )
+    const restoredSession = await login(restored, { sub }, owner)
+    const { epoch: liveEpoch } = await snapshot(source.db, owner)
+    const commit = (
+      app: typeof live.app,
+      bearer: string,
+      epoch: string,
+      wire: ReturnType<typeof command>,
+    ) =>
+      send(app, 'POST', commitRoute.path, {
+        bearer,
+        build: 1016,
+        body: {
+          owner,
+          epoch,
+          operations: [wire],
+          ...(wire.kind === 'save' && { recordFirst: true }),
+        },
+      })
+    const onLive = (wire: ReturnType<typeof command>) =>
+      commit(live.app, liveSession.session.accessToken, liveEpoch, wire).then(
+        commitReply,
+      )
+    const onBackup = (wire: ReturnType<typeof command>) =>
+      commit(
+        restored.app,
+        restoredSession.session.accessToken,
+        oldEpoch,
+        wire,
+      ).then(commitReply)
+    const at = '2026-12-31T10:00:00.001Z'
+    const clearedAt = '2026-12-31T10:00:00.002Z'
+    const original = capture(owner)
+    const incoming = capture(owner)
+    const prior = capture(owner)
+    const shown = place(owner, prior.membership.mealId).decision
+    const removed = {
+      ...prior,
+      shownDecision: shown,
+      membership: { ...prior.membership, shownDecisionId: shown.decisionId },
+    }
+    const target = original.membership.mealId
+    const empty = removed.membership.mealId
+    const sourceMeal = id()
+    const move = command({
+      ...arrangeMove(owner, incoming.item.itemId, incoming.membership.mealId),
+      to: target,
+    })
+    const merge = command({
+      owner,
+      op: id(),
+      kind: 'arrange',
+      action: 'merge',
+      from: target,
+      other: sourceMeal,
+      earlier: sourceMeal,
+      itemId: original.item.itemId,
+      changedAt: at,
+    })
+    const memo = (mealId: string, value: string | null) =>
+      command({
+        owner,
+        op: id(),
+        kind: 'mealMemo',
+        mealId,
+        installId: crypto.randomUUID(),
+        build: 1016,
+        changedAt: value === null ? clearedAt : at,
+        offsetMin: 540,
+        memo: { value },
+      })
+    const remove = (saved: Pick<typeof original, 'item' | 'photo'>) =>
+      command({
+        owner,
+        op: id(),
+        kind: 'remove',
+        changedAt: clearedAt,
+        removedAt: clearedAt,
+        itemId: saved.item.itemId,
+        photoId: saved.photo.photoId,
+      })
+    const retainedText = memo(target, 'retained meal memo') // check-literals: allow test input
+    const emptyText = memo(empty, 'removed meal memo') // check-literals: allow test input
+    const hiddenText = memo(sourceMeal, 'cleared source memo') // check-literals: allow test input
+    const sourceClear = memo(sourceMeal, null)
+    const emptyClear = memo(empty, null)
+    const retainedPlace = command(place(owner, sourceMeal))
+    const emptyPlace = command(place(owner, empty))
+    const purgedAfterBackup = command(place(owner, empty))
+    const history = [
+      command(original),
+      command(incoming),
+      command(removed),
+      merge,
+      retainedPlace,
+      emptyPlace,
+      retainedText,
+      emptyText,
+      hiddenText,
+    ]
+    for (const wire of history) {
+      assert.equal((await onLive(wire)).results[0].result, 'committed')
+      assert.equal((await onBackup(wire)).results[0].result, 'committed')
+    }
+    const originalRemoval = remove(original)
+    const emptyRemoval = remove(removed)
+    for (const wire of [
+      move,
+      purgedAfterBackup,
+      sourceClear,
+      emptyClear,
+      originalRemoval,
+      emptyRemoval,
+    ])
+      assert.equal((await onLive(wire)).results[0].result, 'committed')
+
+    const view = async (database: Db) => {
+      const arrangements = await readMealArrangements(database, owner)
+      const { saves } = await readMealMembership(
+        database,
+        owner,
+        arrangements,
+        [target, empty, incoming.membership.mealId],
+      )
+      const places = await database.query<RecordPlaceDecision>(
+        `select decision_id as id, meal_id as "mealId", origin, depth::int,
+           previous_id as "previousId", seq::int, null as "localOrder"
+         from place_decisions where account_id=$1 order by decision_id`,
+        [owner],
+      )
+      const mealRows = await database.query(
+        'select meal_id from meals where account_id=$1 order by meal_id',
+        [owner],
+      )
+      const records = await database.query<{
+        op: string
+        kind: string
+        body: string | null
+      }>(
+        `select op,kind,convert_from(body,'UTF8') as body from record_changes
+         where account_id=$1 and op=any($2::uuid[]) order by op`,
+        [
+          owner,
+          [
+            retainedText.op,
+            hiddenText.op,
+            emptyText.op,
+            emptyPlace.op,
+            purgedAfterBackup.op,
+            retainedPlace.op,
+            sourceClear.op,
+            emptyClear.op,
+          ],
+        ],
+      )
+      const mealMemos = records.flatMap(({ op, kind, body }) => {
+        if (kind !== 'mealMemo' || body === null) return []
+        const read = readRecordBody({ op, kind, body }, owner)
+        assert.ok(read.ok && read.value.kind === 'mealMemo')
+        return [{ ...read.value, changedAt: Date.parse(read.value.changedAt) }]
+      })
+      const { dishes, meals } = resolveRecordArrangements({
+        saves,
+        arrangements,
+        edits: [],
+        removals: [],
+        places,
+        mealMemos,
+      })
+      return { dishes, meals, places, mealRows, records }
+    }
+    const expected = await view(source.db)
+    assert.deepEqual(
+      expected.dishes.map(({ itemId, mealId }) => ({ itemId, mealId })),
+      [{ itemId: incoming.item.itemId, mealId: target }],
+    )
+    assert.deepEqual(expected.meals, [
+      {
+        mealId: target,
+        sourceMealIds: [sourceMeal, target],
+        memo: 'retained meal memo', // check-literals: allow test input
+        placeId: retainedPlace.op,
+      },
+    ])
+    const epoch = crypto.randomUUID()
+    await db.transaction(async (sql) => {
+      await sql.query('update restore_state set epoch=$1 where singleton', [
+        epoch,
+      ])
+      await mergeRestoreData(sql, source.db, epoch, new Date(), [])
+      await sql.query(
+        "update sessions set revoked_at=now(),revoke_reason='restore' where account_id=$1",
+        [owner],
+      )
+    })
+    const reauth = await login(restored, { sub }, owner)
+    const replay = (wire: ReturnType<typeof command>) =>
+      commit(restored.app, reauth.session.accessToken, epoch, wire).then(
+        commitReply,
+      )
+    await expectProblem(
+      await commit(restored.app, reauth.session.accessToken, oldEpoch, move),
+      'sync_reset',
+    )
+    assert.equal((await replay(move)).results[0].result, 'committed')
+    assert.equal((await replay(retainedText)).results[0].result, 'committed')
+    assert.equal((await replay(retainedPlace)).results[0].result, 'committed')
+    assert.equal((await replay(purgedAfterBackup)).results[0].result, 'purged')
+    const late = await replay(command(original))
+    assert.equal(late.results[0].result, 'removed')
+    assert.equal(late.results[0].entry?.op, originalRemoval.op)
+    assert.deepEqual(await view(db), expected)
   } finally {
     await source.close()
   }

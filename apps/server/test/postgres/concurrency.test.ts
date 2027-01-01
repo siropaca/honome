@@ -9,10 +9,11 @@ import { cleanup } from '../../src/db/cleanup.ts'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
+import { readMealPresence } from '../../src/records/meal-membership.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { snapshot } from '../../src/records/stream.ts'
 import { arrangeMove } from '../arrange-cases.ts'
-import { capture, command, editItem } from '../commit-cases.ts'
+import { capture, command, editItem, place } from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import {
   begin,
@@ -239,6 +240,95 @@ for (const removeFirst of [true, false]) {
         [owner, edit.op],
       ),
       removeFirst ? [] : [{ kind: 'purged', body: null, digest: null }],
+    )
+  })
+}
+
+for (const race of [
+  'two removals',
+  'removal before move',
+  'move before removal',
+]) {
+  test(`concurrent arranged removal: ${race}`, async () => {
+    const sub = id()
+    const firstDevice = await login(harness(dbA), { sub })
+    const owner = firstDevice.account.id
+    const secondDevice = await login(harness(dbB), { sub }, owner)
+    const { epoch } = await snapshot(dbA, owner)
+    const saved = saveRecordBody.parse(capture(owner))
+    const from = saved.membership.mealId
+    await dbA.transaction((sql) => saveCapture(sql, saved))
+    const move = arrangeMove(owner, saved.item.itemId, from)
+    const remove = {
+      owner,
+      op: id(),
+      kind: 'remove',
+      changedAt: saved.changedAt,
+      removedAt: saved.changedAt,
+      itemId: saved.item.itemId,
+      photoId: saved.photo.photoId,
+    }
+    const route = routes['records-commit']
+    const commit =
+      (wire: ReturnType<typeof command>, device = firstDevice) =>
+      async ({ app }: ReturnType<typeof harness>) => {
+        const response = await send(app, 'POST', route.path, {
+          bearer: device.session.accessToken,
+          body: { owner, epoch, operations: [wire] },
+        })
+        assert.equal(response.status, 200, await response.clone().text())
+        return route.response.parse(await response.json()).results[0]
+      }
+    const choice = command(place(owner, from))
+    assert.equal((await commit(choice)(harness(dbA))).result, 'committed')
+    const duplicate = command({ ...remove, op: id() })
+    const removal = command(remove)
+    const moving = command(move)
+    const [first, second] = await orderedRace(
+      'select high from sync_heads',
+      commit(race === 'move before removal' ? moving : removal),
+      commit(
+        race === 'two removals'
+          ? duplicate
+          : race === 'move before removal'
+            ? removal
+            : moving,
+        secondDevice,
+      ),
+    )
+    assert.equal(first.result, 'committed')
+    assert.equal(
+      second.result,
+      race === 'two removals' ? 'removed' : 'committed',
+    )
+    if (race === 'two removals') assert.deepEqual(second.entry, first.entry)
+    assert.deepEqual(
+      await dbA.query('select op from removed_items where account_id=$1', [
+        owner,
+      ]),
+      [{ op: removal.op }],
+    )
+    for (const mealId of [from, move.to]) {
+      assert.equal(await readMealPresence(dbA, owner, mealId), 'empty')
+    }
+    assert.deepEqual(
+      await dbA.query(
+        `select kind, item_id, body is null as purged from record_changes
+         where account_id=$1 and op=any($2::uuid[]) order by seq`,
+        [owner, [choice.op, moving.op]],
+      ),
+      [
+        { kind: 'purged', item_id: null, purged: true },
+        ...(race === 'two removals'
+          ? []
+          : [{ kind: 'arrange', item_id: null, purged: false }]),
+      ],
+    )
+    assert.deepEqual(
+      await dbA.query('select state from photo_objects where account_id=$1', [
+        owner,
+      ]),
+      [{ state: 'retired' }],
     )
   })
 }

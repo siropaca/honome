@@ -36,7 +36,11 @@ type Probe = {
   actual?: PhotoChecksum | null
   error?: unknown
 }
-type CommitOptions = { deferMealMemoPurge?: true; recordFirst?: boolean }
+type CommitOptions = {
+  deferMealMemoPurge?: true
+  deferMealCleanup?: boolean
+  recordFirst?: boolean
+}
 
 function isSweptReservation(row: PhotoObject) {
   return row.state === 'erased' && row.retiredAt === null
@@ -202,6 +206,7 @@ async function apply(
   const seq = state.high + 1
   let mealId: string | null = null
   let photoId: string | null = null
+  let emptyMeals: readonly string[] = []
   switch (body.kind) {
     case 'save': {
       mealId = body.membership.mealId
@@ -253,9 +258,15 @@ async function apply(
       break
     }
     case 'remove': {
-      const removed = await removeCapture(sql, body, now)
+      const removed = await removeCapture(
+        sql,
+        body,
+        now,
+        options?.deferMealCleanup,
+      )
       mealId = removed.mealId
       photoId = removed.removedPhoto
+      emptyMeals = removed.emptyMeals
       break
     }
     case 'edit': {
@@ -303,13 +314,12 @@ async function apply(
       now,
     ],
   )
-  if (
-    mealId &&
-    !options?.deferMealMemoPurge &&
-    (body.kind === 'remove' ||
-      (body.kind === 'mealMemo' && body.memo.value === null))
-  )
-    await purgeMealMemos(sql, { owner, mealId })
+  if (!options?.deferMealMemoPurge) {
+    for (const empty of emptyMeals)
+      await purgeMealMemos(sql, { owner, mealId: empty }, { knownEmpty: true })
+    if (body.kind === 'mealMemo' && body.memo.value === null)
+      await purgeMealMemos(sql, { owner, mealId: body.mealId })
+  }
   await sql.query('update sync_heads set high=$2 where account_id=$1', [
     owner,
     seq,

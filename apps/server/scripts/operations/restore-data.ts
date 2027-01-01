@@ -3,6 +3,11 @@ import { sha256Hex } from '../../src/auth/tokens.ts'
 import type { Db, Sql } from '../../src/deps.ts'
 import { commitCommands } from '../../src/records/commit.ts'
 import {
+  assignedMeals,
+  readMealArrangements,
+  readMealMembership,
+} from '../../src/records/meal-membership.ts'
+import {
   hiddenMemoAfterVoid,
   type MealMemoTarget,
   purgeMealMemos,
@@ -10,6 +15,7 @@ import {
   type StoredMealMemo,
 } from '../../src/records/meal-memos.ts'
 import { photoKey } from '../../src/records/photo-store.ts'
+import { pruneMealReferences } from '../../src/records/remove.ts'
 import { lockHead } from '../../src/records/stream.ts'
 
 const archive = [
@@ -44,24 +50,46 @@ export interface VoidRemoval {
 /** Copies only the recovery inputs from a consistent, read-only snapshot. */
 async function stageArchive(target: Sql, source: Db) {
   let unreadableMealMemosSkipped = 0
-  await source.transaction(async (sql) => {
+  await target.query(
+    `create temporary table restore_absent_meals (
+       account_id uuid not null, meal_id uuid not null, primary key (account_id,meal_id)
+     ) on commit drop`,
+  )
+  const arrangedOwners = await source.transaction(async (sql) => {
     await sql.query('set transaction isolation level repeatable read read only')
+    const owners = await sql.query<{ account_id: string }>(
+      "select distinct account_id from public.record_changes where kind='arrange'",
+    )
+    const arrangedOwners = new Set(owners.map(({ account_id }) => account_id))
     for (const table of archive) {
       await target.query(
         `create temporary table restore_${table} on commit drop as table public.${table} with no data`,
       )
       const changes = table === 'record_changes'
+      const arrangedChanges = changes && arrangedOwners.size > 0
       const columns = changes
         ? ',t.account_id,t.meal_id,t.op,t.kind,t.body'
+        : ''
+      const mealAbsence = arrangedChanges
+        ? `,t.kind in ('remove','purged') and t.meal_id is not null and not exists (
+            select 1 from public.meals m where (m.account_id,m.meal_id)=(t.account_id,t.meal_id)
+          ) as meal_absent`
         : ''
       const filter = changes
         ? "where kind in ('remove','voidRemove','mealMemo')"
         : ''
+      const purged = arrangedChanges
+        ? `or (kind='purged' and item_id is null and meal_id is not null
+            and exists(select 1 from public.record_changes a where a.account_id=t.account_id and a.kind='arrange'))`
+        : ''
       await sql.query(
-        `declare restore_rows no scroll cursor for select row_to_json(t)::text as row${columns} from public.${table} t ${filter}`,
+        `declare restore_rows no scroll cursor for select row_to_json(t)::text as row${columns}${mealAbsence}
+         from public.${table} t ${filter} ${purged}`,
       )
       while (true) {
-        const rows = await sql.query<{ row: string } & StoredMealMemo>(
+        const rows = await sql.query<
+          { row: string; meal_absent?: boolean } & StoredMealMemo
+        >(
           changes
             ? 'fetch 64 from restore_rows'
             : 'fetch 250 from restore_rows',
@@ -78,11 +106,29 @@ async function stageArchive(target: Sql, source: Db) {
           `insert into restore_${table} select * from json_populate_recordset(null::public.${table},$1)`,
           [`[${selected.map(({ row }) => row).join(',')}]`],
         )
+        const absent = selected
+          .filter(
+            ({ account_id, meal_absent }) =>
+              meal_absent && arrangedOwners.has(account_id),
+          )
+          .map(({ account_id, meal_id }) => ({ account_id, meal_id }))
+        if (absent.length)
+          await target.query(
+            `insert into restore_absent_meals
+             select * from json_populate_recordset(null::restore_absent_meals,$1)
+             on conflict do nothing`,
+            [JSON.stringify(absent)],
+          )
       }
       await sql.query('close restore_rows')
     }
+    return arrangedOwners
   })
-  return unreadableMealMemosSkipped
+  if (arrangedOwners.size)
+    await target.query(
+      'create index on restore_record_changes(account_id,kind,seq)',
+    )
+  return { unreadableMealMemosSkipped, arrangedOwners }
 }
 
 /** Rejects a mismatch without including database contents in its error. */
@@ -189,6 +235,7 @@ async function mergeRemovals(
   epoch: string,
   now: Date,
   voids: readonly VoidRemoval[],
+  arrangedOwners: ReadonlySet<string>,
 ) {
   await requireEmpty(
     sql,
@@ -212,11 +259,30 @@ async function mergeRemovals(
       'select meal_id from memberships where account_id=$1 and item_id=$2',
       [entry.account_id, entry.item_id],
     )
-    if (member)
-      voidedMeals.set(`${entry.account_id}:${member.meal_id}`, {
-        owner: entry.account_id,
-        mealId: member.meal_id,
-      })
+    if (!member) return
+    const owner = entry.account_id
+    const meals = new Set([member.meal_id])
+    if (arrangedOwners.has(owner)) {
+      const arrangements = await readMealArrangements(sql, owner)
+      const { dishes, mealTargets } = await readMealMembership(
+        sql,
+        owner,
+        arrangements,
+        [],
+        [entry.item_id],
+      )
+      const display = dishes.find(({ photos }) =>
+        photos.some(({ itemId }) => itemId === entry.item_id),
+      )?.mealId
+      if (display) meals.add(display)
+      const roots = new Set([...meals].map((id) => mealTargets[id] ?? id))
+      for (const [source, target] of Object.entries(mealTargets)) {
+        if (target && roots.has(target)) meals.add(source)
+      }
+      for (const root of roots) meals.add(root)
+    }
+    for (const mealId of meals)
+      voidedMeals.set(`${owner}:${mealId}`, { owner, mealId })
   }
   for (const entry of entries) {
     const decoded = readRecordBody(entry, entry.account_id)
@@ -321,7 +387,10 @@ async function mergeRemovals(
       ],
       {},
       accepted,
-      { deferMealMemoPurge: true },
+      {
+        deferMealMemoPurge: true,
+        deferMealCleanup: arrangedOwners.has(entry.account_id),
+      },
     )
     if (result.results[0].result !== 'committed')
       throw new Error('Restore data conflict')
@@ -405,8 +474,99 @@ async function mergeMealMemoClears(sql: Sql, epoch: string) {
       throw new Error('Restore data conflict')
     if (committed.high > previousHigh) mealMemoClearsRestored++
   }
-  await purgeMealMemos(sql)
   return { mealMemoClearsRestored, invalidClearsSkipped }
+}
+
+/** Applies deletion evidence to a stale snapshot before missing arrangements are replayed. */
+async function mergePurgedMealContents(
+  sql: Sql,
+  epoch: string,
+  arrangedOwners: ReadonlySet<string>,
+  voidedMeals: ReadonlyMap<string, MealMemoTarget>,
+) {
+  if (!arrangedOwners.size) return
+  const touched = await sql.query<{ account_id: string }>(
+    "select distinct account_id from restore_record_changes where kind in ('remove','purged')",
+  )
+  for (const { account_id: owner } of touched) {
+    if (!arrangedOwners.has(owner)) continue
+    const protectedMeals = [...voidedMeals.values()]
+      .filter((meal) => meal.owner === owner)
+      .map(({ mealId }) => mealId)
+    // A decision copied into a save has no place receipt until separately committed.
+    const deleted = await sql.query<{ shop_id: string | null }>(
+      `delete from place_decisions d
+       where d.account_id=$1 and not (d.meal_id=any($2::uuid[]))
+         and (exists (
+           select 1 from restore_record_changes c where c.kind='purged'
+             and (c.account_id,c.meal_id,c.op)=(d.account_id,d.meal_id,d.decision_id)
+         ) or (d.seq is null and exists (
+           select 1 from restore_absent_meals m where (m.account_id,m.meal_id)=(d.account_id,d.meal_id)
+         )))
+       returning d.shop_id`,
+      [owner, protectedMeals],
+    )
+    await sql.query(
+      `update record_changes t set kind='purged', body=null, digest=null
+       from restore_record_changes c
+       where t.account_id=$1 and (t.account_id,t.meal_id,t.op)=(c.account_id,c.meal_id,c.op)
+         and c.kind='purged' and t.kind in ('place','mealMemo') and not (t.meal_id=any($2::uuid[]))`,
+      [owner, protectedMeals],
+    )
+    await appendPurgedMealAnchors(sql, owner, epoch, protectedMeals)
+    const candidates = await sql.query<{ meal_id: string }>(
+      `select meal_id from restore_absent_meals
+       where account_id=$1 and not (meal_id=any($2::uuid[]))`,
+      [owner, protectedMeals],
+    )
+    const mealIds = candidates.map(({ meal_id }) => meal_id)
+    const shopIds = deleted.flatMap(({ shop_id }) => (shop_id ? [shop_id] : []))
+    if (!mealIds.length && !shopIds.length) continue
+    const arrangements = mealIds.length
+      ? await readMealArrangements(sql, owner)
+      : []
+    const membership = mealIds.length
+      ? await readMealMembership(sql, owner, arrangements, mealIds)
+      : undefined
+    const occupied = new Set(membership?.meals.map(({ mealId }) => mealId))
+    await pruneMealReferences(
+      sql,
+      owner,
+      mealIds.filter((id) => !occupied.has(membership?.mealTargets[id] ?? id)),
+      shopIds,
+      membership ? assignedMeals(membership.saves, arrangements) : [],
+    )
+  }
+}
+
+/** Keeps receipts missing from the snapshot so devices cannot replay deleted content. */
+async function appendPurgedMealAnchors(
+  sql: Sql,
+  owner: string,
+  epoch: string,
+  protectedMeals: readonly string[],
+) {
+  const missing = `c.account_id=$1 and c.kind='purged' and not (c.meal_id=any($2::uuid[]))
+    and not exists (select 1 from record_changes t where (t.account_id,t.op)=(c.account_id,c.op))`
+  const [hasMissing] = await sql.query(
+    `select 1 from restore_record_changes c where ${missing} limit 1`,
+    [owner, protectedMeals],
+  )
+  if (!hasMissing) return
+  const { high } = await lockHead(sql, owner, epoch)
+  const [{ count }] = await sql.query<{ count: number }>(
+    `with added as (
+       insert into record_changes(account_id,seq,op,kind,meal_id,committed_at)
+       select c.account_id,$3::bigint+row_number() over (order by c.seq),
+         c.op,'purged',c.meal_id,c.committed_at
+       from restore_record_changes c where ${missing} returning 1
+     ) select count(*)::int as count from added`,
+    [owner, protectedMeals, high],
+  )
+  await sql.query('update sync_heads set high=$2 where account_id=$1', [
+    owner,
+    high + count,
+  ])
 }
 
 /** Merges only account evidence and deletion receipts, or rolls back the entire target transaction. */
@@ -417,16 +577,24 @@ export async function mergeRestoreData(
   now: Date,
   voids: readonly VoidRemoval[],
 ) {
-  const unreadableMealMemos = await stageArchive(sql, source)
+  const { unreadableMealMemosSkipped, arrangedOwners } = await stageArchive(
+    sql,
+    source,
+  )
   const accounts = await mergeAccounts(sql)
   const { voidedMeals, ...removals } = await mergeRemovals(
     sql,
     epoch,
     now,
     voids,
+    arrangedOwners,
   )
   const { mealMemoClearsRestored, invalidClearsSkipped } =
     await mergeMealMemoClears(sql, epoch)
+  await mergePurgedMealContents(sql, epoch, arrangedOwners, voidedMeals)
+  await purgeMealMemos(sql, undefined, {
+    archivedArrangedOwners: arrangedOwners,
+  })
   const voidedMealIdsWithHiddenMemo = await hiddenMemoAfterVoid(
     sql,
     voidedMeals.values(),
@@ -435,8 +603,10 @@ export async function mergeRestoreData(
     ...accounts,
     ...removals,
     mealMemoClearsRestored,
-    unreadableMealMemosSkipped: unreadableMealMemos + invalidClearsSkipped,
+    unreadableMealMemosSkipped:
+      unreadableMealMemosSkipped + invalidClearsSkipped,
     voidedMealsWithHiddenMemo: voidedMealIdsWithHiddenMemo.length,
     voidedMealIdsWithHiddenMemo,
+    arrangedOwners,
   }
 }

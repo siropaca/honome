@@ -117,7 +117,11 @@ export async function verifyLedger(sql: Sql, older = false): Promise<number> {
 }
 
 /** Checks immutable evidence, ownership, consent order and materialized record associations. */
-export async function verifySnapshot(sql: Sql, mustBeRevoked: boolean) {
+export async function verifySnapshot(
+  sql: Sql,
+  mustBeRevoked: boolean,
+  archivedArrangedOwners?: ReadonlySet<string>,
+) {
   const migrations = await verifyLedger(sql)
   const privileges = await verifyPrivileges(sql)
   const docs = await sql.query<{ body: unknown; sha256: string }>(
@@ -215,7 +219,7 @@ export async function verifySnapshot(sql: Sql, mustBeRevoked: boolean) {
       assert.equal(value, 0)
   }
   assert.equal(counts.epochs, 1)
-  const badMealMemos = await countUnpurgedMealMemos(sql)
+  const badMealMemos = await countUnpurgedMealMemos(sql, archivedArrangedOwners)
   assert.equal(badMealMemos, 0, `badMealMemos: ${badMealMemos}`)
   return {
     migrations,

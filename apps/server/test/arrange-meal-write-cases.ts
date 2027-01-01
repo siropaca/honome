@@ -51,7 +51,7 @@ export async function arrangeMealWriteCases(t: TestContext, db: Db) {
       mealId,
       installId: crypto.randomUUID(),
       build: 1015,
-      changedAt: at,
+      changedAt: value === null ? '2026-12-31T10:00:00.002Z' : at,
       offsetMin: 540,
       memo: { value },
     }
@@ -69,6 +69,250 @@ export async function arrangeMealWriteCases(t: TestContext, db: Db) {
       photoId: saved.photo.photoId,
     })
   }
+
+  async function changeKinds(operations: ReturnType<typeof command>[]) {
+    return db.query(
+      'select kind, body is null as purged from record_changes where account_id=$1 and op=any($2::uuid[]) order by seq',
+      [owner, operations.map(({ op }) => op)],
+    )
+  }
+
+  await t.test(
+    'removing the last stored item preserves the place and memo history when a moved item remains',
+    async () => {
+      const original = capture(owner)
+      const moved = capture(owner)
+      const mealId = original.membership.mealId
+      await accept(command(original))
+      await accept(command(moved))
+      const choice = command(place(owner, mealId, id(), original.saveId))
+      const history = memo(mealId)
+      await accept(choice)
+      await accept(history)
+      await accept(memo(mealId, null))
+      const move = command({
+        ...arrangeMove(owner, moved.item.itemId, moved.membership.mealId),
+        to: mealId,
+      })
+      const arranged = await accept(move)
+      await accept(remove(original))
+      assert.deepEqual(await changeKinds([choice, history]), [
+        { kind: 'place', purged: false },
+        { kind: 'mealMemo', purged: false },
+      ])
+      assert.equal((await commit(choice)).result, 'committed')
+
+      const removal = await accept(remove(moved))
+      assert.deepEqual(await changeKinds([choice, history]), [
+        { kind: 'purged', purged: true },
+        { kind: 'purged', purged: true },
+      ])
+      assert.deepEqual(await commit(move), arranged)
+      const late = capture(owner)
+      late.item.itemId =
+        late.link.itemId =
+        late.membership.itemId =
+        late.location.itemId =
+          moved.item.itemId
+      const lateSave = await commit(command(late))
+      assert.equal(lateSave.result, 'removed')
+      assert.deepEqual(lateSave.entry, removal.entry)
+      const retry = await commit(command(moved))
+      assert.equal(retry.result, 'removed')
+      assert.deepEqual(retry.entry, removal.entry)
+    },
+  )
+
+  await t.test(
+    'removing the last displayed item purges all merged sources and only unreferenced shops',
+    async () => {
+      const original = capture(owner)
+      const survivor = capture(owner)
+      const source = original.membership.mealId
+      const middle = id()
+      const target = id()
+      const merge = (from: string, other: string, changedAt: string) =>
+        command({
+          owner,
+          op: id(),
+          kind: 'arrange',
+          action: 'merge',
+          from,
+          other,
+          earlier: other,
+          itemId: original.item.itemId,
+          changedAt,
+        })
+      await accept(command(original))
+      await accept(command(survivor))
+      await accept(merge(middle, source, at))
+      await accept(merge(target, middle, '2026-12-31T10:00:00.002Z'))
+
+      const registeredAt = place(owner, source)
+      const shop = {
+        shopId: id(),
+        name: 'Fixture shop', // check-literals: allow test input
+        createdAt: at,
+        createdOp: registeredAt.op,
+        saveId: original.saveId,
+        position: {
+          lat: 35,
+          lon: 139,
+          accuracyM: 6,
+          measuredAt: at,
+          source: 'device',
+          reduced: false,
+        },
+      }
+      const shared = {
+        ...shop,
+        shopId: id(),
+        createdOp: id(),
+        saveId: survivor.saveId,
+      }
+      const atShop = (choice: ReturnType<typeof place>, shop: typeof shared) =>
+        command({
+          ...choice,
+          decision: {
+            ...choice.decision,
+            kind: 'shop',
+            shopId: shop.shopId,
+          },
+          shop,
+        })
+      const sourcePlace = atShop(registeredAt, shop)
+      const middlePlace = command(place(owner, middle))
+      const targetPlace = atShop(place(owner, target), shared)
+      const retainedPlace = atShop(
+        place(owner, survivor.membership.mealId, shared.createdOp),
+        shared,
+      )
+      for (const wire of [sourcePlace, middlePlace, retainedPlace, targetPlace])
+        await accept(wire)
+
+      const histories = []
+      for (const mealId of [source, middle, target]) {
+        const text = memo(mealId)
+        await accept(text)
+        histories.push(text)
+      }
+      await accept(memo(source, null))
+      await accept(memo(target, null))
+      await accept(remove(original))
+      const purged = { kind: 'purged', purged: true }
+      assert.deepEqual(
+        await changeKinds([
+          sourcePlace,
+          middlePlace,
+          targetPlace,
+          ...histories,
+        ]),
+        [
+          purged,
+          purged,
+          purged,
+          purged,
+          { kind: 'mealMemo', purged: false },
+          purged,
+        ],
+      )
+      assert.deepEqual(await changeKinds([retainedPlace]), [
+        { kind: 'place', purged: false },
+      ])
+      for (const table of ['meals', 'place_decisions']) {
+        assert.deepEqual(
+          await db.query(
+            `select meal_id from ${table} where account_id=$1 and meal_id=any($2::uuid[])`,
+            [owner, [source, middle, target]],
+          ),
+          [],
+        )
+      }
+      assert.deepEqual(
+        await db.query(
+          'select shop_id, (position).lat as lat from shops where account_id=$1 and shop_id=any($2::uuid[])',
+          [owner, [shop.shopId, shared.shopId]],
+        ),
+        [{ shop_id: shared.shopId, lat: 35 }],
+      )
+      assert.deepEqual(
+        await db.query(
+          'select item_id from item_locations where account_id=$1 and item_id=$2',
+          [owner, original.item.itemId],
+        ),
+        [],
+      )
+    },
+  )
+
+  await t.test(
+    'removing a shared member keeps overlapping photo groups and their live assignment rows',
+    async () => {
+      const first = capture(owner)
+      const bridge = capture(owner)
+      const last = capture(owner)
+      const targetOriginal = capture(owner)
+      const source = first.membership.mealId
+      const target = targetOriginal.membership.mealId
+      for (const [saved, time] of [
+        [bridge, '2026-12-25T00:00:00.001Z'],
+        [last, '2026-12-25T00:00:00.002Z'],
+      ] as const) {
+        saved.item.at = saved.photo.at = time
+        saved.membership.mealId = source
+        saved.membership.action = 'add'
+      }
+      for (const saved of [first, bridge, last, targetOriginal])
+        await accept(command(saved))
+      const pair = (
+        left: typeof first,
+        right: typeof first,
+        changedAt: string,
+      ) =>
+        command({
+          owner,
+          op: id(),
+          kind: 'arrange',
+          action: 'pair',
+          from: source,
+          itemId: left.item.itemId,
+          items: [left.item.itemId, right.item.itemId],
+          nameOp: null,
+          feelingOp: null,
+          changedAt,
+        })
+      const left = pair(first, bridge, at)
+      const right = pair(bridge, last, '2026-12-31T10:00:00.002Z')
+      await accept(left)
+      await accept(right)
+      await accept(
+        command({
+          ...arrangeMove(owner, last.item.itemId, source),
+          to: target,
+          changedAt: '2026-12-31T10:00:00.003Z',
+        }),
+      )
+      const choice = command(place(owner, target))
+      await accept(choice)
+      await accept(remove(bridge))
+      await accept(remove(targetOriginal))
+      assert.equal((await commit(choice)).result, 'purged')
+      assert.equal((await commit(memo(target))).result, 'emptyMeal')
+      assert.deepEqual(
+        await db.query(
+          'select meal_id from meals where account_id=$1 and meal_id=$2',
+          [owner, target],
+        ),
+        [{ meal_id: target }],
+      )
+      assert.deepEqual(await changeKinds([left, right]), [
+        { kind: 'arrange', purged: false },
+        { kind: 'arrange', purged: false },
+      ])
+      await accept(remove(first))
+      await accept(memo(target))
+    },
+  )
 
   await t.test(
     'a copied shop keeps its registration under a new decision',

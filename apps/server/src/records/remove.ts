@@ -1,17 +1,46 @@
 import type { RecordBody } from '@honome/api'
+import type { ArrangeOperation } from '@honome/domain'
 import type { Sql } from '../deps.ts'
 import { failRecordOperation } from '../errors.ts'
+import {
+  assignedMeals,
+  readMealArrangements,
+  readMealMembership,
+  readMealPresence,
+} from './meal-membership.ts'
 import { photoKey } from './photo-store.ts'
 
 type Removal = Extract<RecordBody, { kind: 'remove' }>
 
 /** Applies a removal and purges affected bodies while preserving sequence anchors. */
-export async function removeCapture(sql: Sql, body: Removal, now: Date) {
+export async function removeCapture(
+  sql: Sql,
+  body: Removal,
+  now: Date,
+  deferMealCleanup = false,
+) {
   const { owner, itemId, photoId, op, removedAt } = body
   const [membership] = await sql.query<{ meal_id: string; save_id: string }>(
     'select meal_id, save_id from memberships where account_id=$1 and item_id=$2',
     [owner, itemId],
   )
+  const mealId = membership?.meal_id ?? null
+  const arrangements =
+    mealId && !deferMealCleanup ? await readMealArrangements(sql, owner) : []
+  let displayedMealId = mealId
+  if (arrangements.length) {
+    const { dishes } = await readMealMembership(
+      sql,
+      owner,
+      arrangements,
+      [],
+      [itemId],
+    )
+    displayedMealId =
+      dishes.find(({ photos }) =>
+        photos.some((photo) => photo.itemId === itemId),
+      )?.mealId ?? mealId
+  }
   const candidates = await sql.query<{
     photo_id: string
     item_id: string
@@ -91,42 +120,94 @@ export async function removeCapture(sql: Sql, body: Removal, now: Date) {
     itemId,
   ])
 
-  const mealId = membership?.meal_id ?? null
-  const decisions = await sql.query<{
-    shop_id: string | null
-    decision_id: string
-  }>(
-    `
-    delete from place_decisions d where account_id=$1 and meal_id=$2
-      and not exists(select 1 from memberships m where m.account_id=d.account_id and m.meal_id=d.meal_id)
-    returning shop_id, decision_id`,
-    [owner, mealId],
-  )
-  await sql.query(
-    `delete from meals e where account_id=$1 and meal_id=$2
-    and not exists(select 1 from memberships m where m.account_id=e.account_id and m.meal_id=e.meal_id)`,
-    [owner, mealId],
-  )
-  await sql.query(
-    `delete from shops s where account_id=$1 and shop_id=any($2::uuid[])
-    and not exists(select 1 from place_decisions d where d.account_id=s.account_id and d.shop_id=s.shop_id)`,
-    [owner, decisions.flatMap((row) => (row.shop_id ? [row.shop_id] : []))],
-  )
+  const emptyMeals =
+    !deferMealCleanup && mealId && displayedMealId
+      ? await cleanEmptyMeals(sql, owner, arrangements, mealId, displayedMealId)
+      : []
   await sql.query(
     `update record_changes set kind='purged', body=null, digest=null
     where account_id=$1 and (
       (kind in ('save','locate','roll') and (item_id=$2 or save_id=$3))
       or (kind='edit' and item_id=$2)
       or (kind='roll' and photo_id=any($4::uuid[]))
-      or (kind='place' and op=any($5::uuid[]))
     )`,
-    [
-      owner,
-      itemId,
-      membership?.save_id ?? null,
-      retiredIds,
-      decisions.map((row) => row.decision_id),
-    ],
+    [owner, itemId, membership?.save_id ?? null, retiredIds],
   )
-  return { removedPhoto, mealId }
+  return { removedPhoto, mealId, emptyMeals }
+}
+
+async function cleanEmptyMeals(
+  sql: Sql,
+  owner: string,
+  arrangements: readonly ArrangeOperation[],
+  savedMeal: string,
+  displayedMeal: string,
+) {
+  if (!arrangements.length) {
+    if ((await readMealPresence(sql, owner, savedMeal)) !== 'empty') return []
+    await purgeMealPlaces(sql, owner, [savedMeal])
+    return [savedMeal]
+  }
+  const { sources, saves, meals, mealTargets } = await readMealMembership(
+    sql,
+    owner,
+    arrangements,
+    [savedMeal, displayedMeal],
+  )
+  const occupied = new Set(meals.map(({ mealId }) => mealId))
+  const empty = [...sources].filter(
+    (id) => !occupied.has(mealTargets[id] ?? id),
+  )
+  if (empty.length) {
+    await purgeMealPlaces(sql, owner, empty, assignedMeals(saves, arrangements))
+  }
+  return empty
+}
+
+/** Purges location content, keeping meal rows that still back a surviving original. */
+async function purgeMealPlaces(
+  sql: Sql,
+  owner: string,
+  mealIds: readonly string[],
+  assignments: readonly string[] = [],
+) {
+  const decisions = await sql.query<{ shop_id: string | null }>(
+    `delete from place_decisions where account_id=$1 and meal_id=any($2::uuid[])
+     returning shop_id`,
+    [owner, mealIds],
+  )
+  await pruneMealReferences(
+    sql,
+    owner,
+    mealIds,
+    decisions.flatMap(({ shop_id }) => (shop_id ? [shop_id] : [])),
+    assignments,
+  )
+  await sql.query(
+    `update record_changes set kind='purged', body=null, digest=null
+     where account_id=$1 and kind='place' and meal_id=any($2::uuid[])`,
+    [owner, mealIds],
+  )
+}
+
+/** Removes unreferenced meal rows and shop registrations after deleting decisions. */
+export async function pruneMealReferences(
+  sql: Sql,
+  owner: string,
+  mealIds: readonly string[],
+  shopIds: readonly string[],
+  assignments: readonly string[],
+) {
+  await sql.query(
+    `delete from meals e where account_id=$1 and meal_id=any($2::uuid[])
+     and not (meal_id=any($3::uuid[]))
+     and not exists(select 1 from memberships m where m.account_id=e.account_id and m.meal_id=e.meal_id)
+     and not exists(select 1 from place_decisions d where d.account_id=e.account_id and d.meal_id=e.meal_id)`,
+    [owner, mealIds, assignments],
+  )
+  await sql.query(
+    `delete from shops s where account_id=$1 and shop_id=any($2::uuid[])
+     and not exists(select 1 from place_decisions d where d.account_id=s.account_id and d.shop_id=s.shop_id)`,
+    [owner, shopIds],
+  )
 }

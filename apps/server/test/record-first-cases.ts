@@ -291,6 +291,78 @@ function storageBucket(objects: Map<string, Buffer>): ErasureBucket {
 
 export async function recordFirstTransferCases(t: TestContext, db: Db) {
   await t.test(
+    'pairing preserves both originals and only the removed item is retired and erased',
+    async () => {
+      const f = await fixture(db)
+      const first = capture(f.owner)
+      const second = capture(f.owner)
+      second.membership.mealId = first.membership.mealId
+      second.membership.action = 'add'
+      for (const saved of [first, second]) {
+        f.store.objects.set(f.key(saved), bytes)
+        const reply = await committed(await f.commit([command(saved)], true))
+        assert.equal(reply.results[0].result, 'committed')
+        assert.equal((await f.row(saved))?.state, 'live')
+      }
+      const pair = command({
+        owner: f.owner,
+        op: id(),
+        kind: 'arrange',
+        action: 'pair',
+        from: first.membership.mealId,
+        itemId: first.item.itemId,
+        items: [first.item.itemId, second.item.itemId],
+        changedAt: '2026-12-31T10:00:00.001Z',
+        nameOp: null,
+        feelingOp: null,
+      })
+      const arranged = await committed(await f.commit([pair]))
+      assert.equal(arranged.results[0].result, 'committed')
+      for (const saved of [first, second]) {
+        assert.equal((await f.row(saved))?.state, 'live')
+        assert.equal(f.store.objects.has(f.key(saved)), true)
+      }
+      const removal = await committed(await f.remove(first))
+      assert.equal(removal.results[0].result, 'committed')
+      assert.equal((await f.row(first))?.state, 'retired')
+      assert.equal((await f.row(second))?.state, 'live')
+      const retried = await committed(await f.commit([pair]))
+      assert.deepEqual(retried.results, arranged.results)
+      const late = await committed(await f.commit([command(first)], true))
+      assert.equal(late.results[0].result, 'removed')
+      assert.deepEqual(late.results[0].entry, removal.results[0].entry)
+      await expectProblem(await f.prepare(first), 'retired')
+
+      for (const delay of [29 * day, 29 * day + 20 * 60_000]) {
+        const report = await erasePhotos(db, storageBucket(f.store.objects), {
+          now: () => f.clock.now() + delay,
+        })
+        assert.equal(report.failedDb, 0)
+        assert.equal(report.failedR2, 0)
+      }
+      assert.equal((await f.row(first))?.state, 'erased')
+      assert.equal(f.store.objects.has(f.key(first)), false)
+      assert.equal(f.store.objects.has(f.key(second)), true)
+
+      f.store.objects.delete(f.key(second))
+      await expectProblem(
+        await f.post(routes['photos-read'].path, {
+          ...f.target(second),
+          epoch: f.epoch,
+        }),
+        'photo_missing',
+      )
+      assert.equal((await f.row(second))?.state, 'missing')
+      assert.equal((await prepared(await f.prepare(second))).state, 'upload')
+      assert.equal((await f.put(second)).status, 201)
+      const retry = await committed(await f.commit([command(second)], true))
+      assert.equal(retry.results[0].result, 'committed')
+      assert.equal((await f.row(second))?.state, 'live')
+      assert.equal(f.store.objects.has(f.key(second)), true)
+    },
+  )
+
+  await t.test(
     'first upload, an existing object, and the 963 transfer certify only what was verified',
     async () => {
       const f = await fixture(db)

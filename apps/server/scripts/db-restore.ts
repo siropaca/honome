@@ -131,7 +131,7 @@ export async function restoreDatabase(
       if (!state) throw new Error('No restore generation')
       await sql.query(await databaseSql('restore-photo-reservations'))
       await sql.query(await databaseSql('restore-usage-events'))
-      const carry = source
+      const { arrangedOwners, ...carry } = source
         ? await atStage('conflict', () =>
             mergeRestoreData(sql, source, state.epoch, new Date(), voids),
           )
@@ -145,6 +145,7 @@ export async function restoreDatabase(
             voidedMealsWithHiddenMemo: 0,
             voidedMealIdsWithHiddenMemo: [],
             retirementTimeUnknown: 0,
+            arrangedOwners: undefined,
           }
       if (!source && voids.length)
         throw new Error('Removal approval requires source evidence')
@@ -156,7 +157,7 @@ export async function restoreDatabase(
       )
       await sql.query('delete from access_tokens')
       await sql.query('delete from auth_attempts')
-      return { ...carry, ...(await verifySnapshot(sql, true)) }
+      return { ...carry, ...(await verifySnapshot(sql, true, arrangedOwners)) }
     }),
   )
 }
