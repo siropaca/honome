@@ -8,6 +8,13 @@ struct ArrangeConfirmation {
   var note: String?
   let action: LocalizedStringResource
 
+  /// Asks before dishes become one. Their name is the one name among them.
+  static func pair(dishes: [UUID], nameFrom: UUID?) -> Self {
+    .init(
+      operation: .pair(dishes: dishes, nameFrom: nameFrom),
+      title: RecordWords.count(dishes.count, .arrangeAskPair), action: .arrangePairYes)
+  }
+
   /// Asks before a dish goes back to the dishes it was joined from.
   static func apart(dish: UUID, parts: Int) -> Self {
     .init(

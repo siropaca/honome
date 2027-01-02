@@ -280,6 +280,7 @@ function daysFixture(
   sync?: SyncState,
   writeResult?: FixturePattern['writeResult'],
   addedCount?: number,
+  addedMeals?: number,
 ) {
   const meals = [
     ...(records.meal ? [records.meal] : []),
@@ -322,6 +323,7 @@ function daysFixture(
     bandMealID,
     writeResult,
     addedCount,
+    addedMeals,
     arranging: fixtureArrangement(records),
     arrangementEntries,
     placePicker: placeMealID
@@ -435,9 +437,19 @@ export function stageEightFixtures() {
   return {
     scenes: Object.fromEntries(
       Object.entries(pickDaysScenes).map(
-        ([name, { records, start, sync, writeResult, addedCount }]) => [
+        ([
+          name,
+          { records, start, sync, writeResult, addedCount, addedMeals },
+        ]) => [
           `/days/${name}`,
-          daysFixture(records, start, sync, writeResult, addedCount),
+          daysFixture(
+            records,
+            start,
+            sync,
+            writeResult,
+            addedCount,
+            addedMeals,
+          ),
         ],
       ),
     ),
@@ -461,10 +473,16 @@ export function stageEightFixtures() {
       }),
     ),
     libraries: Object.fromEntries(
-      Object.entries(pickLibraries).map(([name, { chosen, over }]) => [
-        name,
-        { chosen: chosen.map(({ key }) => key), over },
-      ]),
+      Object.entries(pickLibraries).map(
+        ([name, { chosen, beside, ...over }]) => [
+          name,
+          {
+            ...over,
+            chosen: chosen.map(({ key }) => key),
+            beside: beside?.map(({ key }) => key),
+          },
+        ],
+      ),
     ),
   }
 }

@@ -3,26 +3,39 @@ import HONOMEDesign
 import SwiftUI
 
 /// The chosen photos, one at a time and as large as they go, each with its name under it, or beside
-/// it on the open Duo. A swipe or the button goes to the next.
+/// it on the open Duo, and its meal over it. A swipe or the button goes to the next. The photos of
+/// one dish have its one name.
 struct RecordPickViewer: View {
-  let dishes: [RecordPickPageState.Dish]
+  private struct Page: Identifiable {
+    let meal: RecordPickPageState.Title
+    let dish: RecordPickPageState.Dish
+    let print: RecordMealPrint
+    var id: UUID { print.id }
+  }
+
+  private let pages: [Page]
   let focusedDish: UUID?
   var freezesMotion = false
   let actions: RecordPickPageActions
-  /// Gives the photo last seen, for the page to be at it.
+  /// Gives the dish last seen, for the page to be at it.
   let close: (UUID) -> Void
   @State private var current: UUID?
   @State private var regions = CameraRegions()
   @State private var windowBottom: CGFloat?
+  @State private var photoHeight: CGFloat = .infinity
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.accessibilityReduceMotion) private var reduced
 
   init(
-    dishes: [RecordPickPageState.Dish], opening: UUID, focusedDish: UUID? = nil,
+    meals: [RecordPickPageState.Meal], opening: UUID, focusedDish: UUID? = nil,
     freezesMotion: Bool = false, actions: RecordPickPageActions, close: @escaping (UUID) -> Void
   ) {
-    self.dishes = dishes
+    pages = meals.flatMap { meal in
+      meal.dishes.filter { $0.standing == .chosen }.flatMap { dish in
+        dish.photos.map { Page(meal: meal.title, dish: dish, print: $0) }
+      }
+    }
     self.focusedDish = focusedDish
     self.freezesMotion = freezesMotion
     self.actions = actions
@@ -30,7 +43,7 @@ struct RecordPickViewer: View {
     _current = State(initialValue: opening)
   }
 
-  private var index: Int { dishes.firstIndex { $0.id == current } ?? 0 }
+  private var index: Int { pages.firstIndex { $0.id == current } ?? 0 }
 
   var body: some View {
     GeometryReader { safe in
@@ -56,14 +69,24 @@ struct RecordPickViewer: View {
               .frame(width: spread.leftWidth)
               // The system draws the photos beside it under the rail and over the fold.
               .clipped()
+              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { photoHeight = $0 }
               .padding(.top, top)
               .padding(.bottom, book ? bottom : 0)
-            if dishes.indices.contains(index) {
-              words(dishes[index], book: book)
+            if pages.indices.contains(index) {
+              words(pages[index].dish, book: book)
                 .padding(.top, book ? top : 0)
                 .padding(.bottom, bottom)
                 .frame(width: spread.rightEdge - spread.rightStart)
             }
+          }
+          if pages.indices.contains(index) {
+            RecordMealControl.fixedTitle(
+              Text(verbatim: pages[index].meal.words), ground: .photo
+            )
+            .padding(.top, top + Tokens.FloatingControl.topInset)
+            .frame(width: spread.leftWidth)
+            // Over the keyboard of a short screen it would cover the photo being named.
+            .opacity(photoHeight < 6 * Tokens.Touch.touchLeast ? 0 : 1)
           }
           if let center = RailPlace.center(
             in: size, placement: rail ? .duo : .page(edge: .trailing, safeTop: top),
@@ -87,16 +110,21 @@ struct RecordPickViewer: View {
         .ignoresSafeArea()
     }
     .environment(\.colorScheme, .dark)
+    .onChange(of: pages.indices.contains(index) ? pages[index].dish.id : nil) { _, dish in
+      // The keyboard stays for the name of the photo swiped to.
+      if let dish, focusedDish != nil, focusedDish != dish { actions.focusName(dish, true) }
+    }
   }
 
   private func photos(width: CGFloat) -> some View {
     ScrollView(.horizontal) {
       LazyHStack(spacing: 0) {
-        ForEach(dishes) { dish in
-          RecordMealImage(print: dish.print, pixels: 2048, fit: true, explains: true)
+        ForEach(pages) { page in
+          RecordMealImage(print: page.print, pixels: 2048, fit: true, explains: true)
             .frame(width: width)
             .frame(maxHeight: .infinity)
             .clipped()
+            .overlay(alignment: .bottom) { thumbs(page) }
         }
       }
       .scrollTargetLayout()
@@ -108,19 +136,39 @@ struct RecordPickViewer: View {
     .id(width)
   }
 
+  /// The dish's photos, when it has several.
+  @ViewBuilder private func thumbs(_ page: Page) -> some View {
+    let photos = page.dish.photos
+    if photos.count > 1 {
+      RecordPhotoThumbs(
+        photos: photos, selected: page.id, identifierPrefix: "pick.viewer.photoThumb",
+        select: { show(photos[$0].id) }, more: { show(photos[$0].id) }
+      )
+      .frame(width: RecordPhotoThumbs.width(for: photos.count))
+      .padding(.bottom, Tokens.Space.space3)
+    }
+  }
+
   private func words(_ dish: RecordPickPageState.Dish, book: Bool) -> some View {
     VStack(spacing: Tokens.Space.space5) {
       RecordNameEntry(
         id: "pick.viewer.name", name: dish.name, focused: focusedDish == dish.id,
-        showsExample: dish.name.isEmpty, reservesExample: true, freezesMotion: freezesMotion,
+        showsExample: dish.name.isEmpty || focusedDish == dish.id, reservesExample: true,
+        freezesMotion: freezesMotion,
         change: { actions.changeName(dish.id, $0) },
         focusChanged: { actions.focusName(dish.id, $0) },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
+        next: pages[index...].first { $0.dish.id != dish.id }.map { page in
+          {
+            actions.focusName(page.dish.id, true)
+            show(page.id)
+          }
+        },
         menu: { EmptyView() }
       )
       .id(dish.id)
       if book { Spacer(minLength: 0) }
-      let last = index == dishes.count - 1
+      let last = index == pages.count - 1
       WideButton(
         title: Text(last ? .pickLast : .pickNext), kind: .quiet,
         action: last ? leave : showNext
@@ -132,11 +180,15 @@ struct RecordPickViewer: View {
   }
 
   private func showNext() {
-    guard index + 1 < dishes.count else { return }
-    withAnimation(reduced ? nil : .smooth) { current = dishes[index + 1].id }
+    guard index + 1 < pages.count else { return }
+    show(pages[index + 1].id)
+  }
+
+  private func show(_ photo: UUID) {
+    withAnimation(reduced ? nil : .smooth) { current = photo }
   }
 
   private func leave() {
-    if let current { close(current) }
+    if pages.indices.contains(index) { close(pages[index].dish.id) }
   }
 }

@@ -18,6 +18,8 @@ struct RecordNameEntry<Menu: View>: View {
   let change: (String) -> Void
   let focusChanged: (Bool) -> Void
   let markedNameChanged: (String?) -> Void
+  /// Goes to the next name from the keyboard, when there is one.
+  var next: (() -> Void)?
   @ViewBuilder let menu: Menu
   @State private var labelHeight: CGFloat = 0
   @State private var exampleHeight: CGFloat = 0
@@ -36,7 +38,8 @@ struct RecordNameEntry<Menu: View>: View {
         maximumHeight: maximumHeight - labelHeight - Tokens.Line.hairline - 2
           * Tokens.Space.space1
           - (showsExample || reservesExample ? exampleHeight + Tokens.Space.space1 : 0),
-        change: change, focusChanged: focusChanged, markedNameChanged: markedNameChanged
+        change: change, focusChanged: focusChanged, markedNameChanged: markedNameChanged,
+        next: next
       )
       .frame(maxWidth: .infinity)
       PaperRule()

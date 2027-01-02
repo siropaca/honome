@@ -102,7 +102,7 @@ struct RecordBandContents: View {
       ZStack(alignment: .leading) {
         VStack(alignment: .leading, spacing: 0) {
           if model.notice == .kept, let meal = records?.meal {
-            RecordStripName(text: Text(.stripKept))
+            RecordStripName(text: Text(verbatim: RecordWords.kept()))
             let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else if showingHistoryLoading {

@@ -14,6 +14,8 @@ struct RecordWriteNameInput: UIViewRepresentable {
   let change: (String) -> Void
   let focusChanged: (Bool) -> Void
   let markedNameChanged: (String?) -> Void
+  /// Goes to the next name. Return ends the writing without it.
+  var next: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var textSize
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -21,7 +23,8 @@ struct RecordWriteNameInput: UIViewRepresentable {
   func makeUIView(context: Context) -> DishNameField {
     let field = DishNameField()
     field.configure(
-      placeholder: .writeAsk, returnKey: .done, freezesCaret: freezesMotion, wrapsPlaceholder: true)
+      placeholder: .writeAsk, returnKey: returnKey, freezesCaret: freezesMotion,
+      wrapsPlaceholder: true)
     field.showsFixtureEndCaret = freezesMotion
     field.text = name
     field.updateStyle(at: textSize)
@@ -38,9 +41,15 @@ struct RecordWriteNameInput: UIViewRepresentable {
     let coordinator = context.coordinator
     coordinator.update(self, field: field)
     field.updateStyle(at: textSize)
+    if field.returnKeyType != returnKey {
+      field.returnKeyType = returnKey
+      field.reloadInputViews()
+    }
     if field.isEditable != editable { field.isEditable = editable }
     coordinator.requestFocus(field, focused: focused && editable)
   }
+
+  private var returnKey: UIReturnKeyType { next == nil ? .done : .next }
 
   static func dismantleUIView(_ field: DishNameField, coordinator: Coordinator) {
     field.delegate = nil
@@ -125,7 +134,10 @@ struct RecordWriteNameInput: UIViewRepresentable {
     ) -> Bool {
       guard let field = textView as? DishNameField else { return true }
       return field.handleReplacement(
-        text, in: ranges.map(\.rangeValue), done: { field.resignFirstResponder() },
+        text, in: ranges.map(\.rangeValue),
+        done: {
+          if let next = input.next { next() } else { field.resignFirstResponder() }
+        },
         multiline: { replacement, _ in
           let singleLine = singleLineItemName(replacement)
           guard singleLine != replacement else { return true }

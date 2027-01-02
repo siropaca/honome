@@ -7,12 +7,12 @@ struct RecordPickDishRow: View {
   let dish: RecordPickPageState.Dish
   let width: CGFloat
   let focused: Bool
-  /// The only dish of the page has an example under its name from the start. Among others, only the
-  /// one being written in has it.
-  var alone = false
   let editable: Bool
   let freezesMotion: Bool
   var form = Form.row
+  /// Follows the foot of the name being written, in the page's space.
+  var space: String?
+  var nameMoved: (CGFloat) -> Void = { _ in }
   let actions: Actions
 
   /// On the open Duo the dishes are listed on the left page, and the one open there is named on the
@@ -31,6 +31,8 @@ struct RecordPickDishRow: View {
     var changeName: (String) -> Void = { _ in }
     var focusName: (Bool) -> Void = { _ in }
     var markedNameChanged: (String?) -> Void = { _ in }
+    /// Goes to the name of the next dish.
+    var next: (() -> Void)?
     var putBack: () -> Void = {}
     var showRecord: () -> Void = {}
     var joinSimilar: () -> Void = {}
@@ -58,7 +60,12 @@ struct RecordPickDishRow: View {
           PhotoNoteRow(
             words: String(localized: .pickSimilar),
             action: ("pick.join", .arrangeMerge, actions.joinSimilar)
-          ) { small(similar) }
+          ) {
+            HStack(spacing: Tokens.Space.space1) {
+              small(similar)
+              small(dish.print)
+            }
+          }
         }
       }
     case .leftOut:
@@ -100,11 +107,18 @@ struct RecordPickDishRow: View {
       .accessibilityIdentifier("pick.photo")
       RecordNameEntry(
         id: "pick.name", name: dish.name, focused: focused,
-        showsExample: dish.name.isEmpty && (focused || alone), reservesExample: true,
+        showsExample: dish.name.isEmpty || focused, reservesExample: true,
         editable: editable, freezesMotion: freezesMotion, change: actions.changeName,
-        focusChanged: actions.focusName, markedNameChanged: actions.markedNameChanged
+        focusChanged: actions.focusName, markedNameChanged: actions.markedNameChanged,
+        next: actions.next
       ) {
         if !actions.menu.isEmpty { DishMenu(id: "pick.more", rows: actions.menu) }
+      }
+      .onGeometryChange(for: CGFloat?.self) { [focused, space] in
+        guard focused, let space else { return nil }
+        return $0.frame(in: .named(space)).maxY
+      } action: {
+        if let foot = $0 { nameMoved(foot) }
       }
       .frame(minHeight: isPage ? nil : side, alignment: .top)
     }

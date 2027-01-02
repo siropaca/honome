@@ -23,6 +23,14 @@ struct RecordPickPage: View {
   @State private var titles: [UUID: CGFloat] = [:]
   /// The dish last opened on the right page.
   @State private var opened: UUID?
+  /// The height the meals are seen in, how far they are scrolled, and where the photos that have
+  /// not been read and the name being written stand in it.
+  @State private var viewport: CGFloat = 0
+  @State private var offset: CGFloat = 0
+  @State private var unreadTop: CGFloat?
+  @State private var writingFoot: CGFloat?
+  /// What was last asked about the dishes, whose words stay while the alert fades.
+  @State private var asked: ArrangeConfirmation?
 
   private nonisolated static let page = "pick.page"
   private var titleHeight: CGFloat { Tokens.Touch.touchLeast }
@@ -57,8 +65,9 @@ struct RecordPickPage: View {
               } else {
                 meals(titleTop: titleTop, clock: clock, width: width, margin: margin)
               }
-              VStack(spacing: gap(Tokens.Space.space2)) {
-                unread
+              VStack(spacing: Tokens.Layout.pressGap) {
+                // The keyboard leaves no room to spare for it.
+                if !showsUnread, state.focusedDish == nil { unreadSummary(titleTop: titleTop) }
                 footer
               }
               .frame(maxWidth: Tokens.Layout.controlMaxWidth)
@@ -106,8 +115,17 @@ struct RecordPickPage: View {
       saveWithoutTitle,
       isPresented: .init(
         get: { state.asksToSaveWithout }, set: { if !$0 { actions.saveWithout(false) } }),
-      cancelID: "pick.saveWithout.no", confirmTitle: Text(.previewSave),
-      confirmID: "pick.saveWithout.yes", confirm: { actions.saveWithout(true) })
+      cancelID: "pick.saveWithout.no", confirmTitle: Text(.pickSaveWithoutYes),
+      confirmID: "pick.saveWithout.yes", confirm: { actions.saveWithout(true) }
+    )
+    .onChange(of: state.arrangement?.operation, initial: true) {
+      if let arrangement = state.arrangement { asked = arrangement }
+    }
+    .confirmsArrangement(
+      state.arrangement ?? asked,
+      isPresented: .init(
+        get: { state.arrangement != nil }, set: { if !$0 { actions.confirmArrangement(nil) } }),
+      confirm: { actions.confirmArrangement($0) })
   }
 
   /// The meals, newest first, each under its title. The first title's place is left to the one that
@@ -123,26 +141,48 @@ struct RecordPickPage: View {
           VStack(spacing: gap(Tokens.Space.space4)) {
             title(meal)
               .opacity(hidesTitle(meal, top: titleTop) ? 0 : 1)
+              .wholeAtPageFoot()
               .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .named(Self.page)).minY
               } action: {
                 titles[meal.id] = $0
               }
-            dishes(meal, width: content, bindingInset: below == nil ? nil : (width - content) / 2)
+            dishes(
+              meal, titleTop: titleTop, width: content,
+              bindingInset: below == nil ? nil : (width - content) / 2)
           }
           .id(meal.id)
+        }
+        if !state.unread.isEmpty {
+          unread
+            // Without a meal over it, the first stands clear of the close button.
+            .padding(.top, state.meals.isEmpty ? titleHeight + gap(Tokens.Space.space4) : 0)
+            .onGeometryChange(for: CGFloat.self) {
+              $0.frame(in: .named(Self.page)).minY
+            } action: {
+              unreadTop = $0
+            }
         }
       }
       .scrollTargetLayout()
       .frame(width: content)
       .frame(maxWidth: .infinity)
       .padding(.top, titleTop)
-      .padding(.bottom, gap(Tokens.Space.space6) + (below ?? 0))
+      .padding(
+        .bottom,
+        (state.unread.isEmpty ? gap(Tokens.Space.space6) : Tokens.Layout.pressGap) + (below ?? 0))
     }
     .coordinateSpace(.named(Self.page))
     .scrollPosition($position)
     .scrollIndicators(.hidden)
     .scrollBounceBehavior(.basedOnSize)
+    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { offset = $1 }
+    .onGeometryChange(for: CGFloat.self, of: { [below] in $0.size.height - (below ?? 0) }) {
+      viewport = $0
+      revealWriting()
+    }
+    .onChange(of: state.focusedDish) { writingFoot = nil }
+    .onChange(of: writingFoot == nil) { revealWriting() }
     .fadesAtPageEdges(top: clock, bottom: true)
     .onChange(of: titles, initial: true) { _, known in
       guard !started, known.count == state.meals.count else { return }
@@ -177,21 +217,69 @@ struct RecordPickPage: View {
     .scrollBounceBehavior(.basedOnSize)
   }
 
-  /// The photos that have no meal yet. They stay over the buttons, however many the page has.
-  @ViewBuilder private var unread: some View {
-    if state.loading + state.unread > 0 {
-      VStack(spacing: gap(Tokens.Space.space2)) {
-        if state.loading > 0 {
-          PhotoNoteRow(words: RecordWords.count(state.loading, .pickLoading)) {
-            Spinner(staticFixture: freezesMotion)
+  /// Scrolls until the name being written is seen with its example. The page then stays where it is
+  /// scrolled to.
+  private func revealWriting() {
+    guard state.focusedDish != nil, let writingFoot, viewport > 0 else { return }
+    let hidden = writingFoot - (viewport - Tokens.Grabber.levelHeight)
+    if hidden > 0 { position.scrollTo(y: offset + hidden) }
+  }
+
+  /// The photos that have no meal yet, each on a line of its own at the end of the page.
+  private var unread: some View {
+    VStack(spacing: gap(Tokens.Space.space2)) {
+      ForEach(state.unread) { photo in
+        let loading = photo.standing == .loading
+        PhotoNoteRow(
+          words: RecordWords.count(photo.id, loading ? .pickLoadingOne : .pickUnreadOne),
+          action: loading
+            ? nil : ("pick.readAgain", .cameraRetry, { actions.readAgain(photo.id) })
+        ) { unreadPrint(photo) }
+      }
+    }
+  }
+
+  @ViewBuilder private func unreadPrint(_ photo: RecordPickPageState.Unread) -> some View {
+    let side = PhotoNoteRow<EmptyView>.leadSide
+    if let print = photo.print {
+      ArrangePrint(print: print, edge: side)
+    } else {
+      PhotoPlaceholder(state: photo.standing == .loading ? .waiting : .lost)
+        .frame(width: side, height: side)
+        .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
+        .overlay {
+          if photo.standing == .loading { Spinner(staticFixture: freezesMotion) }
+        }
+    }
+  }
+
+  /// Whether those lines are in sight, or there are none.
+  private var showsUnread: Bool {
+    guard !state.unread.isEmpty, let unreadTop, viewport > 0 else { return true }
+    return unreadTop + PhotoNoteRow<EmptyView>.leadSide <= viewport
+  }
+
+  /// Over the buttons while the lines are further down: how many there are, with the way to them.
+  private func unreadSummary(titleTop: CGFloat) -> some View {
+    PhotoNoteRow(
+      words: state.failed > 0
+        ? RecordWords.count(state.failed, .pickUnread)
+        : RecordWords.count(state.loading, .pickLoading),
+      action: (
+        "pick.seeUnread", .pickSeeUnread,
+        {
+          guard let unreadTop else { return }
+          let top = titleTop + titleHeight + gap(Tokens.Space.space4)
+          withAnimation(reduced ? nil : .smooth) {
+            position.scrollTo(y: offset + unreadTop - top)
           }
         }
-        if state.unread > 0 {
-          PhotoNoteRow(
-            words: RecordWords.count(state.unread, .pickUnread),
-            action: ("pick.readAgain", .cameraRetry, actions.readAgain)
-          ) { HonomeIcon(.photoOff, size: .row).foregroundStyle(.inkSecondary) }
-        }
+      )
+    ) {
+      if state.failed > 0 {
+        HonomeIcon(.photoOff, size: .row).foregroundStyle(.inkSecondary)
+      } else {
+        Spinner(staticFixture: freezesMotion)
       }
     }
   }
@@ -199,18 +287,26 @@ struct RecordPickPage: View {
   private var saveWithoutTitle: Text {
     Text(
       verbatim: String(
-        localized: state.loading > 0 ? .pickSaveWithoutWaitingAsk : .pickSaveWithoutAsk)
-        + RecordWords.count(state.loading + state.unread, .pickSaveWithoutCount))
+        localized: state.failed > 0 ? .pickSaveWithoutAsk : .pickSaveWithoutWaitingAsk)
+        + RecordWords.count(state.unread.count, .pickSaveWithoutCount))
   }
 
   private func dishes(
-    _ meal: RecordPickPageState.Meal, width: CGFloat, bindingInset: CGFloat?
+    _ meal: RecordPickPageState.Meal, titleTop: CGFloat, width: CGFloat, bindingInset: CGFloat?
   ) -> some View {
     VStack(alignment: .leading, spacing: gap(Tokens.Space.space5)) {
       RecordPlaceLine(
         id: "pick.place", place: meal.place, time: meal.time, note: meal.placeNote,
         freezesMotion: freezesMotion,
-        change: meal.title.canChangePlace ? { actions.changePlace(meal.id) } : nil)
+        change: meal.title.canChangePlace ? { actions.changePlace(meal.id) } : nil
+      )
+      // Its words and button would show on both sides of the title standing over them.
+      .scrollTransition(
+        .animated.threshold(.visible(1).inset(by: titleTop + titleHeight))
+      ) { line, phase in
+        line.opacity(phase == .topLeading ? 0 : 1)
+      }
+      .wholeAtPageFoot(inset: Tokens.Space.space4)
       ForEach(meal.dishes) { dish in
         self.dish(
           dish, of: meal, width: width,
@@ -221,6 +317,8 @@ struct RecordPickPage: View {
       if meal.canArrange, state.arrangeFrom == .line {
         ArrangeEntry(id: "pick.arrange") { actions.arrange(meal.id, nil) }
           .padding(.top, -gap(Tokens.Space.space2))
+          // Its own touch height keeps the words clear of the rest of the fade.
+          .wholeAtPageFoot(inset: Tokens.Space.space4)
       }
     }
   }
@@ -229,13 +327,14 @@ struct RecordPickPage: View {
     _ dish: RecordPickPageState.Dish, of meal: RecordPickPageState.Meal, width: CGFloat,
     form: RecordPickDishRow.Form
   ) -> some View {
-    let alone = if case .page = form { true } else { state.alone }
-    return RecordPickDishRow(
-      dish: dish, width: width, focused: state.focusedDish == dish.id, alone: alone,
+    RecordPickDishRow(
+      dish: dish, width: width, focused: state.focusedDish == dish.id,
       editable: !state.saving, freezesMotion: freezesMotion, form: form,
+      space: Self.page, nameMoved: { writingFoot = $0 },
       actions: .init(
         menu: .init(
           withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,
+          apart: dish.more.isEmpty ? nil : { actions.takeApart(dish.id) },
           leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
         open: {
           opened = dish.id
@@ -248,6 +347,7 @@ struct RecordPickPage: View {
           actions.focusName(dish.id, $0)
         },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
+        next: state.next(after: dish.id).map { next in { actions.focusName(next, true) } },
         putBack: { actions.putBack(dish.id) },
         showRecord: { actions.showRecord(dish.id) },
         joinSimilar: { actions.joinSimilar(dish.id) }))
@@ -297,22 +397,42 @@ struct RecordPickPage: View {
   }
 
   private var footer: some View {
-    HStack(spacing: gap(Tokens.Layout.buttonStackGap)) {
-      WideButton(
-        title: Text(.pickAgain), kind: .quiet, tight: true, singleLine: true,
-        action: actions.pickAgain
-      )
-      .disabled(state.saving)
-      .accessibilityIdentifier("pick.again")
-      WideButton(
-        title: Text(.previewSave), tight: true, waiting: state.saving, singleLine: true,
-        action: actions.save
-      )
-      .disabled(!state.canSave)
-      .accessibilityIdentifier("pick.save")
+    VStack(spacing: gap(Tokens.Space.space2)) {
+      if let need = state.need {
+        Text(need)
+          .textStyle(Tokens.Typography.caption)
+          .foregroundStyle(.inkSecondary)
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      HStack(spacing: gap(Tokens.Layout.buttonStackGap)) {
+        WideButton(
+          title: Text(.pickAgain), kind: .quiet, tight: true, singleLine: true,
+          action: actions.pickAgain
+        )
+        .disabled(state.saving)
+        .accessibilityIdentifier("pick.again")
+        WideButton(
+          title: Text(.previewSave), tight: true, waiting: state.saving, singleLine: true,
+          action: actions.save
+        )
+        .disabled(!state.canSave)
+        .accessibilityIdentifier("pick.save")
+      }
     }
   }
 
   /// Scales the spacing with the selected text size.
   private func gap(_ value: CGFloat) -> CGFloat { Tokens.Space.scaled(value, at: textSize) }
+}
+
+extension View {
+  /// Where the page rests, it is there whole or not at all, not half under the fade of the foot.
+  fileprivate func wholeAtPageFoot(inset: CGFloat = Tokens.Grabber.levelHeight) -> some View {
+    scrollTransition(
+      .animated.threshold(.visible(1).inset(by: inset))
+    ) { content, phase in
+      content.opacity(phase == .bottomTrailing ? 0 : 1)
+    }
+  }
 }

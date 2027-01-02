@@ -258,7 +258,7 @@
         section("RecordPickDishRow") {
           RecordPickDishRow(
             dish: .init(print: .init(id: UUID(), image: samplePhoto?.cgImage)),
-            width: Tokens.Layout.controlMaxWidth, focused: false, alone: true, editable: false,
+            width: Tokens.Layout.controlMaxWidth, focused: false, editable: false,
             freezesMotion: true,
             actions: .init(menu: .init(withOthers: {}, leaveOut: {})))
         }
@@ -276,7 +276,11 @@
           PhotoNoteRow(
             words: String(localized: .pickLeftOut),
             action: ("parts.photoNote", .pickPutBack, {})
-          ) { PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) }) }
+          ) {
+            let side = PhotoNoteRow<EmptyView>.leadSide
+            PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
+              .frame(width: side, height: side)
+          }
         }
         comparison("MealHeading") { _ in
           MealHeading(

@@ -49,6 +49,8 @@
     let writeResult: WriteResult?
     /// How many dishes were just saved. One unless given.
     let addedCount: Int?
+    /// How many meals they made. One unless given.
+    let addedMeals: Int?
   }
 
   struct DaysPatternPage: View {
@@ -380,7 +382,8 @@
                   RecordStripQuestionWords(place: question.place, suffix: question.suffix)
                 } else if let detail = sample.keptDetail(meal) {
                   VStack(alignment: .leading, spacing: 0) {
-                    RecordStripName(text: Text(.stripKept))
+                    RecordStripName(
+                      text: Text(verbatim: RecordWords.kept(meals: sample.addedMeals)))
                     if !detail.isEmpty { RecordStripCaption(value: detail) }
                   }
                 } else {
@@ -456,6 +459,7 @@
     private let stage: Int
     private let writeResult: StagedDaysScene.WriteResult?
     private let addedCount: Int
+    let addedMeals: Int
     private let arrangementEntries: [String: StageSixArrangeFixture]
     var fixturePlacePicker: StagedDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
@@ -491,6 +495,7 @@
       self.stage = stage
       writeResult = staged?.writeResult
       addedCount = staged?.addedCount ?? 1
+      addedMeals = staged?.addedMeals ?? 1
       arrangementEntries = staged?.arrangementEntries ?? [:]
       for index in self.content.days.indices {
         if let day = RecordWords.dayKey(self.content.days[index].id) {
@@ -606,6 +611,7 @@
 
     func keptDetail(_ meal: DaysMeal) -> String? {
       guard writeResult == .kept else { return nil }
+      if addedMeals > 1 { return "" }
       return RecordWords.keptDetail(
         place: meal.place, count: meal.dishes.count, saved: addedCount, placeChanged: false,
         status: bandStatus(meal))

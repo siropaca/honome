@@ -2256,6 +2256,50 @@
         }
       }
     },
+    "pick.loadingOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚目を読み込んでいます"
+          }
+        }
+      }
+    },
+    "pick.needBack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外した写真を戻すと、保存できるようになります"
+          }
+        }
+      }
+    },
+    "pick.needOther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの写真も、もう記録しています"
+          }
+        }
+      }
+    },
+    "pick.needRead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を読み込めると、保存できるようになります"
+          }
+        }
+      }
+    },
     "pick.next" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2317,7 +2361,29 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み込んでいない"
+            "value" : "読み込み中の"
+          }
+        }
+      }
+    },
+    "pick.saveWithoutYes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外して保存"
+          }
+        }
+      }
+    },
+    "pick.seeUnread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見る"
           }
         }
       }
@@ -2339,7 +2405,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この写真とよく似ています"
+            "value" : "よく似ています"
           }
         }
       }
@@ -2350,7 +2416,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "撮った日が分からないため、今日の食事になります。"
+            "value" : "撮った日が分からないため、今日の食事になります。別の日の食事には、その食事の「品を足す」から追加できます。"
           }
         }
       }
@@ -2362,6 +2428,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "枚を読み込めませんでした"
+          }
+        }
+      }
+    },
+    "pick.unreadOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚目を読み込めませんでした"
           }
         }
       }
@@ -3176,6 +3253,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存しました"
+          }
+        }
+      }
+    },
+    "strip.keptMeals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食分を保存しました"
           }
         }
       }

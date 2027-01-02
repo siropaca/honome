@@ -5,6 +5,7 @@
   /// Stands in for iOS's photo picker in the patterns. The OS draws the real one, over the app.
   struct PickLibraryStandIn: View {
     let photos: [(key: String, image: UIImage?)]
+    /// In the order they were chosen, which is the number on each.
     let chosen: [String]
 
     private static let gap: CGFloat = 2
@@ -24,7 +25,7 @@
                 }
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
-                  if chosen.contains(photo.key) { check }
+                  if let index = chosen.firstIndex(of: photo.key) { number(index + 1) }
                 }
             }
           }
@@ -72,8 +73,8 @@
       .tint(.primary)
     }
 
-    private var check: some View {
-      Image(systemName: "checkmark.circle.fill")
+    private func number(_ number: Int) -> some View {
+      Image(systemName: "\(number).circle.fill")
         .symbolRenderingMode(.palette)
         .foregroundStyle(.white, .gold)
         .font(.title2)

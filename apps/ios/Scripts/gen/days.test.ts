@@ -365,6 +365,7 @@ test('stage 8 fixtures name dishes and pages that exist', () => {
       pick.undated,
       pick.writing,
       pick.enlarged,
+      pick.asksToJoin,
       ...(pick.leftOut ?? []),
       ...(pick.recorded ?? []),
       ...Object.entries(pick.similar ?? {}).flat(),

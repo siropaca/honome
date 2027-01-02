@@ -192,7 +192,12 @@ struct ArrangePanel: View {
 
   private var chosenPanel: some View {
     let dishes = chosen
-    let splits = selection.scope == .partial
+    let splits =
+      switch snapshot.leaving {
+      case .some: selection.scope == .partial
+      case .all: true
+      case .none: false
+      }
     let moves = splits || !snapshot.neighbors.isEmpty
     return VStack(alignment: .leading, spacing: 0) {
       if moves {
@@ -221,7 +226,10 @@ struct ArrangePanel: View {
           }
         }
       }
-      if dishes.count > 1 || (dishes.count == 1 && (splits || dishes.first?.parts.count ?? 0 > 1)) {
+      if dishes.count > 1
+        || (dishes.count == 1
+          && (selection.scope == .partial || dishes.first?.parts.count ?? 0 > 1))
+      {
         if moves {
           PaperRule()
             .padding(.vertical, space(Tokens.Space.space3))

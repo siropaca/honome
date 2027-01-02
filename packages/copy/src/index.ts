@@ -58,6 +58,8 @@ export const copy = {
     restoring: '記録を読み込んでいます…',
     /** Just after 保存. */
     kept: '保存しました',
+    /** The same after the number of meals, when the photos chosen made more than one. */
+    keptMeals: '食分を保存しました',
     /** The last dish of a meal was taken away; then, where the photo is in カメラロール. */
     removed: '記録から外しました。',
     removedInRoll: '写真はカメラロールにあります。',
@@ -410,18 +412,29 @@ export const copy = {
     /** A photo that is a dish already. It is not recorded again. */
     recorded: 'この写真はもう記録しています',
     showRecord: '記録を見る',
-    /** Beside the photo before it, which looks the same. */
-    similar: 'この写真とよく似ています',
+    /** Beside two photos that look the same. */
+    similar: 'よく似ています',
     /** Under the place of today's meal, for photos without a date. */
-    undated: '撮った日が分からないため、今日の食事になります。',
+    undated:
+      '撮った日が分からないため、今日の食事になります。別の日の食事には、その食事の「品を足す」から追加できます。',
     /** After the number of photos still coming from iCloud. */
     loading: '枚を読み込んでいます',
     /** After the number of photos that did not come. */
     unread: '枚を読み込めませんでした',
+    /** The same of one photo, after its number in iOS's picker. */
+    loadingOne: '枚目を読み込んでいます',
+    unreadOne: '枚目を読み込めませんでした',
+    /** Beside the count, while those photos are further down the page. */
+    seeUnread: '見る',
     /** Before the number of photos to save without: those that did not come, or are still coming. */
     saveWithoutAsk: '読み込めなかった',
-    saveWithoutWaitingAsk: '読み込んでいない',
+    saveWithoutWaitingAsk: '読み込み中の',
     saveWithoutCount: '枚を外して保存しますか？',
+    saveWithoutYes: '外して保存',
+    /** Above 保存, while no photo of the page can be recorded. */
+    needBack: '外した写真を戻すと、保存できるようになります',
+    needOther: 'どの写真も、もう記録しています',
+    needRead: '写真を読み込めると、保存できるようになります',
     /** Under a photo opened large: to the next one, and out of the last. */
     next: '次へ',
     last: '閉じる',

@@ -389,7 +389,7 @@
       if let meal = values.meal {
         VStack(alignment: .leading, spacing: 0) {
           if values.said == "kept" {
-            RecordStripName(text: Text(.stripKept))
+            RecordStripName(text: Text(verbatim: RecordWords.kept()))
             let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else {

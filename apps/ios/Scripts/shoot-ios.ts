@@ -843,6 +843,8 @@ export function stageMenuControls(stage: number, route: string) {
         return { entry: 'days.review.patternDishMore', row: 'record.dish.edit' }
       case '/pick/left-out-menu':
         return { entry: 'pick.more', row: 'pick.leaveOut' }
+      case '/pick/similar-menu':
+        return { entry: 'pick.more', row: 'record.arrange.apart' }
       default:
         return undefined
     }

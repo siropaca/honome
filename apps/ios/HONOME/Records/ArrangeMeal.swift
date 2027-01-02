@@ -33,6 +33,15 @@ struct ArrangeMealSnapshot: Identifiable {
     let name: String
   }
 
+  enum Leaving {
+    /// Some of the meal's dishes, as it keeps the others.
+    case some
+    /// All of these too, as the meal has more than these.
+    case all
+    /// None: they were chosen for this meal.
+    case none
+  }
+
   struct Names {
     let choices: [NameChoice]
     let defaultDish: UUID?
@@ -40,6 +49,8 @@ struct ArrangeMealSnapshot: Identifiable {
 
   let meal: Meal
   let neighbors: [Neighbor]
+  /// Which dishes may go to another meal.
+  var leaving = Leaving.some
   let names: ([UUID]) -> Names
   var id: UUID { meal.id }
 }
@@ -463,9 +474,7 @@ struct ArrangeMeal: View {
         selection.ask(.name)
         return
       }
-      confirm(
-        .pair(dishes: dishes, nameFrom: names.defaultDish),
-        title: RecordWords.count(dishes.count, .arrangeAskPair), action: .arrangePairYes)
+      confirm(.pair(dishes: dishes, nameFrom: names.defaultDish))
     case .apart(let id):
       let parts = snapshot.meal.dishes.first { $0.id == id }?.parts.count ?? 0
       confirm(.apart(dish: id, parts: parts))

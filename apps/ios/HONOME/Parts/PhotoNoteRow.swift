@@ -12,7 +12,7 @@ struct PhotoNoteRow<Lead: View>: View {
   var body: some View {
     let token = Tokens.Typography.footnote
     HStack(spacing: Tokens.Space.space3) {
-      lead.frame(width: Self.leadSide, height: Self.leadSide)
+      lead.frame(minWidth: Self.leadSide, minHeight: Self.leadSide)
       JapaneseCounter.display(words, pointSize: token.size)
         .textStyle(token)
         .foregroundStyle(.inkSecondary)

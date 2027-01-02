@@ -24,7 +24,8 @@
         behind(library)
           .sheet(isPresented: $choosing) {
             PickLibraryStandIn(
-              photos: Self.photos(around: library.chosen), chosen: library.chosen
+              photos: Self.photos(around: library.chosen + (library.beside ?? [])),
+              chosen: library.chosen
             )
             .interactiveDismissDisabled()
             .marksPatternShown()
@@ -38,6 +39,8 @@
     @ViewBuilder private func behind(_ library: PickLibrary) -> some View {
       if let over = library.over {
         DaysPatternPage(stage: 8, path: "/days/\(over)")
+      } else if let page = library.page {
+        PickPatternPage(name: page)
       } else {
         PaperBackground().ignoresSafeArea()
       }
@@ -53,6 +56,9 @@
           arrange: { sample.arrange($0, dish: $1) },
           leaveOut: { sample.change($0) { $0.standing = .leftOut } },
           putBack: { sample.change($0) { $0.standing = .chosen } },
+          joinSimilar: { sample.askToJoin($0) },
+          takeApart: { sample.askToTakeApart($0) },
+          confirmArrangement: { sample.confirmed($0) },
           save: { sample.askToSaveWithout() },
           saveWithout: { _ in sample.state.asksToSaveWithout = false },
           dismissNotice: { sample.state.notice = nil }),
@@ -66,7 +72,7 @@
             close: { sample.arrangement = nil }, shown: { sample.arrangementShown = true })
         } else if let enlarged = sample.enlarged {
           RecordPickViewer(
-            dishes: sample.state.chosen, opening: enlarged,
+            meals: sample.state.meals, opening: enlarged,
             focusedDish: sample.state.focusedDish,
             freezesMotion: LaunchOptions.freezesPatternMotion,
             actions: .init(
@@ -105,7 +111,11 @@
 
   private struct PickLibrary: Decodable {
     let chosen: [String]
+    /// The photos beside those chosen.
+    let beside: [String]?
     let over: String?
+    /// The page of the photos chosen before, which it opens over again.
+    let page: String?
   }
 
   private struct PickScene: Decodable {
@@ -116,19 +126,28 @@
     let outcome: ArrangeOutcomeFixture?
     let startTimes: Bool?
     let titleOpensArrange: Bool?
-    let addsToMeal: Bool?
+    enum AddsToMeal: String, Decodable { case found, asked }
+    let addsToMeal: AddsToMeal?
     let undated: String?
     let leftOut: [String]?
     let recorded: [String]?
     /// Each dish that looks like another, with the other.
     let similar: [String: String]?
-    let loading: Int?
-    let unread: Int?
+    struct Unread: Decodable {
+      let number: Int
+      let failed: Bool
+      let photo: String?
+    }
+    let unread: [Unread]?
     let asksToSaveWithout: Bool?
+    /// Each asks about this dish: whether to join it with the one like it, or to take it apart.
+    let asksToJoin: String?
     /// The other photos of a dish that has several.
     let morePhotos: [String: [String]]?
     let writing: String?
     let enlarged: String?
+    /// Which of its photos is open, when it has several.
+    let enlargedPhoto: Int?
   }
 
   @Observable
@@ -167,9 +186,22 @@
         },
         arrangeFrom: scene.titleOpensArrange == true ? .title : .line,
         focusedDish: scene.writing.flatMap { keys[$0] },
-        notice: scene.outcome?.notice, loading: scene.loading ?? 0, unread: scene.unread ?? 0,
+        notice: scene.outcome?.notice,
+        unread: (scene.unread ?? []).map { photo in
+          .init(
+            id: photo.number, standing: photo.failed ? .failed : .loading,
+            print: photo.photo.map {
+              .init(
+                id: UUID(),
+                image: photos.load(.init(id: $0, state: .ready, aspectRatio: 1), print: true)?
+                  .cgImage)
+            })
+        },
         asksToSaveWithout: scene.asksToSaveWithout == true)
-      enlarged = scene.enlarged.flatMap { keys[$0] }
+      enlarged = scene.enlarged.flatMap { keys[$0] }.flatMap { id in
+        state.chosen.first { $0.id == id }?.photos[scene.enlargedPhoto ?? 0].id
+      }
+      if let dish = scene.asksToJoin { askToJoin(key(dish)) }
       if let arranging = scene.arranging, let snapshot = snapshot(arranging) {
         arrangement = (snapshot, arranging.start(snapshot, key: key))
       }
@@ -178,7 +210,16 @@
     private func key(_ id: String) -> UUID { keys[id] ?? UUID() }
 
     private func snapshot(_ fixture: StageSixArrangeFixture) -> ArrangeMealSnapshot? {
-      fixture.snapshot(content: scene.content, key: key, image: photos.load)
+      let all = fixture.snapshot(content: scene.content, key: key, image: photos.load)
+      guard let all, let addsToMeal = scene.addsToMeal else { return all }
+      // What is recorded already stays where it is, so only the photos chosen are here.
+      let chosen = Set(state.chosen.map(\.id))
+      return .init(
+        meal: .init(
+          id: all.meal.id, place: all.meal.place, placeKind: all.meal.placeKind,
+          dishes: all.meal.dishes.filter { chosen.contains($0.id) }),
+        neighbors: addsToMeal == .found ? all.neighbors : [],
+        leaving: addsToMeal == .found ? .all : .none, names: all.names)
     }
 
     private static func meal(
@@ -193,7 +234,7 @@
         RecordMealPrint(id: key(dish.id), image: image(dish.photo))
       }
       let title: RecordPickPageState.Title =
-        if scene.addsToMeal == true, let heading {
+        if scene.addsToMeal != nil, let heading {
           .earlier(day: RecordWords.dayWords(heading))
         } else {
           .fresh(day: heading == .today ? nil : heading.map(RecordWords.dayWords))
@@ -217,11 +258,42 @@
               meal.dishes.first { $0.id == other }.map(print)
             })
         },
-        canArrange: scene.addsToMeal != true
-          && (meal.dishes.count > 1 || entry?.before != nil || entry?.after != nil))
+        canMoveOut: scene.addsToMeal == .found
+          || (scene.addsToMeal == nil && (entry?.before != nil || entry?.after != nil)))
     }
 
-    func askToSaveWithout() { state.asksToSaveWithout = state.loading + state.unread > 0 }
+    func askToSaveWithout() { state.asksToSaveWithout = !state.unread.isEmpty }
+
+    func askToJoin(_ id: UUID) {
+      guard let similar = state.chosen.first(where: { $0.id == id })?.similar else { return }
+      state.arrangement = .pair(dishes: [similar.id, id], nameFrom: nil)
+    }
+
+    func askToTakeApart(_ id: UUID) {
+      guard let dish = state.chosen.first(where: { $0.id == id }) else { return }
+      state.arrangement = .apart(dish: id, parts: dish.photos.count)
+    }
+
+    /// Does what the page asked about, as the photos themselves are not read here.
+    func confirmed(_ operation: ArrangeMealOperation?) {
+      state.arrangement = nil
+      for meal in state.meals.indices {
+        let dishes = state.meals[meal].dishes
+        switch operation {
+        case .pair(let ids, _):
+          guard let first = dishes.firstIndex(where: { $0.id == ids.first }) else { continue }
+          let others = dishes.filter { ids.dropFirst().contains($0.id) }
+          state.meals[meal].dishes[first].more += others.flatMap(\.photos)
+          state.meals[meal].dishes.removeAll { dish in others.contains { $0.id == dish.id } }
+        case .apart(let id):
+          guard let index = dishes.firstIndex(where: { $0.id == id }) else { continue }
+          state.meals[meal].dishes[index].more = []
+          state.meals[meal].dishes.insert(
+            contentsOf: dishes[index].more.map { .init(print: $0) }, at: index + 1)
+        default: break
+        }
+      }
+    }
 
     func rename(_ id: UUID, to name: String) { change(id) { $0.name = name } }
 

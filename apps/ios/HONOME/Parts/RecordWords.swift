@@ -36,6 +36,12 @@ nonisolated enum RecordWords {
     return line([name, total, status ?? ""])
   }
 
+  /// Says that it was saved, and how many meals it made when the chosen photos made several. Those
+  /// have no one place to go under it.
+  static func kept(meals: Int = 1) -> String {
+    meals > 1 ? count(meals, .stripKeptMeals) : String(localized: .stripKept)
+  }
+
   /// Keeps a count and its localized counter together in a line of copy.
   static func count(_ number: Int, _ counter: LocalizedStringResource) -> String {
     JapaneseCounter.join(number, counter: String(localized: counter))
