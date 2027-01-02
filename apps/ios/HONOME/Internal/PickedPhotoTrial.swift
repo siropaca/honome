@@ -5,7 +5,6 @@
   import ImageIO
   import PhotosUI
   import SwiftUI
-  import UniformTypeIdentifiers
 
   private let photoTrialTime = Date.FormatStyle.dateTime.hour().minute().second()
 
@@ -71,7 +70,7 @@
       .navigationTitle(Text(.Development.photoTrial))
       .navigationBarTitleDisplayMode(.inline)
       .sheet(item: $trial.request) { request in
-        PhotoTrialPicker(request: request) { results in
+        LibraryPhotoPicker(request: request.picker) { results in
           trial.receive(results, for: request)
         }
         .interactiveDismissDisabled()
@@ -86,7 +85,7 @@
       .onDisappear { trial.stopReceipts() }
     }
 
-    private func open(_ label: LocalizedStringResource, mode: PhotoTrialPicker.Mode) -> some View {
+    private func open(_ label: LocalizedStringResource, mode: PhotoTrialRun.Mode) -> some View {
       Button {
         trial.open(mode)
       } label: {
@@ -205,47 +204,6 @@
     matches ? .Development.photoMatches : .Development.photoDiffers
   }
 
-  private struct PhotoTrialPicker: UIViewControllerRepresentable {
-    enum Mode { case fresh, reopen, one }
-
-    struct Request: Identifiable {
-      let id = UUID()
-      let mode: Mode
-      let preselected: [String]
-    }
-
-    let request: Request
-    let onResults: @MainActor ([PHPickerResult]) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(onResults: onResults) }
-
-    func makeUIViewController(context: Context) -> PHPickerViewController {
-      var configuration = PHPickerConfiguration(photoLibrary: .shared())
-      configuration.preferredAssetRepresentationMode = .current
-      configuration.filter = .images
-      configuration.selection = .ordered
-      configuration.selectionLimit = request.mode == .one ? 1 : 0
-      configuration.preselectedAssetIdentifiers = request.preselected
-      let controller = PHPickerViewController(configuration: configuration)
-      controller.delegate = context.coordinator
-      return controller
-    }
-
-    func updateUIViewController(_ controller: PHPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-      let onResults: @MainActor ([PHPickerResult]) -> Void
-
-      init(onResults: @escaping @MainActor ([PHPickerResult]) -> Void) {
-        self.onResults = onResults
-      }
-
-      func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        onResults(results)
-      }
-    }
-  }
-
   private struct PhotoTrialSummary: Identifiable {
     let id = UUID()
     let count: Int
@@ -283,11 +241,19 @@
 
   @MainActor @Observable
   private final class PhotoTrialRun {
+    enum Mode { case fresh, reopen, one }
+
+    struct Request: Identifiable {
+      let id = UUID()
+      let mode: Mode
+      let picker: LibraryPhotoPicker.Request
+    }
+
     private static let receiptLimit = 4
     private static let idleLimit = Duration.seconds(30)
     private static let rememberedKey = "picked-photo-trial.reference-digest"
 
-    var request: PhotoTrialPicker.Request?
+    var request: Request?
     private(set) var summary: PhotoTrialSummary?
     private(set) var photos: [PhotoTrialPhoto] = []
     private(set) var events: [PhotoTrialEvent] = []
@@ -295,15 +261,20 @@
     private var previousFacts: [String: PhotoTrialFacts] = [:]
     private var backgroundAt: ContinuousClock.Instant?
 
-    func open(_ mode: PhotoTrialPicker.Mode) {
-      request = .init(
-        mode: mode, preselected: mode == .reopen ? selection.compactMap { $0 } : [])
+    func open(_ mode: Mode) {
+      let picker: LibraryPhotoPicker.Request =
+        switch mode {
+        case .fresh: .selection(preselectedLibraryIDs: [])
+        case .reopen: .selection(preselectedLibraryIDs: selection.compactMap { $0 })
+        case .one: .retry
+        }
+      request = .init(mode: mode, picker: picker)
     }
 
-    func receive(_ results: [PHPickerResult], for request: PhotoTrialPicker.Request) {
+    func receive(_ results: [PickedPhotoSelection.Result], for request: Request) {
       guard self.request?.id == request.id else { return }
       self.request = nil
-      let ids = results.map(\.assetIdentifier)
+      let ids = results.map(\.libraryID)
       let samePick = request.mode == .one ? compareSinglePick(ids) : nil
       summary = .init(previous: selection, current: ids, samePick: samePick)
       // A zero-result callback still counts as a result, but keeps the setup for another trial.
@@ -326,9 +297,9 @@
       let returned = results.enumerated().map { index, result in
         let entry = PhotoTrialPhoto(
           number: index + 1, result: result,
-          previous: result.assetIdentifier.flatMap { baseline[$0] })
+          previous: result.libraryID.flatMap { baseline[$0] })
         if !entry.hasPayload,
-          let assetID = result.assetIdentifier, let photo = reusable.removeValue(forKey: assetID)
+          let assetID = result.libraryID, let photo = reusable.removeValue(forKey: assetID)
         {
           photo.number = index + 1
           photo.hasPayload = false
@@ -364,6 +335,7 @@
     }
 
     private func start(_ photo: PhotoTrialPhoto) {
+      guard let source = photo.source else { return }
       photo.attempt += 1
       let attempt = photo.attempt
       let started = ContinuousClock.now
@@ -376,14 +348,11 @@
       photo.state = .receiving
       events.append(.init(label: photo.state.label, number: photo.number))
 
-      let progress = photo.provider.loadFileRepresentation(
-        forTypeIdentifier: UTType.image.identifier
-      ) {
-        [weak self, weak photo] url, error in
+      let progress = source.receiveForDiagnostics { [weak self, weak photo] result in
         let receivedAt = Date.now
         let elapsed = started.duration(to: .now)
         // The file is only valid inside this callback.
-        let facts = error == nil ? url.flatMap { try? PhotoTrialFacts(file: $0) } : nil
+        let facts = try? PhotoTrialFacts(file: result.get())
         DispatchQueue.main.async {
           guard let self, let photo, photo.attempt == attempt, photo.state == .receiving
           else { return }
@@ -514,7 +483,7 @@
     let id = UUID()
     var number: Int
     let assetID: String?
-    let provider: NSItemProvider
+    let source: PickedPhotoSource?
     var hasPayload: Bool
     let previous: PhotoTrialFacts?
     var state: State
@@ -532,11 +501,11 @@
 
     var canRetry: Bool { state == .failed || state == .stopped || idle }
 
-    init(number: Int, result: PHPickerResult, previous: PhotoTrialFacts?) {
+    init(number: Int, result: PickedPhotoSelection.Result, previous: PhotoTrialFacts?) {
       self.number = number
-      assetID = result.assetIdentifier
-      provider = result.itemProvider
-      let hasPayload = !result.itemProvider.registeredTypeIdentifiers.isEmpty
+      assetID = result.libraryID
+      source = result.source
+      let hasPayload = source != nil
       self.hasPayload = hasPayload
       self.previous = previous
       state = hasPayload ? .waiting : .noPayload

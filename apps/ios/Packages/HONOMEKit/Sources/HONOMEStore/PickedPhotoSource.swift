@@ -14,6 +14,11 @@ public struct PickedPhotoSource: Sendable {
     let item = PickerItem(provider)
     self.init(receive: item.receive)
   }
+
+  @_spi(RecordDiagnostics)
+  public func receiveForDiagnostics(_ complete: @escaping Completion) -> Progress {
+    receive(complete)
+  }
 }
 
 // Only this wrapper calls into the copied provider, serializing request registration.
