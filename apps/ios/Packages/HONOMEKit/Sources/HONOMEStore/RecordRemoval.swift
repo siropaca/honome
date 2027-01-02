@@ -34,8 +34,12 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
     public let name: String?
     public let photos: [Photo]
     public let memberIDs: [UUID]
-    public let hasWrittenWithoutPhoto: Bool
+    public let writtenWithoutPhotoCount: Int
     fileprivate let pairOp: UUID?
+    fileprivate let writtenMemberNames: [UUID: Data]
+
+    public var memberCount: Int { memberIDs.count }
+    public var hasWrittenWithoutPhoto: Bool { writtenWithoutPhotoCount > 0 }
   }
 
   public struct Photo: Hashable, Sendable {
@@ -58,6 +62,9 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
   public var latestMemoOp: String? { mealMemos[mealID.recordKey]?.op }
   public var hasMealMemo: Bool { mealMemos.values.contains { $0.value != nil } }
   public var photoCount: Int { items.reduce(0) { $0 + $1.photos.count } }
+  public var memberCount: Int { items.reduce(0) { $0 + $1.memberCount } }
+  public var writtenWithoutPhotoCount: Int { items.reduce(0) { $0 + $1.writtenWithoutPhotoCount } }
+  public var isWrittenOnly: Bool { writtenWithoutPhotoCount == memberCount }
 
   /// All confirmed photos, ordered by their own capture times across dishes.
   public var photos: [Photo] {
@@ -138,6 +145,8 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  static let itemCreationKindsSQL = "'save', 'write'"
+
   func remove(
     _ shown: RecordRemovalConfirmation, request: RecordReadRequest,
     probe: (RecordMutationBoundary) throws -> Void = { _ in }
@@ -208,18 +217,10 @@ extension RecordStore {
     let targets = try Self.arrangementMealTargets(db, owner: owner)
     switch target {
     case .item(let id):
-      guard
-        let row = try Row.fetchOne(
-          db,
-          sql: """
-            SELECT lead.meal_id, lead.item_id FROM record_memberships m
-            JOIN record_memberships lead ON lead.account_id = m.account_id
-              AND lead.item_id = m.lead_id
-            WHERE m.account_id = ? AND m.item_id = ?
-            """, arguments: [owner, id.recordKey]),
-        let id = UUID(uuidString: row["item_id"])
+      guard let dish = try displayedItem(db, item: id.recordKey),
+        let id = UUID(uuidString: dish.lead)
       else { return nil }
-      meal = row["meal_id"]
+      meal = dish.meal
       lead = id
     case .meal(let id):
       meal = targets[id.recordKey] ?? id.recordKey
@@ -284,7 +285,7 @@ extension RecordStore {
           JOIN outbox b ON b.account_id = i.account_id AND b.op = i.save_id
           WHERE m.account_id = ? AND m.meal_id = ? AND m.action = 'new'
             AND i.install_id = (SELECT install_id FROM install WHERE id = 1)
-            AND b.kind = 'save' AND b.attempts = 0 AND b.accepted_seq IS NULL
+            AND b.kind IN (\(Self.itemCreationKindsSQL)) AND b.attempts = 0 AND b.accepted_seq IS NULL
         ) OR EXISTS (
           SELECT 1 FROM outbox b WHERE b.account_id = ? AND b.meal_id = ? AND b.kind = 'arrange'
             AND b.attempts = 0 AND b.accepted_seq IS NULL
@@ -293,7 +294,7 @@ extension RecordStore {
               SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
               WHERE m.account_id = b.account_id AND m.meal_id = b.meal_id AND NOT EXISTS (
                 SELECT 1 FROM outbox s WHERE s.account_id = i.account_id AND s.op = i.save_id
-                  AND s.kind = 'save' AND s.attempts = 0 AND s.accepted_seq IS NULL
+                  AND s.kind IN (\(Self.itemCreationKindsSQL)) AND s.attempts = 0 AND s.accepted_seq IS NULL
               )
             )
         ) OR (? AND NOT EXISTS (
@@ -334,9 +335,8 @@ extension RecordStore {
       }
       return .init(
         id: view.id, name: view.name, photos: linked, memberIDs: originals,
-        hasWrittenWithoutPhoto: view.members.contains {
-          $0.method == .written && photosByItem[$0.id.recordKey] == nil
-        }, pairOp: view.pairOp)
+        writtenWithoutPhotoCount: view.writtenMembersWithoutPhoto.count, pairOp: view.pairOp,
+        writtenMemberNames: view.writtenMemberNames)
     }
   }
 
@@ -520,22 +520,15 @@ extension RecordStore {
     let pending = try Row.fetchAll(
       db,
       sql: """
-        SELECT b.op, b.kind, b.body, b.attempts, b.accepted_seq FROM outbox b JOIN outbox_items x USING (account_id, op)
-        WHERE b.account_id = ? AND x.item_id = ? AND b.kind IN ('save', 'locate', 'roll', 'edit')
+        SELECT b.op, b.paired_place_id, b.attempts, b.accepted_seq
+        FROM outbox b JOIN outbox_items x USING (account_id, op)
+        WHERE b.account_id = ? AND x.item_id = ?
+          AND b.kind IN (\(Self.itemCreationKindsSQL), 'locate', 'roll', 'edit')
         """, arguments: [owner, item])
     for row in pending {
-      let kind: String = row["kind"]
-      let bytes: Data = row["body"]
-      let placeID: String?
-      switch kind {
-      case "save":
-        placeID = (try? APICodec.decoder().decode(SaveRecordBody.self, from: bytes))?.pairedPlaceId
-      case "locate":
-        placeID =
-          (try? APICodec.decoder().decode(LocateRecordBody.self, from: bytes))?.pairedPlaceId
-      default: placeID = nil
-      }
-      if let placeID, !inFlight, row["attempts"] as Int == 0, row["accepted_seq"] as Int64? == nil {
+      if let placeID: String = row["paired_place_id"],
+        !inFlight, row["attempts"] as Int == 0, row["accepted_seq"] as Int64? == nil
+      {
         try detachQueuedPlace(db, id: placeID, atMs: atMs)
       }
       try db.execute(
@@ -614,7 +607,8 @@ extension RecordStore {
         WHERE account_id = :owner AND lat IS NOT NULL
         AND shop_id NOT IN (SELECT value FROM json_each(:draftKeys))
         AND NOT EXISTS (\(Self.liveSyncShopReferenceSQL(shop: "s.shop_id")))
-        AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id AND b.kind IN ('save', 'place')
+        AND NOT EXISTS (SELECT 1 FROM outbox b WHERE b.account_id = s.account_id
+          AND b.kind IN (\(Self.itemCreationKindsSQL), 'place')
           AND b.shop_id = s.shop_id)
         RETURNING shop_id
         """,
@@ -635,8 +629,8 @@ extension RecordStore {
   func purgeRemovedInbox(_ db: Database, item: String, photos: [UUID]) throws {
     let redact = """
       raw = NULL, restore_requested = 0,
-      applied = CASE WHEN kind = 'edit' OR reason = 'dependency' THEN 1 ELSE applied END,
-      reason = CASE WHEN kind = 'edit' OR reason = 'dependency' THEN NULL ELSE reason END
+      applied = CASE WHEN kind IN ('edit', 'write') OR reason = 'dependency' THEN 1 ELSE applied END,
+      reason = CASE WHEN kind IN ('edit', 'write') OR reason = 'dependency' THEN NULL ELSE reason END
       """
     try db.execute(
       sql: """
@@ -646,9 +640,9 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE inbox SET \(redact), suppressed_item_id = ?
-        WHERE account_id = ? AND item_id = ? AND kind IN ('save', 'locate', 'edit')
+        WHERE account_id = ? AND item_id = ? AND kind IN (\(Self.itemCreationKindsSQL), 'locate', 'edit')
         """, arguments: [item, owner, item])
-    try dropRetainedRemovedEdits(db, item: item)
+    try dropRetainedRemovedItemText(db, item: item)
     for photo in photos {
       try db.execute(
         sql: """
@@ -666,7 +660,7 @@ extension RecordStore {
           restore_requested = 0
         WHERE account_id = ? AND kind = 'edit' AND item_id = ?
         """, arguments: [item, owner, item])
-    try dropRetainedRemovedEdits(db, item: item)
+    try dropRetainedRemovedItemText(db, item: item)
     try db.execute(
       sql: "DELETE FROM item_edits WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
     try db.execute(
@@ -676,12 +670,12 @@ extension RecordStore {
         """, arguments: [owner, owner, item])
   }
 
-  private func dropRetainedRemovedEdits(_ db: Database, item: String) throws {
+  private func dropRetainedRemovedItemText(_ db: Database, item: String) throws {
     try db.execute(
       sql: """
-        DELETE FROM retained_changes WHERE account_id = ? AND kind = 'edit'
+        DELETE FROM retained_changes WHERE account_id = ? AND kind IN ('edit', 'write')
           AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN
-            json_extract(CAST(raw AS TEXT), '$.itemId') = ?
+            json_extract(CAST(raw AS TEXT), CASE kind WHEN 'write' THEN '$.item.itemId' ELSE '$.itemId' END) = ?
           END
         """, arguments: [owner, item])
   }

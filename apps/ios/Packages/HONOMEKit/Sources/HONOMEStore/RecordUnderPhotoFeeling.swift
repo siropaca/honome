@@ -12,6 +12,7 @@ public struct RecordUnderPhotoFeelingRound: Equatable, Sendable {
   public let itemID: UUID
   public let start: CurrentItemFeeling
   public let surface: RecordFeelingSurface
+  fileprivate let editItemID: UUID?
   fileprivate let pairOp: UUID?
   fileprivate let originalChangedAt: Int64?
   fileprivate let question: RecordFeelingQuestionOpening?
@@ -23,6 +24,7 @@ final class RecordFeelingRounds: Sendable {
     let round: RecordUnderPhotoFeelingRound
     let ticket: SessionTicket
     var op: String?
+    var writtenItemID: UUID?
     var stagedOp: String?
     var fromQuestion = false
   }
@@ -56,12 +58,14 @@ extension RecordStorage {
         guard let context = try store.itemEditContext(db, itemID: itemID) else {
           throw RecordEditError.itemGone
         }
-        guard !store.hasUnderPhotoFeeling(itemID: context.itemID) else {
+        guard !store.hasUnderPhotoFeeling(itemID: context.itemID, editItemID: context.editItemID)
+        else {
           throw RecordEditError.feelingInProgress
         }
         let round = RecordUnderPhotoFeelingRound(
           id: UUID(), itemID: context.itemID, start: context.fields.feeling, surface: surface,
-          pairOp: context.pairOp, originalChangedAt: context.originalEditTimes?.feeling,
+          editItemID: context.editItemID, pairOp: context.pairOp,
+          originalChangedAt: context.originalEditTimes?.feeling,
           question: question)
         store.database.feelingRounds.active.withLock { active in
           active = active.filter {
@@ -88,20 +92,26 @@ extension RecordStorage {
       rounds.active.withLock { $0[round.id]?.stagedOp = replacement }
       defer { rounds.active.withLock { $0[round.id]?.stagedOp = nil } }
 
-      let fromQuestion = try store.writeWithEditUsage(usage) { db, usage in
-        let item = round.itemID.recordKey
-        guard let meal = try store.displayedItemMeal(db, item: item) else {
-          throw RecordEditError.itemGone
-        }
+      let (fromQuestion, itemID) = try store.writeWithEditUsage(usage) { db, usage in
+        guard
+          let target = try store.itemEditDestination(
+            db, itemID: round.itemID, editItemID: round.editItemID, pairOp: round.pairOp)
+        else { throw RecordEditError.itemGone }
+        let meal = target.mealID.recordKey
         let fromQuestion = round.question?.matches(meal: meal, ticket: store.ticket) == true
-        if let previous = current.op {
-          try store.removeUnsentFeeling(db, op: previous, item: item)
+        if let previous = current.op, let written = current.writtenItemID?.recordKey,
+          try !store.isSyncRemoved(db, item: written)
+        {
+          try store.removeUnsentFeeling(db, op: previous, item: written)
         }
         if let replacement {
           let edit = try ItemEdit(
             op: replacement,
             changedAt: nextItemEditChangedAt(
-              nowMs: atMs, observedChangedAt: [round.start.changedAt, round.originalChangedAt]),
+              nowMs: atMs,
+              observedChangedAt: [
+                round.start.changedAt, round.originalChangedAt, target.editTimes.feeling,
+              ]),
             feeling: .init(
               answer: answer, answeredAt: atMs,
               surface: fromQuestion ? "askedPhoto" : round.surface.rawValue))
@@ -112,13 +122,14 @@ extension RecordStorage {
             try store.recordEditUsage(db, events: [.askAnswered], atMs: atMs, consent: usage)
           }
           try store.writeItemEdit(
-            db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
-            pairOp: round.pairOp?.recordKey)
+            db, item: target.itemID.recordKey, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
+            pairOp: target.pairOp?.recordKey)
         }
-        return fromQuestion
+        return (fromQuestion, target.itemID)
       }
       rounds.active.withLock {
         $0[round.id]?.op = replacement
+        $0[round.id]?.writtenItemID = replacement == nil ? nil : itemID
         $0[round.id]?.fromQuestion = fromQuestion
       }
     }
@@ -179,9 +190,14 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  func hasUnderPhotoFeeling(itemID: UUID) -> Bool {
-    database.feelingRounds.active.withLock { active in
-      active.values.contains { $0.ticket == ticket && $0.round.itemID == itemID }
+  func hasUnderPhotoFeeling(itemID: UUID, editItemID: UUID?) -> Bool {
+    let items = Set([itemID, editItemID].compactMap { $0 })
+    return database.feelingRounds.active.withLock { active in
+      active.values.contains {
+        $0.ticket == ticket
+          && !items.isDisjoint(
+            with: [$0.round.itemID, $0.round.editItemID, $0.writtenItemID].compactMap { $0 })
+      }
     }
   }
 

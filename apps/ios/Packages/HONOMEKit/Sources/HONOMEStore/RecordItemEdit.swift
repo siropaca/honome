@@ -13,6 +13,14 @@ public enum RecordEditCompletion: Equatable, Sendable {
   case saved, unchanged, itemGone
 }
 
+struct RecordItemEditDestination {
+  let itemID: UUID
+  let mealID: UUID
+  let pairOp: UUID?
+  let requiresName: Bool
+  let editTimes: RecordItemEditContext.OriginalEditTimes
+}
+
 extension RecordStorage {
   /// Saves the card's committed input and outgoing work as one transaction.
   public func completeItemEdit(
@@ -49,8 +57,11 @@ extension RecordStore {
     let start = payload.start
     let item = start.itemID.recordKey
     let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
-    guard let meal = try displayedItemMeal(db, item: item) else { return .itemGone }
-    guard !hasUnderPhotoFeeling(itemID: start.itemID) else {
+    guard
+      let target = try itemEditDestination(
+        db, itemID: start.itemID, editItemID: start.editItemID, pairOp: start.pairOp)
+    else { return .itemGone }
+    guard !hasUnderPhotoFeeling(itemID: start.itemID, editItemID: target.itemID) else {
       throw RecordEditError.feelingInProgress
     }
     let name: String?
@@ -58,6 +69,9 @@ extension RecordStore {
     do {
       name = try normalizeItemName(payload.name, unnamedLabel: unnamedLabel)
     } catch ItemEditValueError.invalidText {
+      throw RecordEditError.invalidText
+    }
+    guard !target.requiresName || isRecordable(photoCount: 0, name: name) else {
       throw RecordEditError.invalidText
     }
     switch finalizeMemo(payload.memo, previous: start.fields.memo.value) {
@@ -69,6 +83,7 @@ extension RecordStore {
     let nameChanged = !sameItemText(name, start.fields.name.value)
     let memoChanged = !sameItemText(memo, start.fields.memo.value)
     let feelingChanged = payload.feelingAnswer != start.fields.feeling.answer
+    let meal = target.mealID.recordKey
     let fromQuestion = question?.matches(meal: meal, ticket: ticket) == true
 
     var events: [RecordEditUsageEvent] = []
@@ -93,13 +108,20 @@ extension RecordStore {
       if nameChanged, start.fields.name.value == nil, name != nil { events.append(.nameSet) }
       var observed: [Int64?] = []
       if nameChanged {
-        observed += [start.fields.name.changedAt, start.originalEditTimes?.name]
+        observed += [
+          start.fields.name.changedAt, start.originalEditTimes?.name, target.editTimes.name,
+        ]
       }
       if memoChanged {
-        observed += [start.fields.memo.changedAt, start.originalEditTimes?.memo]
+        observed += [
+          start.fields.memo.changedAt, start.originalEditTimes?.memo, target.editTimes.memo,
+        ]
       }
       if feelingChanged {
-        observed += [start.fields.feeling.changedAt, start.originalEditTimes?.feeling]
+        observed += [
+          start.fields.feeling.changedAt, start.originalEditTimes?.feeling,
+          target.editTimes.feeling,
+        ]
       }
       let edit = try ItemEdit(
         op: UUID.recordID(atMs: atMs).recordKey,
@@ -107,8 +129,8 @@ extension RecordStore {
         name: nameChanged ? .init(value: name) : nil,
         memo: memoChanged ? .init(value: memo) : nil, feeling: feeling)
       try writeItemEdit(
-        db, item: item, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
-        pairOp: start.pairOp?.recordKey)
+        db, item: target.itemID.recordKey, edit: edit, atMs: atMs, offsetMinutes: offsetMinutes,
+        pairOp: target.pairOp?.recordKey)
     }
     try invalidateItemEditDraft(db, item: item, revision: revision, atMs: atMs)
     try recordEditUsage(db, events: events, atMs: atMs, consent: usage)
@@ -257,44 +279,78 @@ extension RecordStore {
         """, arguments: [owner, item])
   }
 
-  /// Follows the representative of a live item to the meal where its photo is displayed.
+  /// Follows the representative of a live item to its displayed meal.
   func displayedItemMeal(_ db: Database, item: String) throws -> String? {
-    try String.fetchOne(
+    try displayedItem(db, item: item)?.meal
+  }
+
+  func displayedItem(_ db: Database, item: String) throws -> (lead: String, meal: String)? {
+    try Row.fetchOne(
       db,
       sql: """
-        SELECT lead.meal_id FROM record_memberships m
+        SELECT lead.item_id, lead.meal_id FROM record_memberships m
         JOIN record_meal_items lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
         WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
             AND r.item_id IN (m.item_id, lead.item_id))
-        """, arguments: [owner, item])
+        """, arguments: [owner, item]
+    ).map { ($0["item_id"], $0["meal_id"]) }
+  }
+
+  private func editableDish(_ db: Database, itemID: UUID) throws -> (RecordItemView, UUID)? {
+    guard
+      let identity = try displayedItem(db, item: itemID.recordKey),
+      let meal = UUID(uuidString: identity.meal),
+      let dish = try recordItems(db, meal: identity.meal, lead: identity.lead).first
+    else { return nil }
+    return (dish, meal)
   }
 
   func itemEditContext(_ db: Database, itemID: UUID) throws -> RecordItemEditContext? {
-    guard
-      let row = try Row.fetchOne(
-        db,
-        sql: """
-          SELECT i.item_id, lead.meal_id, a.pair_op, \(Self.itemEditColumns)
-          FROM record_memberships m
-          JOIN record_memberships lead ON lead.account_id = m.account_id AND lead.item_id = m.lead_id
-          JOIN items i ON i.account_id = lead.account_id AND i.item_id = lead.item_id
-          LEFT JOIN arranged_items a ON a.account_id = i.account_id AND a.item_id = i.item_id
-          \(Self.itemEditJoins)
-          WHERE m.account_id = ? AND m.item_id = ? AND NOT EXISTS (
-            SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id
-              AND r.item_id IN (m.item_id, lead.item_id))
-          """, arguments: [owner, itemID.recordKey]),
-      let lead = UUID(uuidString: row["item_id"]),
-      let meal = UUID(uuidString: row["meal_id"])
-    else { return nil }
-    let pair: String? = row["pair_op"]
-    let dish = pair == nil ? nil : try arrangedDishes(db, leads: [lead.recordKey])[lead.recordKey]
-    let original = Self.itemEditFields(row)
+    guard let (dish, meal) = try editableDish(db, itemID: itemID) else { return nil }
     return .init(
-      itemID: lead, mealID: meal, fields: dish?.fields ?? original,
-      pairOp: pair.flatMap(UUID.init(uuidString:)),
-      originalEditTimes: pair == nil ? nil : .init(original))
+      itemID: dish.id, mealID: meal, fields: dish.editFields, pairOp: dish.pairOp,
+      editItemID: dish.editItemID,
+      originalEditTimes: try itemEditTimes(db, item: dish.editItemID.recordKey))
+  }
+
+  func itemEditDestination(
+    _ db: Database, itemID: UUID, editItemID: UUID?, pairOp: UUID?
+  ) throws -> RecordItemEditDestination? {
+    guard let (dish, meal) = try editableDish(db, itemID: itemID) else { return nil }
+    // A legacy photo card keeps its original destination after separation.
+    let legacyTarget =
+      pairOp == nil || (dish.pairOp != pairOp && !dish.isWrittenWithoutPhoto) ? itemID : nil
+    var target = dish.editItemID
+    var targetMeal = meal
+    var targetPair = dish.pairOp
+    if let openedItem = editItemID ?? legacyTarget,
+      let openedMeal = try openedItem == target
+        ? meal.recordKey : displayedItemMeal(db, item: openedItem.recordKey),
+      let openedMealID = UUID(uuidString: openedMeal)
+    {
+      target = openedItem
+      targetMeal = openedMealID
+      targetPair = pairOp
+    }
+    return .init(
+      itemID: target, mealID: targetMeal, pairOp: targetPair,
+      requiresName: target == dish.editItemID && dish.isWrittenWithoutPhoto,
+      editTimes: try itemEditTimes(db, item: target.recordKey))
+  }
+
+  private func itemEditTimes(_ db: Database, item: String) throws
+    -> RecordItemEditContext.OriginalEditTimes
+  {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT field, max(changed_at) AS changed_at FROM item_edits
+        WHERE account_id = ? AND item_id = ? GROUP BY field
+        """, arguments: [owner, item])
+    let times = Dictionary(
+      uniqueKeysWithValues: rows.map { ($0["field"] as String, $0["changed_at"] as Int64) })
+    return .init(name: times["name"], memo: times["memo"], feeling: times["feeling"])
   }
 
   static let itemEditColumns = """

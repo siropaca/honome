@@ -108,6 +108,18 @@ public struct RecordItemView: Equatable, Sendable {
   public var isWrittenWithoutPhoto: Bool {
     photos.isEmpty && members.allSatisfy { $0.method == .written }
   }
+
+  var writtenMembersWithoutPhoto: [RecordItemMemberView] {
+    let photographed = Set(photos.map(\.itemID))
+    return members.filter { $0.method == .written && !photographed.contains($0.id) }
+  }
+
+  var writtenMemberNames: [UUID: Data] {
+    Dictionary(
+      uniqueKeysWithValues: writtenMembersWithoutPhoto.compactMap { member in
+        member.name.map { (member.id, Data($0.utf8)) }
+      })
+  }
   public var photoID: UUID? { photos.first?.photoID }
   public var originalRevision: Int64? { photos.first?.originalRevision }
   public var hasReadablePhoto: Bool { photos.first?.hasReadablePhoto ?? false }
@@ -180,7 +192,7 @@ extension RecordStorage {
 
 extension RecordStore {
   /// Reads visible items in reverse capture order with their originals and photo links.
-  func recordItems(_ db: Database, meal: String) throws -> [RecordItemView] {
+  func recordItems(_ db: Database, meal: String, lead: String? = nil) throws -> [RecordItemView] {
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -190,10 +202,11 @@ extension RecordStore {
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
         \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
-        WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
+        WHERE m.account_id = ? AND m.meal_id = ? \(lead == nil ? "" : "AND m.item_id = ?")
+          AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
-        """, arguments: [owner, meal]
+        """, arguments: StatementArguments([owner, meal] + (lead.map { [$0] } ?? []))
     )
     let pairedLeads: [String] = rows.compactMap { row in
       (row["pair_op"] as String?) == nil ? nil : row["item_id"]

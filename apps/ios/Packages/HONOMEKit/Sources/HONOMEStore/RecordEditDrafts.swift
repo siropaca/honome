@@ -8,6 +8,7 @@ public struct RecordItemEditContext: Codable, Equatable, Sendable {
   public let mealID: UUID
   public let fields: CurrentItemFields
   public let pairOp: UUID?
+  public let editItemID: UUID?
 
   // The group's selected values can hide newer edits on the original that receives the write.
   struct OriginalEditTimes: Codable, Equatable, Sendable {
@@ -15,23 +16,19 @@ public struct RecordItemEditContext: Codable, Equatable, Sendable {
     let memo: Int64?
     let feeling: Int64?
 
-    init(_ fields: CurrentItemFields) {
-      name = fields.name.changedAt
-      memo = fields.memo.changedAt
-      feeling = fields.feeling.changedAt
-    }
   }
 
   let originalEditTimes: OriginalEditTimes?
 
   init(
     itemID: UUID, mealID: UUID, fields: CurrentItemFields, pairOp: UUID? = nil,
-    originalEditTimes: OriginalEditTimes? = nil
+    editItemID: UUID? = nil, originalEditTimes: OriginalEditTimes? = nil
   ) {
     self.itemID = itemID
     self.mealID = mealID
     self.fields = fields
     self.pairOp = pairOp
+    self.editItemID = editItemID
     self.originalEditTimes = originalEditTimes
   }
 }
@@ -106,7 +103,7 @@ extension RecordStorage {
         guard let start = try store.itemEditContext(db, itemID: itemID) else {
           throw RecordEditError.itemGone
         }
-        guard !store.hasUnderPhotoFeeling(itemID: itemID) else {
+        guard !store.hasUnderPhotoFeeling(itemID: start.itemID, editItemID: start.editItemID) else {
           throw RecordEditError.feelingInProgress
         }
         return start

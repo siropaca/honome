@@ -257,7 +257,16 @@ extension RecordStore {
       event = .dishPair
       count = 1
     case .apart:
-      guard linked.count >= 2 else { throw RecordArrangementSelectionChange.groupsChanged }
+      guard linked.count >= 2, let before = shownItems.first else {
+        throw RecordArrangementSelectionChange.groupsChanged
+      }
+      let writtenNames = before.writtenMemberNames
+      guard
+        writtenNames.isEmpty || before.arrangementOriginals == firstSelected.arrangementOriginals
+      else { throw RecordArrangementSelectionChange.groupsChanged }
+      guard writtenNames == firstSelected.writtenMemberNames else {
+        throw RecordArrangementSelectionChange.namesChanged
+      }
       mealID = shown.id
       body = .apart(
         .init(
