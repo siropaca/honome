@@ -484,6 +484,51 @@ struct RecordPickReceiveTests: RecordReviewFixture {
     #expect(final.photoID?.recordKey == attach.photo.photoId)
   }
 
+  @Test func epochChangeRequeuesPhotosHeldByAnOlderDecoderWithoutTheirOriginals() async throws {
+    let storage = try openStorage()
+    let pick = try picked()
+    let attach = try attachment(to: pick.item.itemId)
+    let held = try [
+      entry(attach, op: attach.op, kind: attach.kind, seq: 1),
+      entry(pick, op: pick.op, kind: pick.kind, seq: 2),
+    ]
+    try await begin(storage, high: 2)
+    try await storage.write { db, owner in
+      for entry in held {
+        let raw = entry.body.map { Data($0.utf8) }
+        try db.execute(
+          sql: """
+            INSERT INTO inbox (account_id, seq, op, kind, raw, digest, reason, applied)
+            VALUES (?, ?, ?, ?, ?, ?, 'unknown_kind', 0)
+            """, arguments: [owner, entry.seq, entry.op, entry.kind, raw, entry.digest])
+      }
+      try db.execute(
+        sql: "UPDATE sync_state SET cursor = 2, anchor = ? WHERE account_id = ?",
+        arguments: [pick.op, owner])
+    }
+    let replacement = UUID().recordKey
+    try await storage.resetSync(epoch: replacement)
+    try await storage.finishSyncRead(through: 0, atMs: fixtureTime)
+    let first = try #require(
+      try await storage.syncOutbound(atMs: fixtureTime, excluding: []).first)
+    let request = try await storage.beginSyncCommit(first, epoch: replacement, atMs: fixtureTime)
+    #expect(request.recordFirst == true)
+    #expect(request.operations.first?.body == held[1].body)
+    #expect(first.prepare == nil)
+    let item = try #require(
+      try await storage.mealSnapshot(id: uuid(pick.membership.mealId))?.items.first)
+    #expect(
+      item.photos.map(\.photoID) == (try [uuid(pick.photo.photoId), uuid(attach.photo.photoId)]))
+    try await storage.read { (db, _) throws -> Void in
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM retained_changes") == 0)
+      #expect(
+        try Int.fetchOne(db, sql: "SELECT count(*) FROM local_photos WHERE needs_upload = 1") == 0)
+      #expect(
+        try Data.fetchOne(db, sql: "SELECT body FROM outbox WHERE op = ?", arguments: [attach.op])
+          == held[0].body.map { Data($0.utf8) })
+    }
+  }
+
   #if os(macOS)
     @Test func replayOf1177HoldsUsesSequenceAndRollsBackOnInterruption() async throws {
       let first = try picked(op: rid(fixtureTime + 1).recordKey)

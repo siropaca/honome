@@ -409,7 +409,7 @@ extension RecordSyncStoreTests {
     let storage = RecordStorage(
       database: database, ticket: Fixture.ticket, build: build,
       verifySyncOriginalFiles: { paths, photo in
-        let result = await RecordStorage.verifyOriginalFiles(paths, original: photo)
+        let result = await RecordStorage.verifyOriginalFiles(paths, photo: photo)
         await pause.pauseFirstResult()
         return result
       },
@@ -452,8 +452,8 @@ extension RecordSyncStoreTests {
     let pause = OriginalVerificationPause()
     let incoming = RecordStorage(
       database: targetDB, ticket: Fixture.ticket, build: ref,
-      verifySyncOriginalFiles: { paths, original in
-        let result = await RecordStorage.verifyOriginalFiles(paths, original: original)
+      verifySyncOriginalFiles: { paths, photo in
+        let result = await RecordStorage.verifyOriginalFiles(paths, photo: photo)
         await pause.pauseFirstResult()
         return result
       })

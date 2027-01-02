@@ -42,6 +42,7 @@
       case editMismatch
       case put(Int)
       case lostCommit, lostPut, badPage, expiredAccess
+      case prepareOutOfSpace, lostOriginalCommit, expiredPhotoAccess
       case lostQuestionReply
       case questionFailure(HTTPFailure)
       case expiredQuestionAccess
@@ -129,7 +130,15 @@
     func prepareRecordPhoto(
       _ input: PhotosPrepareRequest, accessToken: String, purpose: PhotoPreparePurpose
     ) async throws -> PhotosPrepareResponse {
-      try await client.prepareRecordPhoto(input, accessToken: accessToken, purpose: purpose)
+      if case .prepareOutOfSpace = fault {
+        fault = nil
+        throw CocoaError(.fileWriteOutOfSpace)
+      }
+      if case .expiredPhotoAccess = fault {
+        fault = nil
+        return try await client.prepareRecordPhoto(input, accessToken: "expired", purpose: purpose)
+      }
+      return try await client.prepareRecordPhoto(input, accessToken: accessToken, purpose: purpose)
     }
 
     /// Simulates both a rejected PUT and a response lost after the original was stored.
@@ -180,6 +189,10 @@
       }
       let response = try await client.commitRecords(input, accessToken: accessToken)
       if case .lostCommit = fault {
+        fault = nil
+        throw URLError(.networkConnectionLost)
+      }
+      if case .lostOriginalCommit = fault, input.recordFirst != true {
         fault = nil
         throw URLError(.networkConnectionLost)
       }
@@ -910,7 +923,7 @@
       return try JSONDecoder().decode(Projection.self, from: data)
     }
 
-    private static var repository: URL {
+    static var repository: URL {
       (0..<7).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
     }
   }

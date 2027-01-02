@@ -283,9 +283,7 @@ extension RecordStore {
     enqueuedAt: Int64, atMs: Int64
   ) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
-    if case .save(let save) = body,
-      try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs, enqueuedAt: enqueuedAt)
-    {
+    if try queueSyncOriginalRepair(db, body: body, raw: raw, atMs: atMs, enqueuedAt: enqueuedAt) {
       try preservePhotoReceiptBeforeList(db, entry: entry, raw: raw, epoch: epoch)
       return
     }

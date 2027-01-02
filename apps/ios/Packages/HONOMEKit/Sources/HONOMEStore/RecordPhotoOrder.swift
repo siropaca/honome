@@ -8,7 +8,7 @@ extension RecordStore {
   }
 
   /// Places confirmed attachments by server sequence, followed by local pending ones.
-  func orderAttachedPhotos(_ db: Database, record: PhotoRecord, seq: Int) throws {
+  func orderAttachedPhotos(_ db: Database, record: PhotoRecord, seq: Int?) throws {
     let rows = try Row.fetchAll(
       db,
       sql: """

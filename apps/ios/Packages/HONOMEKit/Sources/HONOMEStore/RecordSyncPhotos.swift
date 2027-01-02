@@ -8,6 +8,19 @@ public struct RecordSyncPhoto: Equatable, Sendable {
   public let itemID: String
   public let saveID: String
   public let original: OriginalPhoto
+  let isCameraCapture: Bool
+
+  func matchesOriginal(_ bytes: Data) -> Bool {
+    if isCameraCapture {
+      return (try? CaptureImage(bytes, decode: true).photo) == original
+    }
+    guard bytes.count == original.byteCount, let file = RecordImageFile(bytes),
+      file.originalMediaType == original.mediaType, file.pixelWidth == original.pixelWidth,
+      file.pixelHeight == original.pixelHeight, file.orientation == original.orientation,
+      OriginalPhoto.digest(bytes) == original.sha256
+    else { return false }
+    return file.isReadable(.selectedPhoto)
+  }
 }
 
 /// A durable lease that an obsolete photo response cannot use.
@@ -84,9 +97,7 @@ extension RecordStorage {
       received.mediaType == photo.original.mediaType,
       received.byteCount == photo.original.byteCount
     else { throw RecordStoreError.invalidOriginal }
-    let validImage = await Task.detached {
-      (try? CaptureImage(received.bytes, decode: true).photo) == photo.original
-    }.value
+    let validImage = await Task.detached { photo.matchesOriginal(received.bytes) }.value
     guard validImage else { throw RecordStoreError.invalidOriginal }
     try Task.checkCancellation()
     try access { store in
@@ -194,15 +205,15 @@ extension RecordStorage {
   /// Snapshots the authorized file paths, then decodes and hashes originals off the storage actor.
   func verifiedSyncOriginal(_ photo: RecordSyncPhoto) async throws -> URL? {
     let paths = try access { store in try store.syncOriginalPaths(photo) }
-    return await verifySyncOriginalFiles(paths, photo.original)
+    return await verifySyncOriginalFiles(paths, photo)
   }
 
   /// Verifies immutable file bytes off the storage actor.
-  static func verifyOriginalFiles(_ paths: [URL], original: OriginalPhoto) async -> URL? {
+  static func verifyOriginalFiles(_ paths: [URL], photo: RecordSyncPhoto) async -> URL? {
     await Task.detached {
       paths.first { url in
         guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
-        return (try? CaptureImage(bytes, decode: true).photo) == original
+        return photo.matchesOriginal(bytes)
       }
     }.value
   }
@@ -300,8 +311,9 @@ extension RecordStore {
         db,
         sql: """
           SELECT f.sha256, f.byte_count, f.media_type, f.pixel_w, f.pixel_h, f.orientation,
-            p.item_id, p.save_id
+            p.item_id, p.save_id, i.method = 'camera' AND i.save_id = p.save_id AS camera_capture
           FROM photos f JOIN item_photos p USING (account_id, photo_id)
+          JOIN items i ON i.account_id = p.account_id AND i.item_id = p.item_id
           WHERE f.account_id = ? AND f.photo_id = ? AND NOT EXISTS (
             SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
           ) ORDER BY p.item_id LIMIT 1
@@ -312,7 +324,9 @@ extension RecordStore {
       pixelWidth: row["pixel_w"], pixelHeight: row["pixel_h"], orientation: row["orientation"])
     let item: String = row["item_id"]
     let save: String = row["save_id"]
-    return RecordSyncPhoto(id: id, itemID: item, saveID: save, original: original)
+    return RecordSyncPhoto(
+      id: id, itemID: item, saveID: save, original: original, isCameraCapture: row["camera_capture"]
+    )
   }
 
   /// Prefers the recorded original, with compatibility for legacy camera and download copies.

@@ -2,7 +2,13 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 
-const swift = ['test', '--package-path', 'apps/ios/Packages/HONOMEKit']
+const swift = [
+  'test',
+  '--jobs',
+  '4',
+  '--package-path',
+  'apps/ios/Packages/HONOMEKit',
+]
 
 /** Waits for the test fixture's OS-assigned loopback port. */
 async function ready(server: ChildProcess): Promise<string> {
@@ -75,6 +81,8 @@ async function runUI(
     'xcodebuild',
     [
       'test-without-building',
+      '-jobs',
+      '4',
       '-xctestrun',
       manifest,
       '-destination',
@@ -187,6 +195,7 @@ async function main() {
         '/loss',
         '/review',
         '/written',
+        '/selected',
         '/seed1',
         '/seed2',
       ])

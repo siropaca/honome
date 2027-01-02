@@ -171,7 +171,8 @@ extension RecordStorage {
 
 let syncMaxNumber = 9_007_199_254_740_991
 let writtenRecordDecoderVersion = 5
-let syncDecoderVersion = 6
+let selectedPhotoDecoderVersion = 6
+let syncDecoderVersion = selectedPhotoDecoderVersion
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -481,9 +482,7 @@ extension RecordStore {
   private func matchSyncReceipt(
     _ db: Database, entry: ReceivedRecord, raw: Data, body: SyncRecordBody, atMs: Int64
   ) throws {
-    if case .save(let save) = body,
-      try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs)
-    {
+    if try queueSyncOriginalRepair(db, body: body, raw: raw, atMs: atMs) {
       return
     }
     if case .place = body, try hasUnconfirmedWrittenPair(db, place: entry.op) { return }
@@ -515,13 +514,13 @@ extension RecordStore {
     }
   }
 
-  /// Turns a received save into an original-only repair, preserving its exact wire bytes.
+  /// Turns received metadata into original-only work, preserving its exact wire bytes.
   @discardableResult
   func queueSyncOriginalRepair(
-    _ db: Database, save: SaveRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil
+    _ db: Database, body: SyncRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil
   ) throws -> Bool {
-    let record = PhotoRecord(save)
-    guard let photo = try syncPhoto(db, id: record.photo.photoId),
+    guard let record = body.photoRecord,
+      let photo = try syncPhoto(db, id: record.photo.photoId),
       photo.itemID == record.itemID, photo.saveID == record.saveID,
       try Bool.fetchOne(
         db, sql: "SELECT needs_upload FROM local_photos WHERE account_id = ? AND photo_id = ?",
@@ -535,7 +534,7 @@ extension RecordStore {
     } else {
       try enqueue(
         db, bytes: raw, op: record.op, kind: record.kind.rawValue, save: record.saveID,
-        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [record.itemID],
+        meal: body.creationMealID, atMs: enqueuedAt ?? atMs, items: [record.itemID],
         timingAtMs: atMs)
     }
     try db.execute(

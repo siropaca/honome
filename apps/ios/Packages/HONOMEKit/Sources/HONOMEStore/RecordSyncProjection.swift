@@ -149,8 +149,8 @@ extension RecordStore {
   }
 
   /// Photo contents may match across devices, but each selection creates a separate item.
-  private func receiveSyncPick(
-    _ db: Database, _ value: PickRecordBody, atMs: Int64, batch: ArrangementProjectionBatch?
+  func receiveSyncPick(
+    _ db: Database, _ value: PickRecordBody, atMs: Int64, batch: ArrangementProjectionBatch? = nil
   ) throws {
     let record = PhotoRecord(value)
     let item = record.itemID
@@ -201,7 +201,7 @@ extension RecordStore {
   }
 
   /// Links the photo to its original item even when the item is displayed in a group.
-  func receiveSyncAttach(_ db: Database, _ value: AttachRecordBody, seq: Int) throws {
+  func receiveSyncAttach(_ db: Database, _ value: AttachRecordBody, seq: Int?) throws {
     let record = PhotoRecord(value)
     let item = record.itemID
     if try isSyncRemoved(db, item: item) {

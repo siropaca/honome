@@ -557,12 +557,11 @@ public actor RecordSync {
           let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: nowMs)
           let committed = try await commit(batch, request: request)
           result.merge(committed)
-          if committed.receivedReceipt {
-            // A received save becomes an original-only job. Offer it once more in this drain so the
+          if committed.receivedReceipt, request.recordFirst == true {
+            // Received photo metadata becomes an original-only job. Offer it once more so the
             // photo starts even when the list cannot be read or the background time is short.
-            let saves = Set(batch.operations.filter { $0.kind == .save }.map(\.op))
-            attempted.subtract(saves.subtracting(received))
-            received.formUnion(saves)
+            let op = batch.operations[0].op
+            if received.insert(op).inserted { attempted.remove(op) }
           }
         }
       } catch RecordSyncError.sessionChanged {
@@ -784,7 +783,7 @@ public actor RecordSync {
     for operation in request.operations {
       outgoingReasons[operation.op] = DeferredReason(
         epoch: request.epoch, code: code,
-        repair: operation.kind == .save && request.recordFirst != true,
+        repair: batch.prepare?.saveId == operation.op,
         reason: error.flatMap { RecordSyncFailureReason.classify($0) })
     }
     signalActivityChange()

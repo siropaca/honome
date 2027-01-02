@@ -1,0 +1,347 @@
+#if os(macOS) && DEBUG
+  import Foundation
+  import GRDB
+  import HONOMEAPI
+  import ImageIO
+  import Testing
+
+  @testable import HONOMEAccount
+  @testable import HONOMEStore
+
+  extension RecordSyncLocalTests {
+    private enum SelectedKind: CaseIterable {
+      case pick, attach
+    }
+
+    private struct SelectedFixture {
+      let op: String
+      let item: UUID
+      let meal: UUID
+      let photo: UUID
+      let file: URL
+      let bytes: Data
+    }
+
+    @Test(arguments: SelectedKind.allCases)
+    private func selectedPhotoSyncRetriesAndKeepsTheOriginal(kind: SelectedKind) async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-" + UUID().recordKey
+      let clock = SeedClock(.now)
+      let transport = SeedFaults(client)
+      let left = try await device(
+        root: root.appending(path: "left"), subject: subject, api: client, syncClock: clock,
+        transport: transport)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client)
+      let written =
+        kind == .attach ? try await queueWrittenForAttachment(left.storage, at: clock.now()) : nil
+      try await left.sync.settleFixtureUploads()
+
+      let failures: [SeedFaults.Fault] = [
+        .commit(422), .lostCommit, .prepareOutOfSpace, .put(503), .lostPut, .lostOriginalCommit,
+        .expiredPhotoAccess,
+      ]
+      for (index, failure) in failures.enumerated() {
+        let selected = try await queueSelectedPhoto(
+          left.storage, at: clock.now(), tone: index + 1, attachment: written)
+        await transport.inject(failure)
+        try await left.sync.settleFixtureUploads()
+        #expect(await transport.fault == nil)
+        if case .commit = failure {
+          let pending = try await left.storage.read { db, _ in
+            try String.fetchOne(
+              db, sql: "SELECT last_code FROM outbox WHERE op = ?", arguments: [selected.op])
+          }
+          #expect(pending == "http422")
+        }
+        switch failure {
+        case .put, .lostOriginalCommit:
+          try await left.storage.pruneUnreferencedPickedPhotos()
+          _ = try await left.storage.trimConfirmedOriginals(budget: 0, reserve: 0)
+          #expect(try Data(contentsOf: selected.file) == selected.bytes)
+        default: break
+        }
+        clock.advance(3_600)
+        try await left.sync.settleFixtureUploads()
+        try await right.sync.settleFixtureUploads(preferredPhotos: [selected.photo])
+        try await assertSelectedPhoto(selected, on: right.storage)
+        #expect(try await left.storage.syncStatus().unsentCount == 0)
+      }
+    }
+
+    @Test func selectedPhotoSyncRestoresPairsAndAttachmentsAcrossGenerations() async throws {
+      let lane = "selected"
+      let client = try #require(
+        HTTPClient(testLoopback: Self.fixtureEndpoint.appending(path: lane), build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "sync-fixture-" + UUID().recordKey
+      let clock = SeedClock(.now)
+      let left = try await device(
+        root: root.appending(path: "left"), subject: subject, api: client, syncClock: clock)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client)
+      try await left.sync.settleFixtureUploads()
+      let at = clock.now()
+      let now = recordMilliseconds(at)
+      let epoch = try #require(try await left.storage.syncPosition().epoch)
+      let meal = try id(now)
+      let group = try id(now)
+      let sibling = try await queueSelectedPhoto(
+        left.storage, at: at, tone: 11, meal: meal, group: group)
+      let paired = try await queueSelectedPhoto(
+        left.storage, at: at.addingTimeInterval(1), tone: 22, meal: meal, group: group,
+        withPlace: true)
+      clock.advance(2)
+      let batch = try #require(
+        try await left.storage.syncOutbound(atMs: now + 2_000, excluding: []).first)
+      #expect(batch.operations.map(\.kind) == [.pick, .place])
+      #expect(batch.operations.first?.op == paired.op)
+      let wire = try await left.storage.beginSyncCommit(batch, epoch: epoch, atMs: now + 2_000)
+      #expect(wire.recordFirst == true)
+      let receipt = try await left.manager.authorized(ticket: left.ticket) {
+        try await client.commitRecords(wire, accessToken: $0)
+      }
+      try await left.storage.acceptSyncCommit(receipt, request: wire, atMs: now + 2_000)
+      #expect(try await left.storage.syncPosition().cursor == 0)
+      try await right.sync.synchronize()
+      let first = try #require(try await right.storage.mealSnapshot(id: meal))
+      #expect(first.place.selection == .home)
+      #expect(first.items.map(\.id) == [paired.item])
+      try await left.storage.pruneUnreferencedPickedPhotos()
+      _ = try await left.storage.trimConfirmedOriginals(budget: 0, reserve: 0)
+      #expect(try Data(contentsOf: paired.file) == paired.bytes)
+
+      let written = try await queueWrittenForAttachment(left.storage, at: at)
+      let attached = try await queueSelectedPhoto(
+        left.storage, at: at, tone: 33, attachment: written)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      for photo in [paired, sibling, attached] {
+        try await assertSelectedPhoto(photo, on: right.storage)
+      }
+      let owner = left.ticket.accountId
+      let originalWires = try await selectedWires(left.storage)
+      for photo in [paired, attached] {
+        _ = try await control(
+          "losePhoto", owner: owner, subject: subject, lane: lane, photoId: photo.photo.recordKey)
+        await #expect(throws: HTTPFailure.self) {
+          try await right.manager.authorized(ticket: right.ticket) {
+            try await client.readRecordPhoto(
+              .init(owner: owner, epoch: epoch, photoId: photo.photo.recordKey), accessToken: $0)
+          }
+        }
+      }
+      try await left.sync.settleFixtureUploads()
+      for photo in [paired, attached] {
+        let downloaded = try await right.manager.authorized(ticket: right.ticket) {
+          try await client.readRecordPhoto(
+            .init(owner: owner, epoch: epoch, photoId: photo.photo.recordKey), accessToken: $0)
+        }
+        #expect(downloaded.bytes == photo.bytes)
+      }
+
+      try FileManager.default.removeItem(at: attached.file)
+      await #expect(throws: RecordStoreError.invalidOriginal) {
+        try await left.storage.syncOriginalURL(photoID: attached.photo)
+      }
+      _ = try await control(
+        "losePhoto", owner: owner, subject: subject, lane: lane, photoId: paired.photo.recordKey)
+      _ = try await control("rewind", owner: owner, subject: subject, lane: lane, through: 0)
+      try await left.sync.settleFixtureUploads(preferredPhotos: [attached.photo])
+      try await right.sync.settleFixtureUploads()
+      #expect(try await left.storage.syncPosition().epoch != epoch)
+      #expect(try await selectedWires(left.storage) == originalWires)
+      #expect(try await left.storage.syncStatus().unsentCount == 0)
+      for photo in [paired, sibling, attached] {
+        try await assertSelectedPhoto(photo, on: right.storage)
+      }
+      try await assertSelectedPhoto(attached, on: left.storage)
+      #expect(try await right.storage.mealSnapshot(id: meal)?.place.selection == .home)
+
+      let removedPick = try await queueSelectedPhoto(left.storage, at: at, tone: 44)
+      let removedBase = try await queueWrittenForAttachment(left.storage, at: at)
+      let removedAttach = try await queueSelectedPhoto(
+        left.storage, at: at, tone: 55, attachment: removedBase)
+      for photo in [removedPick, removedAttach] {
+        _ = try await left.storage.removeItem(
+          photo.item, request: .init(nowMs: now + 2_000, offsetMinutes: 0, online: false))
+        #expect(!FileManager.default.fileExists(atPath: photo.file.path))
+        let pending = try await left.storage.read { db, owner in
+          try Int.fetchOne(
+            db, sql: "SELECT count(*) FROM outbox WHERE account_id = ? AND op = ?",
+            arguments: [owner, photo.op])
+        }
+        #expect(pending == 0)
+      }
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      let currentWires = try await selectedWires(right.storage)
+      #expect(currentWires[removedPick.op] == nil && currentWires[removedAttach.op] == nil)
+      _ = try await control("finished", owner: owner, subject: subject, lane: lane)
+    }
+
+    private func queueWrittenForAttachment(_ storage: RecordStorage, at: Date) async throws
+      -> (item: UUID, meal: UUID)
+    {
+      let time = recordMilliseconds(at)
+      let item = try id(time)
+      let meal = try id(time)
+      let op = try id(time)
+      try await storage.access { store in
+        try store.write { db, owner in
+          let install = try #require(try String.fetchOne(db, sql: "SELECT install_id FROM install"))
+          let name = "Written dish"
+          let write = WriteRecordBody(
+            owner: owner, op: op.recordKey, changedAt: at, saveId: op.recordKey,
+            item: .init(
+              at: at, offsetMin: 0, zone: nil, clockSource: .opened, wallTime: nil,
+              itemId: item.recordKey, saveId: op.recordKey, savedAt: at, appVersion: "1",
+              build: 1178, installId: install),
+            name: .init(value: name),
+            membership: .init(
+              itemId: item.recordKey, op: op.recordKey, mealId: meal.recordKey,
+              saveId: op.recordKey,
+              action: .new, basis: .automatic, rule: 3, dayKey: nil, shownDecisionId: nil,
+              choice: .automatic, decidedAt: at),
+            location: .init(
+              itemId: item.recordKey, op: op.recordKey, saveId: op.recordKey, state: .unavailable,
+              position: nil, region: nil, resolvedAt: at),
+            pairedPlaceId: nil, shownDecision: nil, shownShop: nil)
+          try store.receiveSyncWrite(db, write, name: name, atMs: time)
+          try store.enqueue(
+            db, body: write, op: op.recordKey, kind: write.kind, save: op.recordKey,
+            meal: meal.recordKey, atMs: time, items: [item.recordKey])
+        }
+      }
+      return (item, meal)
+    }
+
+    private func queueSelectedPhoto(
+      _ storage: RecordStorage, at: Date, tone: Int, meal: UUID? = nil, group: UUID? = nil,
+      withPlace: Bool = false, attachment: (item: UUID, meal: UUID)? = nil
+    ) async throws -> SelectedFixture {
+      let bytes = try selectedPNG(tone: tone)
+      let metadata = try #require(RecordImageFile(bytes))
+      let width = metadata.pixelWidth
+      let height = metadata.pixelHeight
+      let time = recordMilliseconds(at)
+      let photo = try id(time)
+      let item = try attachment?.item ?? id(time)
+      let destination = try attachment?.meal ?? meal ?? id(time)
+      let op = try id(time).recordKey
+      let pair = withPlace ? try id(time).recordKey : nil
+      let file = try await storage.access { store in
+        let path = "picked/\(store.owner)/\(photo.recordKey).original"
+        let file = store.root.appending(path: path)
+        try DurableRecordFiles.directory(file.deletingLastPathComponent())
+        try bytes.write(to: file)
+        try store.write { db, owner in
+          let install = try #require(try String.fetchOne(db, sql: "SELECT install_id FROM install"))
+          let hash = OriginalPhoto.digest(bytes)
+          if let attachment {
+            let value = AttachRecordBody(
+              owner: owner, op: op, changedAt: at, itemId: attachment.item.recordKey,
+              photo: .init(
+                at: nil, offsetMin: nil, zone: nil, clockSource: .unknown, wallTime: nil,
+                photoId: photo.recordKey, sha256: hash, byteCount: bytes.count,
+                mediaType: .imagePng,
+                pixelW: width, pixelH: height, orientation: 1, saveId: op),
+              source: .init(installId: install, localId: nil),
+              photoLocation: .init(state: .unavailable, position: nil, region: nil, resolvedAt: at))
+            try store.receiveSyncAttach(db, value, seq: nil)
+            try store.enqueue(
+              db, body: value, op: op, kind: value.kind, save: op, meal: destination.recordKey,
+              atMs: time, items: [item.recordKey])
+          } else {
+            let value = PickRecordBody(
+              owner: owner, op: op, changedAt: at,
+              item: .init(
+                at: at, offsetMin: 0, zone: nil, clockSource: .opened, wallTime: nil,
+                itemId: item.recordKey, saveId: op, savedAt: at, appVersion: "1",
+                build: 1178, installId: install),
+              name: .init(value: "Picked dish"),
+              photo: .init(
+                at: nil, offsetMin: nil, zone: nil, clockSource: .unknown, wallTime: nil,
+                photoId: photo.recordKey, sha256: hash, byteCount: bytes.count,
+                mediaType: .imagePng,
+                pixelW: width, pixelH: height, orientation: 1, saveId: op),
+              source: .init(installId: install, localId: nil), pairedPlaceId: pair,
+              location: .init(
+                state: .unavailable, position: nil, region: nil, resolvedAt: at,
+                itemId: item.recordKey, op: op, saveId: op),
+              membership: .init(
+                itemId: item.recordKey, op: op, mealId: destination.recordKey, saveId: op,
+                action: group != nil && pair == nil ? .add : .new, basis: .automatic, rule: 4,
+                dayKey: nil, shownDecisionId: pair, choice: pair == nil ? .automatic : .selected,
+                decidedAt: at, countsAsLatest: true))
+            if let pair {
+              let place = PlaceRecordBody(
+                owner: owner, op: pair, changedAt: at, saveId: op,
+                decision: .init(
+                  decisionId: pair, mealId: destination.recordKey, saveId: op, kind: .home,
+                  shopId: nil, region: nil, origin: .user, surface: .preview, selectedAt: at,
+                  previousId: nil, depth: 1),
+                shop: nil)
+              var removals = SyncRemovals()
+              try store.materializeSyncRecord(db, body: .place(place), seq: 1, removals: &removals)
+              try db.execute(
+                sql: "UPDATE place_decisions SET seq = NULL WHERE decision_id = ?",
+                arguments: [pair])
+              try store.enqueue(
+                db, body: place, op: pair, kind: place.kind, save: op, meal: destination.recordKey,
+                atMs: time, items: [item.recordKey])
+            }
+            try store.receiveSyncPick(db, value, atMs: time)
+            try store.enqueue(
+              db, body: value, op: op, kind: value.kind, save: op, meal: destination.recordKey,
+              atMs: time, items: [item.recordKey])
+          }
+          try db.execute(
+            sql: "UPDATE outbox SET save_group = ? WHERE account_id = ? AND save_id = ?",
+            arguments: [group?.recordKey, owner, op])
+          try db.execute(
+            sql: """
+              UPDATE local_photos SET state = 'available', path = ?, needs_upload = 1
+              WHERE account_id = ? AND photo_id = ?
+              """, arguments: [path, owner, photo.recordKey])
+        }
+        return file
+      }
+      return .init(op: op, item: item, meal: destination, photo: photo, file: file, bytes: bytes)
+    }
+
+    private func selectedPNG(tone: Int) throws -> Data {
+      let image = try #require(RecordImageFile(jpeg(tone: tone))?.thumbnail(.longEdge(32)))
+      let result = NSMutableData()
+      let writer = try #require(
+        CGImageDestinationCreateWithData(result, "public.png" as CFString, 1, nil))
+      CGImageDestinationAddImage(writer, image, nil)
+      try #require(CGImageDestinationFinalize(writer))
+      return result as Data
+    }
+
+    private func selectedWires(_ storage: RecordStorage) async throws -> [String: Data] {
+      try await storage.read { db, owner in
+        let rows = try Row.fetchAll(
+          db,
+          sql:
+            "SELECT op, raw FROM inbox WHERE account_id = ? AND kind IN ('pick', 'attach', 'place') AND raw IS NOT NULL",
+          arguments: [owner])
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0["op"], $0["raw"]) })
+      }
+    }
+
+    private func assertSelectedPhoto(_ selected: SelectedFixture, on storage: RecordStorage)
+      async throws
+    {
+      let meal = try #require(try await storage.mealSnapshot(id: selected.meal))
+      let item = try #require(meal.items.first { $0.id == selected.item })
+      #expect(item.photos.contains { $0.photoID == selected.photo })
+      let file = try await storage.syncOriginalURL(photoID: selected.photo)
+      #expect(try Data(contentsOf: file) == selected.bytes)
+    }
+  }
+#endif

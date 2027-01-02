@@ -102,7 +102,7 @@ extension RecordStorage {
     }
   }
 
-  /// Queues a missing original without minting another save or modifying its bytes.
+  /// Queues a missing original using the operation that first carried the photo.
   @discardableResult
   public func markSyncOriginalsMissing(_ ids: [String], atMs: Int64) async throws -> Set<String> {
     guard let epoch = try syncPosition().epoch else { return [] }
@@ -134,7 +134,7 @@ extension RecordStorage {
               db,
               sql: """
                 SELECT EXISTS (SELECT 1 FROM outbox
-                  WHERE account_id = ? AND op = ? AND kind = 'save' AND repair = 1
+                  WHERE account_id = ? AND op = ? AND kind IN (\(PhotoRecord.kindsSQL)) AND repair = 1
                     AND receipt_epoch IS NULL)
                 """, arguments: [owner, photo.saveID]) == true
           return (photo, try store.syncOriginalVersion(db, photo: id), repair)
@@ -154,14 +154,16 @@ extension RecordStorage {
           guard !store.originalProvedDuringMissingCheck(id, check: check),
             try store.syncPhoto(db, id: id) == photo,
             try store.syncOriginalVersion(db, photo: id) == candidate.version,
-            let raw = try Data.fetchOne(
+            let entry = try Row.fetchOne(
               db,
               sql: """
-                SELECT raw FROM inbox WHERE account_id = ? AND op = ?
-                  AND kind = 'save' AND applied = 1
+                SELECT kind, raw FROM inbox WHERE account_id = ? AND op = ?
+                  AND kind IN (\(PhotoRecord.kindsSQL)) AND applied = 1
                 """, arguments: [owner, photo.saveID]),
-            case .save(let save) = try? SyncRecordBody(
-              kind: "save", op: photo.saveID, body: raw, owner: owner)
+            let raw: Data = entry["raw"],
+            let body = try? SyncRecordBody(
+              kind: entry["kind"], op: photo.saveID, body: raw, owner: owner),
+            body.photoRecord?.photo.photoId == id
           else { return false }
           // Restore backup eligibility before publishing the repair state.
           try? setSyncBackupExclusion(file, false)
@@ -171,7 +173,7 @@ extension RecordStorage {
                 last_use = CASE WHEN needs_upload = 0 THEN ? ELSE last_use END
               WHERE account_id = ? AND photo_id = ?
               """, arguments: [atMs, owner, id])
-          return try store.queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs)
+          return try store.queueSyncOriginalRepair(db, body: body, raw: raw, atMs: atMs)
         }
       }
       if prepared { queued.insert(id) }

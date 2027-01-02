@@ -34,7 +34,7 @@ public actor RecordStorage {
   private let database: SQLiteAccountDatabase
   private let ticket: SessionTicket
   private let build: RecordBuild
-  let verifySyncOriginalFiles: @Sendable ([URL], OriginalPhoto) async -> URL?
+  let verifySyncOriginalFiles: @Sendable ([URL], RecordSyncPhoto) async -> URL?
   let setSyncBackupExclusion: @Sendable (URL, Bool) throws -> Void
   private enum DatabaseState { case ready, closePending, isolationPending, quarantined }
   var visibleOriginals: Set<String> = []
@@ -80,8 +80,8 @@ public actor RecordStorage {
   /// Binds storage to the same database and session as the account layer.
   init(
     database: SQLiteAccountDatabase, ticket: SessionTicket, build: RecordBuild,
-    verifySyncOriginalFiles: @escaping @Sendable ([URL], OriginalPhoto) async -> URL? = {
-      await RecordStorage.verifyOriginalFiles($0, original: $1)
+    verifySyncOriginalFiles: @escaping @Sendable ([URL], RecordSyncPhoto) async -> URL? = {
+      await RecordStorage.verifyOriginalFiles($0, photo: $1)
     },
     setSyncBackupExclusion: @escaping @Sendable (URL, Bool) throws -> Void = {
       try DurableRecordFiles.excludeSyncBackup($0, excluded: $1)

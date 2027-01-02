@@ -219,7 +219,8 @@ extension RecordStore {
       let applied: Bool = row["applied"]
       let digest: String? = row["digest"]
       let matchesProjectionDigest =
-        !["edit", "mealMemo", "arrange", "write", "locate"].contains(kind) || digest == nil
+        !["edit", "mealMemo", "arrange", "write", "locate", "pick", "attach"].contains(kind)
+        || digest == nil
         || OriginalPhoto.digest(raw) == digest
       guard applied, matchesProjectionDigest, let body else {
         try db.execute(
@@ -301,8 +302,9 @@ extension RecordStore {
     case .place(let place): return place.decision.mealId
     case .mealMemo(let memo): return memo.mealId
     case .arrange(let operation, _): return operation.replayMeal
-    case .edit(let edit):
-      return try liveItemSavedMeal(db, item: edit.itemId)
+    case .edit, .attach:
+      guard let item = body.directItem else { return nil }
+      return try liveItemSavedMeal(db, item: item)
     case .locate(let locate):
       return try String.fetchOne(
         db,
@@ -342,7 +344,7 @@ extension RecordStore {
 
   /// Replays older decoder holds only after comparing the current generation.
   func restoreRetainedSyncRecords(_ db: Database, atMs: Int64) throws {
-    try restoreRetainedWritesAndLocations(db, atMs: atMs)
+    try restoreRetainedItemRecords(db, atMs: atMs)
     try restoreRetainedArrangements(db, atMs: atMs)
     try restoreRetainedMealMemos(db, atMs: atMs)
     let rows = try Row.fetchAll(
@@ -390,7 +392,7 @@ extension RecordStore {
   }
 
   /// Restores the original creation before operations that could not apply without its item.
-  private func restoreRetainedWritesAndLocations(_ db: Database, atMs: Int64) throws {
+  private func restoreRetainedItemRecords(_ db: Database, atMs: Int64) throws {
     let version = try Int.fetchOne(
       db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?", arguments: [owner])
     guard let version, version >= writtenRecordDecoderVersion else { return }
@@ -398,14 +400,17 @@ extension RecordStore {
       db,
       sql: """
         SELECT op, kind, raw, digest FROM retained_changes WHERE account_id = ?
-          AND ((kind = 'write' AND reason IN ('unknown_kind', 'dependency'))
+          AND ((kind IN ('write', 'pick', 'attach') AND reason IN ('unknown_kind', 'dependency'))
             OR (kind = 'locate' AND reason = 'dependency'))
-        ORDER BY CASE kind WHEN 'write' THEN 0 ELSE 1 END, op
+        ORDER BY CASE WHEN kind IN (\(Self.itemCreationKindsSQL)) THEN 0 ELSE 1 END, op
         """, arguments: [owner])
     for row in rows {
       let op: String = row["op"]
       let kind: String = row["kind"]
       let raw: Data = row["raw"]
+      if (kind == "pick" || kind == "attach") && version < selectedPhotoDecoderVersion {
+        continue
+      }
       guard OriginalPhoto.digest(raw) == (row["digest"] as String?),
         let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner),
         let item = body.directItem, let save = body.saveID
@@ -413,6 +418,7 @@ extension RecordStore {
       if try isSyncRemoved(db, item: item) {
         try purgeRemovedInbox(db, item: item, photos: [])
         try dropRetainedRemovedDependencies(db, item: item)
+        try deleteRetainedSyncRecord(db, op: op)
         continue
       }
       if case .locate = body, try !hasLiveWrittenSave(db, op: save) { continue }
@@ -440,6 +446,10 @@ extension RecordStore {
             switch body {
             case .write(let write, let name):
               try receiveSyncWrite(db, write, name: name, atMs: atMs)
+            case .pick(let pick):
+              try receiveSyncPick(db, pick, atMs: atMs)
+            case .attach(let attach):
+              try receiveSyncAttach(db, attach, seq: nil)
             case .locate(let locate):
               try receiveSyncLocation(db, locate)
               try reconcileSplitLocations(db, save: save, atMs: atMs)
@@ -580,7 +590,7 @@ extension RecordStore {
         if let save: String = row["save_id"] {
           try db.execute(
             sql: """
-              INSERT INTO outbox_items SELECT account_id, ?, item_id FROM items
+              INSERT INTO outbox_items SELECT account_id, ?, item_id FROM item_photos
               WHERE account_id = ? AND save_id = ? ON CONFLICT DO NOTHING
               """, arguments: [op, owner, save])
         }
@@ -592,7 +602,7 @@ extension RecordStore {
         UPDATE outbox AS o SET accepted_seq = NULL,
           repair = CASE WHEN repair = 1 AND NOT EXISTS (
             SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op
-              AND i.kind = 'save' AND i.applied = 1
+              AND i.kind IN (\(PhotoRecord.kindsSQL)) AND i.applied = 1
           ) THEN 0 ELSE repair END,
           enqueued_at = CASE WHEN kind NOT IN (\(Self.itemCreationKindsSQL))
             AND accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,

@@ -136,7 +136,7 @@ extension RecordStorage {
                 transient_failures = min(transient_failures + ?, 1000),
                 rejection_failures = min(rejection_failures + ?, 1000)
               WHERE account_id = ? AND op = ? AND body = ? AND receipt_epoch IS NULL
-                AND (kind <> 'save' OR repair = ?)
+                AND (kind NOT IN (\(PhotoRecord.kindsSQL)) OR repair = ?)
               """,
             arguments: [
               until, code, retryWindowMs, code, !rejected && retryWindowMs == nil ? 1 : 0,
@@ -223,18 +223,31 @@ extension RecordStore {
       readySaves: readySaves
     ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
-        if let paired = readable.body.pairedPlaceID, !readable.repair {
-          let pair = try Row.fetchOne(
-            db,
-            sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
-            arguments: [owner, paired]
-          ).flatMap { QueuedSyncOperation($0, owner: owner) }
-          if let pair, case .place = pair.body {
-            return [syncBatch(readable, paired: pair, epoch: epoch)]
-          }
-          if case .write = readable.body {
-            ignored.insert(readable.wire.op)
-            continue
+        if let paired = readable.body.pairedPlaceID {
+          if readable.repair {
+            // The server requires the original pair even when a pick only verifies its bytes.
+            if case .pick = readable.body {
+              if let place = try syncRepairPlace(db, body: readable.body) {
+                return [syncBatch(readable, paired: place, epoch: epoch)]
+              }
+              ignored.insert(readable.wire.op)
+              continue
+            }
+          } else {
+            let pair = try Row.fetchOne(
+              db,
+              sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
+              arguments: [owner, paired]
+            ).flatMap { QueuedSyncOperation($0, owner: owner) }
+            if let pair, case .place = pair.body {
+              return [syncBatch(readable, paired: pair.wire, epoch: epoch)]
+            }
+            switch readable.body {
+            case .write, .pick:
+              ignored.insert(readable.wire.op)
+              continue
+            default: break
+            }
           }
         }
         return [syncBatch(readable, paired: nil, epoch: epoch)]
@@ -246,20 +259,21 @@ extension RecordStore {
   }
 
   private func syncBatch(
-    _ operation: QueuedSyncOperation, paired: QueuedSyncOperation?, epoch: String
+    _ operation: QueuedSyncOperation, paired: RecordsCommitRequestOperationsItem?, epoch: String
   ) -> RecordSyncBatch {
     var wires = [operation.wire]
-    if let paired { wires.append(paired.wire) }
+    if let paired { wires.append(paired) }
     var prepare: PhotosPrepareRequest?
-    if case .save(let save) = operation.body, operation.repair {
+    let record = operation.body.photoRecord
+    if let record, operation.repair {
       prepare = .init(
-        owner: owner, epoch: epoch, photoId: save.photo.photoId, saveId: save.saveId,
-        itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
-        mediaType: .init(rawValue: save.photo.mediaType.rawValue))
+        owner: owner, epoch: epoch, photoId: record.photo.photoId, saveId: record.saveID,
+        itemId: record.itemID, sha256: record.photo.sha256, byteCount: record.photo.byteCount,
+        mediaType: .init(rawValue: record.photo.mediaType.rawValue))
     }
     return .init(
       operations: wires, prepare: prepare,
-      recordFirst: operation.wire.kind == .save && !operation.repair,
+      recordFirst: record != nil && !operation.repair,
       transientFailures: operation.transientFailures,
       rejectionFailures: operation.rejectionFailures, editCursor: nil)
   }
@@ -281,11 +295,18 @@ extension RecordStore {
         AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
-        AND (:ready IS NULL OR q.repair = 0 OR q.kind <> 'save'
+        AND (:ready IS NULL OR q.repair = 0 OR q.kind NOT IN (\(PhotoRecord.kindsSQL))
           OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
-            AND s.kind IN (\(Self.itemCreationKindsSQL)) AND s.repair = 0 AND s.receipt_epoch IS NULL
+            AND s.kind IN (\(Self.itemCreationKindsSQL), 'attach')
+            AND s.repair = 0 AND s.receipt_epoch IS NULL
+        ))
+        AND (q.kind <> 'attach' OR q.repair = 1 OR \(Self.syncConfirmedItemSQL))
+        AND (q.kind <> 'pick' OR q.repair = 1 OR q.paired_place_id IS NOT NULL OR NOT EXISTS (
+          SELECT 1 FROM outbox p WHERE p.account_id = q.account_id AND p.kind = 'pick'
+            AND p.meal_id = q.meal_id AND p.save_group = q.save_group
+            AND p.paired_place_id IS NOT NULL AND p.repair = 0 AND p.receipt_epoch IS NULL
         ))
         AND (q.kind <> 'place' OR (
           \(Self.syncArrangementReceivedSQL)
@@ -305,7 +326,7 @@ extension RecordStore {
         ORDER BY CASE WHEN q.kind = 'remove' THEN 0 WHEN q.repair = 1 THEN 3
           WHEN q.replay_order IS NOT NULL THEN 1 ELSE 2 END,
           q.replay_order,
-          CASE WHEN q.kind IN (\(Self.itemCreationKindsSQL)) THEN 0
+          CASE WHEN q.kind IN (\(Self.itemCreationKindsSQL), 'attach') THEN 0
             WHEN q.kind = 'arrange' THEN 1 WHEN q.kind = 'place' THEN 2 ELSE 3 END,
           q.enqueued_at, q.op LIMIT 1
         """,
@@ -356,7 +377,7 @@ extension RecordStore {
     ((q.kind = 'mealMemo' AND \(mealMemoValueTypeSQL(body: "q.body")) = 'null')
     OR ((q.kind = 'edit' OR (\(mealMemoValueTypeSQL(body: "q.body")) = 'text'
       AND coalesce(q.last_code, '') <> 'emptyMeal' AND \(syncArrangementReceivedSQL)))
-      AND \(syncConfirmedEditItemSQL)))
+      AND \(syncConfirmedItemSQL)))
     """
 
   // A deferred arrangement is still unconfirmed, even when it is not due in this pass.
@@ -365,7 +386,7 @@ extension RecordStore {
       AND a.meal_id = q.meal_id AND a.kind = 'arrange' AND a.receipt_epoch IS NULL)
     """
 
-  private static let syncConfirmedEditItemSQL = """
+  private static let syncConfirmedItemSQL = """
     EXISTS (
       SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
       JOIN memberships m USING (account_id, item_id)
@@ -389,17 +410,25 @@ extension RecordStore {
       throw RecordSyncError.sessionChanged
     }
     let excluded = database.feelingRounds.excludedOps(ticket: ticket)
-    for op in request.operations {
+    let repairPlace = try syncRepairPlace(db, request: request)
+    for (index, op) in request.operations.enumerated() {
       guard !excluded.contains(op.op) else { throw RecordSyncError.sessionChanged }
+      if index == 1, let repairPlace {
+        guard op.op == repairPlace.op, op.kind == repairPlace.kind, op.body == repairPlace.body,
+          op.digest == repairPlace.digest
+        else { throw RecordSyncError.sessionChanged }
+        continue
+      }
       let current = try Bool.fetchOne(
         db,
         sql: """
           SELECT EXISTS (
             SELECT 1 FROM outbox AS q
             WHERE q.account_id = ? AND q.op = ? AND q.body = ? AND q.receipt_epoch IS NULL
-              AND (q.kind <> 'save' OR q.repair = ?)
+              AND (q.kind NOT IN (\(PhotoRecord.kindsSQL)) OR q.repair = ?)
               AND (q.kind <> 'place' OR NOT ? OR \(Self.syncArrangementReceivedSQL))
-              AND (q.kind NOT IN ('edit', 'mealMemo') OR \(Self.syncConfirmedEditSQL)))
+              AND (q.kind NOT IN ('edit', 'mealMemo') OR \(Self.syncConfirmedEditSQL))
+              AND (q.kind <> 'attach' OR q.repair = 1 OR \(Self.syncConfirmedItemSQL)))
           """,
         arguments: [
           owner, op.op, Data(op.body.utf8), request.recordFirst != true,
@@ -407,5 +436,30 @@ extension RecordStore {
         ])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }
+  }
+
+  private func syncRepairPlace(
+    _ db: Database, request: RecordsCommitRequest
+  ) throws -> RecordsCommitRequestOperationsItem? {
+    guard request.recordFirst != true, request.operations.count == 2,
+      let primary = request.operations.first, primary.kind == .pick,
+      let body = try? SyncRecordBody(
+        kind: "pick", op: primary.op, body: Data(primary.body.utf8), owner: owner)
+    else { return nil }
+    guard let place = try syncRepairPlace(db, body: body) else {
+      throw RecordSyncError.sessionChanged
+    }
+    return place
+  }
+
+  private func syncRepairPlace(
+    _ db: Database, body: SyncRecordBody
+  ) throws -> RecordsCommitRequestOperationsItem? {
+    guard case .pick(let pick) = body, let pair = pick.pairedPlaceId,
+      let raw = try pairedSyncPlaceBytes(
+        db, pair: pair, save: pick.op, meal: pick.membership.mealId, requiresDigest: true),
+      let text = String(data: raw, encoding: .utf8)
+    else { return nil }
+    return .init(op: pair, kind: .place, body: text, digest: OriginalPhoto.digest(raw))
   }
 }
