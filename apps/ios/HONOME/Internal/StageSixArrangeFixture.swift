@@ -78,7 +78,8 @@
             name: dish.name ?? "", image: image(dish.photo, true)?.cgImage)
           let prints = (parts[dish.id] ?? []).map { part in
             RecordMealPrint(
-              id: key(part.id), name: part.name ?? "",
+              id: key(part.id), photoAbsent: part.photo.state == .none,
+              name: part.name ?? "",
               image: image(part.photo, true)?.cgImage)
           }
           return .init(cover: cover, parts: prints)

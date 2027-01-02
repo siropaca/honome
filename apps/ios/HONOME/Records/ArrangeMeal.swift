@@ -340,6 +340,7 @@ struct ArrangeMeal: View {
   private func photo(_ dish: ArrangeMealSnapshot.Dish, index: Int, edge: CGFloat) -> some View {
     let chosen = selection.contains(dish.id)
     let asking = selection.question != nil
+    let photos = dish.parts.filter { $0.photoID != nil || $0.image != nil }
     return Button {
       guard travel.acceptsAction, !submitting, !asking else { return }
       if selection.toggle(dish.id) {
@@ -357,11 +358,11 @@ struct ArrangeMeal: View {
             }
           }
           .overlay(alignment: .bottomLeading) {
-            if let second = dish.parts.dropFirst().first {
+            if let second = photos.dropFirst().first {
               ArrangePrint(print: second, edge: 36, loadsWhenVisible: true)
                 .overlay {
-                  if dish.parts.count > 2 {
-                    PhotoOverflowCount(count: dish.parts.count - 1)
+                  if photos.count > 2 {
+                    PhotoOverflowCount(count: photos.count - 1)
                   }
                 }
                 .overlay {

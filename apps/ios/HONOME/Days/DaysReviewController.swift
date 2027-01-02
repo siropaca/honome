@@ -303,7 +303,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     if let dishID {
       guard let row = rows.first(where: { $0.id == dishID }), row.photo.frame.height > 0
       else { return false }
-      y = row.photo.frame.minY
+      y = dishStartOffset(row)
     } else {
       y = 0
     }
@@ -521,10 +521,13 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     // The small picture opens too, and the original takes its place in the viewer when it arrives.
     if result == nil { removeZoom(from: row) } else { showZoomIfVisible(on: row) }
     row.photo.isEnabled = state != .none
-    row.photo.accessibilityIdentifier =
-      state != .none && row.status != nil
-      ? "days.review.photo.\(state.rawValue)"
-      : waiting ? "days.review.waitingPhoto" : "days.review.photo"
+    if state == .none {
+      row.photo.accessibilityIdentifier = "days.review.slip"
+    } else if row.status != nil {
+      row.photo.accessibilityIdentifier = "days.review.photo.\(state.rawValue)"
+    } else {
+      row.photo.accessibilityIdentifier = waiting ? "days.review.waitingPhoto" : "days.review.photo"
+    }
   }
 
   /// Places the shared status in a UIKit photo frame without changing the tap source.
@@ -534,7 +537,6 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         DishSlip(
           name: row.dish.name, width: width ?? row.photo.bounds.width, fullWidth: true
         )
-        .accessibilityIdentifier("days.review.name")
         .environment(\.dynamicTypeSize, textSize))
     }
     return AnyView(
@@ -804,6 +806,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     scroll.setContentOffset(.zero, animated: !UIAccessibility.isReduceMotionEnabled)
   }
 
+  /// A short name can disappear behind the floating controls if opened like a photograph.
+  private func dishStartOffset(_ row: Row) -> CGFloat {
+    let inset = row.selected.state == .none ? pinned.view.frame.maxY : 0
+    return max(0, row.photo.frame.minY - inset)
+  }
+
   private struct Anchor {
     let id: String
     let progress: CGFloat
@@ -812,13 +820,21 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
 
   private func anchor() -> Anchor? {
     let y = scroll.contentOffset.y
-    guard y >= headEnd,
-      let index = rows.firstIndex(where: { $0.photo.frame.maxY + $0.words.view.bounds.height > y })
+    guard y >= headEnd else { return nil }
+    let clear = y + pinned.view.frame.maxY
+    let visibleSlip = rows.firstIndex {
+      $0.selected.state == .none && $0.photo.frame.minY <= clear && $0.photo.frame.maxY > clear
+    }
+    guard
+      let index = visibleSlip
+        ?? rows.firstIndex(where: {
+          $0.photo.frame.maxY + $0.words.view.bounds.height > y
+        })
     else { return nil }
     let row = rows[index]
     let frame = row.photo.frame
     return .init(
-      id: row.id, progress: (y - frame.minY) / max(1, frame.height),
+      id: row.id, progress: (y - dishStartOffset(row)) / max(1, frame.height),
       neighbors: Array(rows.dropFirst(index + 1).prefix(1).map(\.id))
         + rows.prefix(index).suffix(1).map(\.id))
   }
@@ -976,7 +992,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       {
         let remainder = startsPinned ? max(0, row.photo.frame.height - 240) : 0
         let offset = actions.fixtureFeeling != nil || actions.fixtureMenu != nil ? 8.0 : 0
-        scroll.contentOffset.y = row.photo.frame.minY + remainder - offset
+        scroll.contentOffset.y = dishStartOffset(row) + remainder - offset
       } else if startsPinned, let first = rows.first, first.dish.photo.state.unavailable {
         scroll.contentOffset.y = first.photo.frame.minY
       }
@@ -985,7 +1001,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     } else if let at {
       let ids = [at.id] + at.neighbors
       if let row = ids.lazy.compactMap({ id in self.rows.first(where: { $0.id == id }) }).first {
-        let offset = max(0, row.photo.frame.minY + row.photo.frame.height * at.progress)
+        let offset = max(0, dishStartOffset(row) + row.photo.frame.height * at.progress)
         // Setting it again would stop a page that is still moving.
         if abs(offset - scroll.contentOffset.y) > 0.5 { scroll.contentOffset.y = offset }
       }
@@ -1152,65 +1168,88 @@ private struct DaysReviewWords: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: 0) {
-        Group {
-          if dish.photo.state == .none {
-            EmptyView()
-          } else if let name = dish.name, !name.isEmpty {
-            DishNameLine(name: name, reviewing: true)
-              .accessibilityIdentifier("days.review.name")
-          } else {
-            Button {
-              edit(.name)
-            } label: {
-              DishNameLine(name: "", reviewing: true)
-            }
-            .buttonStyle(PressStyle.words)
-            .accessibilityIdentifier("days.review.name")
+      if dish.photo.state == .none {
+        if let memo = dish.memo, !memo.isEmpty {
+          metadataLine {
+            memoLine(memo).padding(.vertical, Tokens.Space.space5 / 2)
           }
+          feelingLine
+        } else {
+          metadataLine { feelingLine }
         }
-        .padding(.vertical, Tokens.Space.space5 / 2)
-        .frame(minHeight: Tokens.Touch.touchLeast, alignment: .topLeading)
-        Spacer(minLength: 0)
-        if dish.unsent == true {
-          Text(.mealUnsent)
-            .textStyle(Tokens.Typography.caption2)
-            .foregroundStyle(.inkSecondary)
-            .frame(minHeight: Tokens.Touch.touchLeast)
-            .padding(.leading, Tokens.Space.space2)
-            .accessibilityIdentifier("days.review.unsent")
+      } else {
+        metadataLine {
+          nameLine
+            .padding(.vertical, Tokens.Space.space5 / 2)
+            .frame(minHeight: Tokens.Touch.touchLeast, alignment: .topLeading)
         }
-        DishMenu(
-          id: menuID,
-          rows: .init(edit: { edit(nil) }, withOthers: arrange, apart: apart, remove: remove)
-        )
-        #if INTERNAL
-          .overlay(alignment: .bottomTrailing) {
-            if fixedMenu { DaysReviewFixtureMenu(edit: { edit(nil) }, remove: remove) }
-          }
-        #endif
+        if let memo = dish.memo, !memo.isEmpty {
+          memoLine(memo).padding(.bottom, Tokens.Space.space2)
+        }
+        feelingLine
       }
-      .zIndex(fixedMenu ? 1 : 0)
-      // In the order of the card that edits them.
-      if let memo = dish.memo, !memo.isEmpty {
-        Text(verbatim: memo).textStyle(Tokens.Typography.subhead).foregroundStyle(.ink)
-          .multilineTextAlignment(.leading)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("days.review.memo")
-          .padding(.bottom, Tokens.Space.space2)
-      }
-      DishFeelingLine(feeling: dish.feeling) { feeling(line) }
-        .onGeometryChange(for: CGRect.self) {
-          $0.frame(in: .global)
-        } action: {
-          line = $0
-          lineChanged($0)
-        }
     }
     .padding(.horizontal, Tokens.Layout.screenMargin)
-    // The name must not press against the photo above it.
     .padding(.top, Tokens.Space.space2)
     .padding(.bottom, Tokens.Space.space8)
+  }
+
+  private func metadataLine<Leading: View>(@ViewBuilder leading: () -> Leading) -> some View {
+    HStack(alignment: .top, spacing: 0) {
+      leading()
+      Spacer(minLength: 0)
+      if dish.unsent == true {
+        Text(.mealUnsent)
+          .textStyle(Tokens.Typography.caption2)
+          .foregroundStyle(.inkSecondary)
+          .frame(minHeight: Tokens.Touch.touchLeast)
+          .padding(.leading, Tokens.Space.space2)
+          .accessibilityIdentifier("days.review.unsent")
+      }
+      DishMenu(
+        id: menuID,
+        rows: .init(edit: { edit(nil) }, withOthers: arrange, apart: apart, remove: remove)
+      )
+      #if INTERNAL
+        .overlay(alignment: .bottomTrailing) {
+          if fixedMenu { DaysReviewFixtureMenu(edit: { edit(nil) }, remove: remove) }
+        }
+      #endif
+    }
+    .zIndex(fixedMenu ? 1 : 0)
+  }
+
+  private var nameLine: some View {
+    Group {
+      if let name = dish.name, !name.isEmpty {
+        DishNameLine(name: name, reviewing: true)
+      } else {
+        Button {
+          edit(.name)
+        } label: {
+          DishNameLine(name: "", reviewing: true)
+        }
+        .buttonStyle(PressStyle.words)
+      }
+    }
+    .accessibilityIdentifier("days.review.name")
+  }
+
+  private func memoLine(_ memo: String) -> some View {
+    Text(verbatim: memo).textStyle(Tokens.Typography.subhead).foregroundStyle(.ink)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityIdentifier("days.review.memo")
+  }
+
+  private var feelingLine: some View {
+    DishFeelingLine(feeling: dish.feeling) { feeling(line) }
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        line = $0
+        lineChanged($0)
+      }
   }
 
 }

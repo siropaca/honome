@@ -260,14 +260,11 @@ final class RecordRemovalFlow {
 
     var note: String {
       let item = value.items.first
-      let memberCount = item?.memberIDs.count ?? 0
-      let note = RecordItemRemovalConfirmation(
+      return RecordItemRemovalConfirmation(
         inRoll: item?.photos.contains(where: \.isInCameraRoll) == true,
-        removesMealMemo: value.clearsMealMemo && value.hasMealMemo, photoCount: value.photoCount
+        removesMealMemo: value.clearsMealMemo && value.hasMealMemo, photoCount: value.photoCount,
+        writtenGroupCount: item?.hasWrittenWithoutPhoto == true ? item?.memberIDs.count : nil
       ).note
-      guard memberCount > 1, item?.hasWrittenWithoutPhoto == true else { return note }
-      return String(localized: .mealRemoveJoinedBefore)
-        + RecordWords.count(memberCount, .mealRemoveJoinedAfter) + note
     }
   }
 
@@ -487,12 +484,24 @@ struct RecordItemRemovalConfirmation {
   let inRoll: Bool
   let removesMealMemo: Bool
   var photoCount = 1
+  var writtenGroupCount: Int?
 
   var note: String {
     let detail = String(localized: removalNote)
-    guard photoCount > 1 else { return detail }
-    return String(localized: .mealRemovePhotosBefore)
-      + RecordWords.count(photoCount, .mealRemovePhotosAfter) + detail
+    let group: String
+    if let writtenGroupCount, writtenGroupCount > 1 {
+      group =
+        String(localized: .mealRemoveJoinedBefore)
+        + RecordWords.count(writtenGroupCount, .mealRemoveJoinedAfter)
+    } else {
+      group = ""
+    }
+    let photos =
+      photoCount > 1
+      ? String(localized: .mealRemovePhotosBefore)
+        + RecordWords.count(photoCount, .mealRemovePhotosAfter)
+      : ""
+    return group + photos + detail
   }
 
   private var removalNote: LocalizedStringResource {

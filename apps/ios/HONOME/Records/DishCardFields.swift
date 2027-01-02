@@ -164,8 +164,9 @@ extension DishCardController {
     guard force || draft != lastReported else { return }
     let fillChanged =
       lastReported.hasEdits(comparedTo: original) != draft.hasEdits(comparedTo: original)
+    let availabilityChanged = canFinish(lastReported) != canFinish(draft)
     lastReported = draft
-    if fillChanged { refreshButtons() }
+    if fillChanged || availabilityChanged { refreshButtons() }
     draftWrites.submit(draft, write: request.draftChanged)
   }
 

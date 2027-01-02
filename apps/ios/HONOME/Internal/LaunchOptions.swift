@@ -30,8 +30,8 @@ enum LaunchOptions {
     return nil
   }
 
-  static var stageSixDaysPath: String? {
-    if case .stageSixDays(let path)? = route?.screen { return path }
+  static var stagedDays: (stage: Int, path: String)? {
+    if case .stagedDays(let stage, let path)? = route?.screen { return (stage, path) }
     return nil
   }
 

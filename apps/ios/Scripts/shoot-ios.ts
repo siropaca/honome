@@ -329,9 +329,9 @@ async function build(options: {
   readonly production: boolean
   readonly build: boolean
 }): Promise<Built> {
-  const derived =
-    process.env.HONOME_SHOT_DERIVED_DATA ??
-    join(repoRoot, 'scratchpad', 'ios-derived-data')
+  const derived = process.env.HONOME_SHOT_DERIVED_DATA
+    ? resolve(process.env.HONOME_SHOT_DERIVED_DATA)
+    : join(repoRoot, 'scratchpad', 'ios-derived-data')
   const products = join(derived, 'Build/Products')
   if (options.build) {
     const number = await git(['rev-list', '--count', 'HEAD'])
@@ -504,7 +504,40 @@ interface Run {
   readonly built: Built
   readonly imageTool: string
   readonly ios: string
+  readonly borrowedDevice?: string
   readonly simulators: Map<SimulatorKind, Simulator>
+}
+
+/**
+ * Checks that a caller-owned simulator matches every requested shot before touching it.
+ */
+async function borrowedDevice(
+  plan: readonly PlannedShot[],
+): Promise<string | undefined> {
+  const udid = process.env.HONOME_SHOT_SIMULATOR
+  if (!udid) return undefined
+  const { devices } = JSON.parse(await simctl(['list', 'devices', '-j'])) as {
+    devices: Record<
+      string,
+      { udid: string; state: string; deviceTypeIdentifier: string }[]
+    >
+  }
+  const device = Object.values(devices)
+    .flat()
+    .find((entry) => entry.udid === udid)
+  if (
+    device?.state !== 'Booted' ||
+    plan.some(
+      ({ kind }) =>
+        device.deviceTypeIdentifier !==
+        `com.apple.CoreSimulator.SimDeviceType.${SIMULATORS[kind].type}`,
+    )
+  ) {
+    throw new Error(
+      'HONOME_SHOT_SIMULATOR must be booted and match every requested device',
+    )
+  }
+  return udid
 }
 
 /**
@@ -520,11 +553,15 @@ async function prepare(state: Run, kind: SimulatorKind): Promise<Simulator> {
     await deleteSimulator(previous)
     state.simulators.delete(previous.kind)
   }
-  const sim = await createSimulator(kind, state.ios)
+  const sim = state.borrowedDevice
+    ? { kind, udid: state.borrowedDevice, name: SIMULATORS[kind].name }
+    : await createSimulator(kind, state.ios)
   state.simulators.set(kind, sim)
-  console.log(`booting ${sim.name}`)
-  await simctl(['boot', sim.udid])
-  await simctl(['bootstatus', sim.udid, '-b'])
+  if (!state.borrowedDevice) {
+    console.log(`booting ${sim.name}`)
+    await simctl(['boot', sim.udid])
+    await simctl(['bootstatus', sim.udid, '-b'])
+  }
   await simctl(['status_bar', sim.udid, 'override', ...STATUS_BAR])
   await simctl(['install', sim.udid, state.built.development])
   return sim
@@ -898,6 +935,7 @@ async function main(argv: readonly string[]): Promise<number> {
   const plan = planShots(
     pickShots(stage, args.ids).filter((shot) => !excluded.includes(shot.id)),
   )
+  const device = await borrowedDevice(plan)
   const lock = join(toolFolder, 'lock')
   takeLock(lock)
   try {
@@ -913,6 +951,7 @@ async function main(argv: readonly string[]): Promise<number> {
       built,
       imageTool: await imageTool(work),
       ios: await sdkVersion('iphonesimulator'),
+      borrowedDevice: device,
       simulators: new Map(),
     }
     const outDir =
@@ -929,7 +968,9 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log(`shots/${destination}/${planned.shot.id}.jpg`)
       }
     } finally {
-      for (const sim of state.simulators.values()) await deleteSimulator(sim)
+      if (!device) {
+        for (const sim of state.simulators.values()) await deleteSimulator(sim)
+      }
     }
     const commit = built.commit.replace(/^(\w{7})\w*/, '$1')
     console.log(

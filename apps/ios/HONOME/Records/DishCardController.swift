@@ -1,5 +1,6 @@
 import HONOMECamera
 import HONOMEDesign
+import HONOMEDomain
 import HONOMEStore
 import SwiftUI
 import UIKit
@@ -238,6 +239,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let changed =
       appearance.colorScheme != environment.colorScheme
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
+      || self.request.photo?.photoAbsent != request.photo?.photoAbsent
       || self.request.photo?.photoVersion != request.photo?.photoVersion
       || self.request.photo?.gallery.map(\.photoVersion)
         != request.photo?.gallery.map(\.photoVersion)
@@ -343,15 +345,22 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let fold =
       posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
-    let visiblePhoto =
-      isBook
-      ? size.height
-      : max(0, min(maxPhoto, bottom - (writing ? 0 : foot) - minimumWords - squeeze, fold))
+    let hidesWrittenPrint = selectedPrint?.photoAbsent == true && writing && !isBook
+    let visiblePhoto: CGFloat
+    if hidesWrittenPrint {
+      visiblePhoto = 0
+    } else if isBook {
+      visiblePhoto = size.height
+    } else {
+      visiblePhoto = max(
+        0, min(maxPhoto, bottom - (writing ? 0 : foot) - minimumWords - squeeze, fold))
+    }
     photoFrame = CGRect(x: 0, y: 0, width: photographWidth, height: visiblePhoto)
     photo.view.bounds = CGRect(origin: .zero, size: photoFrame.size)
     photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
+    photo.view.isHidden = hidesWrittenPrint
 
-    let start = isBook ? top : visiblePhoto
+    let start = isBook ? top : hidesWrittenPrint ? navigationBottom : visiblePhoto
     var y = start + overName
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     y += nameHeight + ruleTop
@@ -525,6 +534,16 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     view.setNeedsLayout()
   }
 
+  /// Uses the same name normalization as the edit transaction to recognize an empty name.
+  func canFinish(_ draft: DishCardDraft) -> Bool {
+    guard request.photo?.photoAbsent == true else { return true }
+    do {
+      return try normalizeItemName(draft.name, unnamedLabel: String(localized: .dishUnnamed)) != nil
+    } catch {
+      return true
+    }
+  }
+
   /// Updates the control faces to reflect whether the draft has changes.
   func refreshButtons() {
     cancelButton.rootView = appearance.apply(
@@ -538,9 +557,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       }
     #endif
     doneButton.rootView = appearance.apply(
-      RoundGlassButton(icon: .check, appearance: hasChanges ? .filled : .normal) {
+      RoundGlassButton(icon: .check, appearance: hasChanges && canFinish(draft) ? .filled : .normal)
+      {
         [weak self] in self?.done()
-      }.accessibilityIdentifier("record.dish.done"))
+      }
+      .disabled(!canFinish(draft))
+      .accessibilityIdentifier("record.dish.done"))
   }
 
   /// Records the accepted press and keeps its timestamp with the draft.
@@ -759,6 +781,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     settleHistoryAndName()
     reportDraft()
     let current = draft
+    guard canFinish(current) else { return }
     guard current.hasEdits(comparedTo: original) else {
       discardDraft()
       return

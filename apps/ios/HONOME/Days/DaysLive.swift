@@ -666,7 +666,7 @@ nonisolated enum DaysRecordProjection {
           id: $0.id.uuidString,
           photo: photo(
             id: $0.photoID, itemID: $0.id,
-            photoAbsent: $0.method == .written && $0.photoID == nil, sourceItemID: $0.sourceItemID))
+            photoAbsent: $0.isWrittenWithoutPhoto, sourceItemID: $0.sourceItemID))
       }, memoExcerpt: source.memoExcerpt, memoPending: true)
   }
 
@@ -677,7 +677,9 @@ nonisolated enum DaysRecordProjection {
   ) -> DaysMeal {
     let appearances = Dictionary(uniqueKeysWithValues: source.appearances.map { ($0.itemID, $0) })
     let place = RecordWords.place(source.place)
-    let area = shopRegion ?? source.shopCaptureRegion
+    let area =
+      source.items.allSatisfy(\.isWrittenWithoutPhoto)
+      ? nil : shopRegion ?? source.shopCaptureRegion
     return .init(
       id: source.id.uuidString, place: place.name, placeKind: place.kind, current: current,
       time: RecordWords.time(source.clock),

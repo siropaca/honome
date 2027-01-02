@@ -18,18 +18,27 @@ import { dishEditScenes } from './scenes/dishEditScenes.ts'
 import { mealPlaceName, mealTime } from './scenes/placeWords.ts'
 import {
   type Dish,
+  type DishImage,
   type Meal,
   mealKey,
   type Records,
 } from './scenes/records.ts'
 import { removalScenes } from './scenes/removeScenes.ts'
+import { slipScenes, slipSettingsScenes } from './scenes/slipScenes.ts'
 import type { SyncState } from './scenes/sync.ts'
 import { syncScenes, syncSettingsScenes } from './scenes/syncScenes.ts'
 
-/** The samples of the iOS app have a photo in every dish until it can show one without. */
-function photoKey(dish: Dish) {
-  if (!dish.photo) throw new Error(`No photo in the sample dish ${dish.id}`)
-  return dish.photo.key
+/** Serializes the declared image independently of the photo's delivery state. */
+function dishPhoto(dish: DishImage, aspectRatio: number, state = 'ready') {
+  return dish.written
+    ? { state: 'none' as const }
+    : { id: dish.photo.key, state, aspectRatio }
+}
+
+/** Returns the original dishes only for a grouped fixture. */
+function groupedParts(dish: Dish) {
+  const parts = partsOf(dish)
+  return parts.length > 1 ? parts : undefined
 }
 
 /** Serializes a meal and the photo state of each dish it contains. */
@@ -46,7 +55,10 @@ function mealRow(
     current: meal.now,
     time: mealTime(meal),
     memo: meal.memo,
-    area: meal.area,
+    area:
+      meal.dishes.every((dish) => dish.written) && meal.place.type === 'shop'
+        ? undefined
+        : meal.area,
     asks: meal.asks,
     memoExcerpt: mealMemoExcerpt(meal.memo ?? null) ?? undefined,
     dishes: [...meal.dishes].reverse().map((dish) => {
@@ -59,14 +71,16 @@ function mealRow(
         feeling: dish.declined ? 'declined' : dish.feeling,
         unsent: dish.sync === 'waiting' || undefined,
         inRoll: stageFive ? dish.inRoll : undefined,
-        photo: {
-          id: photoKey(dish),
-          state:
-            wait === 'loading' || (!wait && received && !received.has(dish.id))
-              ? 'waiting'
-              : (wait ?? 'ready'),
-          aspectRatio: dish.aspectRatio ?? 3 / 4,
-        },
+        memberCount: groupedParts(dish)?.length,
+        hasWrittenWithoutPhoto:
+          groupedParts(dish)?.some((part) => part.written) || undefined,
+        photo: dishPhoto(
+          dish,
+          dish.aspectRatio ?? 3 / 4,
+          wait === 'loading' || (!wait && received && !received.has(dish.id))
+            ? 'waiting'
+            : (wait ?? 'ready'),
+        ),
       }
     }),
   }
@@ -159,10 +173,10 @@ const photos = [
   'detail-offline',
 ] as const
 
-type StageSixShot = { id: string; path: string; caption: string }
+type FixtureShot = { id: string; path: string; caption: string }
 
 /** Chooses the surface the editing pattern opens on. */
-function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
+function fixtureSurface(records: Partial<Records>, start?: DaysStart) {
   if (records.arranging) return 'arrange'
   if (records.open === 'mealPlace' || records.mealRemoval?.layer === 'place')
     return 'placePicker'
@@ -177,7 +191,7 @@ function stageSixSurface(records: Partial<Records>, start?: DaysStart) {
 }
 
 /** Serializes the choices and adjacent meals available in an arrangement. */
-function stageSixArrangement(
+function fixtureArrangement(
   records: Partial<Records>,
   start = records.arranging,
 ) {
@@ -234,26 +248,31 @@ function stageSixArrangement(
         .map((dish) => dish.id),
     })),
     parts: Object.fromEntries(
-      dishes.flatMap((dish) =>
-        dish.morePhotos?.length
+      dishes.flatMap((dish) => {
+        const parts = groupedParts(dish)
+        return parts
           ? [
               [
                 dish.id,
-                partsOf(dish).map((part) => ({
+                parts.map((part) => ({
                   id: part.id,
                   name: part.name,
-                  photo: { id: photoKey(part), state: 'ready', aspectRatio: 1 },
+                  photo: dishPhoto(part, 1),
                 })),
               ],
             ]
-          : [],
-      ),
+          : []
+      }),
     ),
   }
 }
 
 /** Builds a stage 6 fixture, including the state of its editing surface. */
-function stageSixScene(records: Partial<Records>, start?: DaysStart) {
+function daysFixture(
+  records: Partial<Records>,
+  start?: DaysStart,
+  sync?: SyncState,
+) {
   const meals = [
     ...(records.meal ? [records.meal] : []),
     ...(records.past ?? []),
@@ -266,7 +285,7 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
     : records.mealRemoval?.layer === 'place'
       ? records.mealRemoval.mealId
       : undefined
-  const surface = stageSixSurface(records, start)
+  const surface = fixtureSurface(records, start)
   const entryIDs = new Set([
     records.mealSelection?.mealId,
     records.mealRemoval?.mealId,
@@ -275,7 +294,7 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
   const arrangementEntries = Object.fromEntries(
     [...entryIDs].flatMap((mealId) =>
       mealId && meals.some((meal) => mealKey(meal) === mealId)
-        ? [[mealId, stageSixArrangement(records, { mealId })]]
+        ? [[mealId, fixtureArrangement(records, { mealId })]]
         : [],
     ),
   )
@@ -290,9 +309,10 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
       start,
       false,
       true,
+      sync,
     ),
     bandMealID,
-    arranging: stageSixArrangement(records),
+    arranging: fixtureArrangement(records),
     arrangementEntries,
     placePicker: placeMealID
       ? {
@@ -326,34 +346,65 @@ function stageSixScene(records: Partial<Records>, start?: DaysStart) {
   }
 }
 
-/** Builds stage 6 fixtures for every route in the stage manifest. */
-export function stageSixDaysFixtures() {
-  const stage = readStage(stageDir('6')) as {
-    mock: { groups: { hidden?: boolean; shots: StageSixShot[] }[] }
+type FixturePattern = {
+  records: Partial<Records>
+  start?: DaysStart
+  sync?: SyncState
+}
+
+/** Builds editable days fixtures for the supported patterns of a stage. */
+function stagedDaysFixtures(
+  stage: 6 | 7,
+  patterns: Record<string, FixturePattern>,
+) {
+  const manifest = readStage(stageDir(String(stage))) as {
+    mock: { groups: { hidden?: boolean; shots: FixtureShot[] }[] }
   }
-  const groups = stage.mock.groups.map(({ hidden, shots }) => ({
+  const scenes: Record<string, ReturnType<typeof daysFixture>> = {}
+  const groups = manifest.mock.groups.map(({ hidden, shots }) => ({
     hidden: hidden ?? false,
-    shots: shots.map(({ id, path, caption }) => ({ id, path, caption })),
+    shots: shots
+      .filter(({ id }) => stage === 6 || !id.startsWith('write-'))
+      .map(({ id, path, caption }) => ({ id, path, caption })),
   }))
-  const patterns: Record<
-    string,
-    { records: Partial<Records>; start?: DaysStart }
-  > = {
-    ...arrangeScenes,
-    ...dishEditScenes,
-  }
-  const scenes: Record<string, ReturnType<typeof stageSixScene>> = {}
   for (const { shots } of groups) {
     for (const { id, path } of shots) {
       const route = new URL(path, 'https://example.test').pathname
       if (Object.hasOwn(scenes, route)) continue
-      const pattern =
-        route.startsWith('/days/') && patterns[route.slice('/days/'.length)]
-      if (!pattern) throw new Error(`No stage 6 days scene for ${id}: ${path}`)
-      scenes[route] = stageSixScene(pattern.records, pattern.start)
+      const pattern = patterns[route]
+      if (!pattern)
+        throw new Error(`No stage ${stage} days scene for ${id}: ${path}`)
+      scenes[route] = daysFixture(pattern.records, pattern.start, pattern.sync)
     }
   }
   return { groups, scenes }
+}
+
+/** Builds stage 6 fixtures for every route in its manifest. */
+export function stageSixDaysFixtures() {
+  return stagedDaysFixtures(
+    6,
+    Object.fromEntries(
+      Object.entries({ ...arrangeScenes, ...dishEditScenes }).map(
+        ([name, pattern]) => [`/days/${name}`, pattern],
+      ),
+    ),
+  )
+}
+
+/** Builds stage 7 fixtures for viewing, arranging, editing and removing existing dishes. */
+export function stageSevenDaysFixtures() {
+  return stagedDaysFixtures(
+    7,
+    Object.fromEntries([
+      ...Object.entries(slipScenes).map(
+        ([name, pattern]) => [`/days/${name}`, pattern] as const,
+      ),
+      ...Object.entries(slipSettingsScenes).map(
+        ([name, pattern]) => [`/settings/${name}`, pattern] as const,
+      ),
+    ]),
+  )
 }
 
 /** Serializes the days, removal and sync fixtures for the iOS app. */
@@ -416,6 +467,7 @@ export function daysScenesSwift(): string {
   const json = daysScenesJSON().trim()
   const example = JSON.stringify(JSON.parse(json).example)
   const stageSix = JSON.stringify(stageSixDaysFixtures())
+  const stageSeven = JSON.stringify(stageSevenDaysFixtures())
   return `// Generated by apps/ios/Scripts/gen/days-scenes.ts.
 nonisolated enum DaysExampleData {
   static let json = ##"""
@@ -431,6 +483,9 @@ nonisolated enum DaysExampleData {
       """##
     static let stageSixJSON = ##"""
       ${stageSix}
+      """##
+    static let stageSevenJSON = ##"""
+      ${stageSeven}
       """##
   }
 #endif

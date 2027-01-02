@@ -18,7 +18,7 @@ public struct LaunchRoute: Equatable, Sendable {
     case parts(PartsRoute)
     case account(AccountPattern)
     case record(RecordPattern)
-    case stageSixDays(String)
+    case stagedDays(stage: Int, path: String)
     case stageSevenWrite(String)
   }
 
@@ -90,7 +90,7 @@ public struct LaunchRoute: Equatable, Sendable {
     try parse(text, stage: nil)
   }
 
-  /// Resolves a route, with stage six using its own set of paths under /days.
+  /// Resolves the same path independently for each stage with days fixtures.
   private static func parse(_ text: String, stage: Int?) throws(ParseError) -> LaunchRoute {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
@@ -99,13 +99,14 @@ public struct LaunchRoute: Equatable, Sendable {
       path == "/write/\(state)", !state.isEmpty
     {
       screen = .stageSevenWrite(String(state))
-    } else if stage == 6 {
-      let prefix = "/days/"
-      let state = path.dropFirst(prefix.count)
-      guard path.hasPrefix(prefix), !state.isEmpty, !state.contains("/") else {
+    } else if let stage, stage >= 6 {
+      let segments = path.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+      guard path.hasPrefix("/"), segments.count == 2, !segments[1].isEmpty,
+        segments[0] == "days" || (stage == 7 && segments[0] == "settings")
+      else {
         throw .unknownPath(text)
       }
-      screen = .stageSixDays(path)
+      screen = .stagedDays(stage: stage, path: path)
     } else if let legacy = screens[path] ?? PartsRoute(rawValue: path).map(Screen.parts)
       ?? AccountPattern(rawValue: path).map(Screen.account)
       ?? RecordPattern(rawValue: path).map(Screen.record)
@@ -167,7 +168,7 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
-    case .account, .record, .stageSixDays, .stageSevenWrite, .parts:
+    case .account, .record, .stagedDays, .stageSevenWrite, .parts:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)

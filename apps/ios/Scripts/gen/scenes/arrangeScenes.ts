@@ -53,11 +53,17 @@ const bottle: Meal = {
       return {
         ...dish,
         photo: photos.pouredWine,
+        written: undefined,
         name: 'カベルネ・ソーヴィニヨン 2019 樽熟成18か月',
         feeling: undefined,
       }
     if (index === 2)
-      return { ...dish, photo: photos.redWine, feeling: 'like' as const }
+      return {
+        ...dish,
+        photo: photos.redWine,
+        written: undefined,
+        feeling: 'like' as const,
+      }
     return dish
   }),
 }

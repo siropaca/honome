@@ -339,7 +339,9 @@ struct RecordMealSheet: View {
           frameChanged?(print.id, $0)
         })
       HStack(alignment: .top, spacing: 0) {
-        if let dishActions, !print.photoAbsent {
+        if let dishActions, print.photoAbsent {
+          feelingLine(print, actions: dishActions)
+        } else if let dishActions {
           Group {
             if print.name.isEmpty {
               Button {
@@ -406,18 +408,8 @@ struct RecordMealSheet: View {
         }
       #endif
       .zIndex(menuItem == print.id ? 1 : 0)
-      if let dishActions {
-        DishFeelingLine(feeling: print.feeling) {
-          cancelAutoOpening()
-          if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: dishActions) }
-        }
-        .background {
-          GeometryReader { geometry in
-            Color.clear.preference(
-              key: DishFeelingAnchors.self, value: [print.id: geometry.frame(in: .global)])
-          }
-        }
-        .disabled(!canEditDishes)
+      if let dishActions, !print.photoAbsent {
+        feelingLine(print, actions: dishActions)
       }
     }
     .opacity(
@@ -436,6 +428,20 @@ struct RecordMealSheet: View {
       }
     #endif
     .zIndex(menuItem == print.id ? 1 : 0)
+  }
+
+  private func feelingLine(_ print: RecordMealPrint, actions: DishSheetActions) -> some View {
+    DishFeelingLine(feeling: print.feeling) {
+      cancelAutoOpening()
+      if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: actions) }
+    }
+    .background {
+      GeometryReader { geometry in
+        Color.clear.preference(
+          key: DishFeelingAnchors.self, value: [print.id: geometry.frame(in: .global)])
+      }
+    }
+    .disabled(!canEditDishes)
   }
 
   /// Accepts native menu selections whose drag can end over the sheet's source button.
@@ -515,7 +521,7 @@ private struct RecordMealTile: View {
         .opacity(hidden ? 0 : 1)
     }
     .buttonStyle(PressStyle.words)
-    .accessibilityIdentifier("record.meal.photo")
+    .accessibilityIdentifier(print.photoAbsent ? "record.meal.slip" : "record.meal.photo")
     .task(id: original) {
       let selected = original
       hasOriginal = false

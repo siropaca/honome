@@ -1,11 +1,15 @@
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
 import type { Feeling } from '../../../../../packages/domain/src/model.ts'
 import { writtenMeal } from './meals.ts'
-import { type Meal, mealKey, type Place, type Records } from './records.ts'
+import {
+  type DishImage,
+  type Meal,
+  mealKey,
+  type Place,
+  type Records,
+} from './records.ts'
 
-interface DishSample {
-  /** Absent for a dish recorded by its name alone. */
-  readonly photo?: SamplePhoto
+type DishSample = DishImage & {
   readonly time: string
   readonly name?: string
   readonly memo?: string
@@ -48,7 +52,10 @@ function mealSample({
 }
 
 /** A dish with just a photo and its time. */
-function shot(photo: SamplePhoto, time: string): DishSample {
+function shot(
+  photo: SamplePhoto,
+  time: string,
+): Extract<DishSample, { photo: SamplePhoto }> {
   return { photo, time }
 }
 

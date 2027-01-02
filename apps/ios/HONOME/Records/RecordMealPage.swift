@@ -159,7 +159,8 @@ extension RecordMealPrint {
   ) {
     let storage = band.storage
     let cache = band.thumbnails
-    let wait = hasReadablePhoto ? nil : band.photoWait(photoID)
+    let wait: DaysPhoto.State? =
+      photoAbsent || hasReadablePhoto ? nil : photoID == nil ? .waiting : band.photoWait(photoID)
     let isCurrent: @Sendable () async -> Bool = {
       guard let photoID, let sourceItemID else { return true }
       return

@@ -29,11 +29,14 @@ interface PastDate {
   readonly day: number
 }
 
-/** One dish: its photo or, without one, its name; its time; and what was written of it. */
-export interface Dish {
+/** A fixture explicitly supplies a photo key or records the dish without a photo. */
+export type DishImage =
+  | { readonly photo: SamplePhoto; readonly written?: never }
+  | { readonly photo?: never; readonly written: true }
+
+/** One dish, its time and what was written of it. */
+export type Dish = DishImage & {
   readonly id: string
-  /** Absent for a dish recorded by its name alone. Such a dish always has a name. */
-  readonly photo?: SamplePhoto
   /** Its photos from the second on, for a dish of two or more. The first is the one lists show. */
   readonly morePhotos?: readonly SamplePhoto[]
   /** When each of those was taken. They go back to these times as dishes of their own. */
@@ -60,10 +63,10 @@ export interface Dish {
 export type Written = Pick<Dish, 'name' | 'memo' | 'feeling' | 'declined'>
 
 /** One of the dishes a dish was made of: what was written of it, its time, and its photo if it had one. */
-export interface DishPart extends Written {
-  readonly photo?: SamplePhoto
-  readonly time: string
-}
+export type DishPart = Written &
+  DishImage & {
+    readonly time: string
+  }
 
 /** What is known of the dishes one dish was made of. */
 interface Pairing {

@@ -112,6 +112,15 @@ struct LaunchRouteTests {
     }
   }
 
+  @Test func stageSevenSettings() throws {
+    let path = "/settings/sync-waiting-slip"
+    let route = try LaunchRoute.find(in: ["-route-stage", "7", "-route", path])
+    #expect(route?.screen == .stagedDays(stage: 7, path: path))
+    #expect(throws: LaunchRoute.ParseError.self) {
+      try LaunchRoute.find(in: ["-route-stage", "6", "-route", path])
+    }
+  }
+
   @Test("stage 6 disambiguates a days route while earlier stages keep their fixture")
   func stagedDays() throws {
     let path = "/days/detail-menu?theme=dark&text=xxxl&grain=0"  // check-literals: allow test input
@@ -122,7 +131,7 @@ struct LaunchRouteTests {
       try LaunchRoute.find(in: legacy + ["-route-stage", "5"])?.screen == .record(.daysDetailMenu))
     let route = try LaunchRoute.find(in: stageSix)
     let menu = "/days/detail-menu"  // check-literals: allow test input
-    #expect(route?.screen == .stageSixDays(menu))
+    #expect(route?.screen == .stagedDays(stage: 6, path: menu))
     #expect(route?.windowStart == WindowStart(screen: .tab(.days), showsGrain: false))
     #expect(try LaunchRoute.path(in: stageSix) == path)
     let otherTab = "/library"  // check-literals: allow test input

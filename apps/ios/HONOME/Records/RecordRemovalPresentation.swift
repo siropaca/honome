@@ -6,7 +6,7 @@ struct RecordMealMenuAnchor: Equatable {
   var onRail = false
 }
 
-/// Confirms exactly the prints supplied by the caller, in newest capture order.
+/// Confirms exactly the prints supplied by the caller.
 struct RecordRemoveMealSheet: View {
   struct Print: Identifiable {
     struct ID: Hashable {
@@ -16,6 +16,7 @@ struct RecordRemoveMealSheet: View {
     let photo: RecordMealPrint
     let inRoll: Bool
     var sourceItemID: UUID?
+    var hasPhotoLink = true
     var id: ID {
       .init(item: sourceItemID ?? photo.id, photo: sourceItemID == nil ? nil : photo.id)
     }
@@ -31,7 +32,7 @@ struct RecordRemoveMealSheet: View {
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduced
 
-  private var photos: [Print] { prints.filter { !$0.photo.photoAbsent } }
+  private var photos: [Print] { prints.filter(\.hasPhotoLink) }
   private var inRoll: Int { photos.filter(\.inRoll).count }
   private var mixed: Bool { inRoll > 0 && inRoll < photos.count }
   private var note: LocalizedStringResource {
@@ -64,7 +65,7 @@ struct RecordRemoveMealSheet: View {
               VStack(spacing: space(Tokens.Space.space1)) {
                 RecordMealImage(print: entry.photo, pixels: 512)
                   .frame(width: edge, height: edge)
-                if mixed, !entry.photo.photoAbsent, !entry.inRoll {
+                if mixed, entry.hasPhotoLink, !entry.inRoll {
                   Text(.mealRemoveMealPhotoGoes)
                     .textStyle(Tokens.Typography.caption)
                     .multilineTextAlignment(.center)

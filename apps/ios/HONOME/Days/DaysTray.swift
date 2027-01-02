@@ -233,7 +233,9 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
 
   private func resolved(_ source: DaysDish) -> DaysDish {
     var dish = source
-    if let appearance = appearances[dish.id], appearance.id == dish.photo.id {
+    if let appearance = appearances[dish.id], appearance.id == dish.photo.id,
+      (appearance.state == .none) == (dish.photo.state == .none)
+    {
       dish.photo = appearance
     }
     return dish

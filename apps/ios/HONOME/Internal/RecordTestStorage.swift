@@ -141,6 +141,16 @@
           }
         } catch { return nil }
       }
+      if let storage, args.contains("-record-test-slip") {
+        do {
+          try await seedWrittenMeal(
+            in: storage, missingLink: args.contains("-record-test-slip-missing-link"),
+            grouped: args.contains("-record-test-slip-grouped"))
+        } catch {
+          assertionFailure("Could not seed the written meal fixture: \(error)")
+          return nil
+        }
+      }
       if let storage, args.contains("-record-test-damaged-photo") {
         do {
           let now = RecordClock.milliseconds()
@@ -183,6 +193,47 @@
         } catch { return nil }
       }
       return storage
+    }
+
+    /// Seeds the projected rows for written dishes without opening the separate entry flow.
+    @MainActor
+    private static func seedWrittenMeal(
+      in storage: RecordStorage, missingLink: Bool, grouped: Bool
+    ) async throws {
+      let now = RecordClock.milliseconds()
+      try await seedMeal(
+        in: storage, count: 2, endingAt: now, namedDishes: false, neighboringMeals: false)
+      let snapshot = try await storage.recordSnapshot(
+        .init(nowMs: now, offsetMinutes: nil, online: false))
+      guard let meal = snapshot.meal else { throw RecordStoreError.staleRevision }
+      let items = meal.items
+      if grouped, items.count == 1, items[0].isGrouped { return }
+      guard items.count == 2 else {
+        throw RecordStoreError.staleRevision
+      }
+      for (index, item) in items.reversed().enumerated() where item.photoID != nil {
+        let remainsCamera = missingLink && index == 1
+        let method = remainsCamera ? "camera" : "written"
+        let name = index == 0 ? "Soup" : remainsCamera ? "Tea photo" : "Tea"
+        try await storage.write { db, owner in
+          let key = item.id.uuidString.lowercased()
+          try db.execute(
+            sql: """
+              UPDATE items SET method = :method WHERE account_id = :owner AND item_id = :item;
+              DELETE FROM item_photos WHERE account_id = :owner AND item_id = :item;
+              INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
+                SELECT account_id, item_id, save_id, 'name', :name, at FROM items
+                WHERE account_id = :owner AND item_id = :item
+              """, arguments: ["owner": owner, "item": key, "name": name, "method": method])
+        }
+      }
+      if grouped, let updated = try await storage.mealSnapshot(id: meal.id) {
+        guard
+          case .saved = try await storage.commitArrangement(
+            from: RecordArrangementMeal(updated),
+            action: .pair(selected: Set(items.map(\.id)), selectedName: items.last?.id), atMs: now)
+        else { throw RecordStoreError.staleRevision }
+      }
     }
 
     /// Provides real records for the lifecycle and scroll regressions.

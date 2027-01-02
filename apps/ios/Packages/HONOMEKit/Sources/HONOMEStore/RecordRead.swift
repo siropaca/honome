@@ -251,6 +251,20 @@ extension RecordStore {
       ) END)
     """
 
+  /// The lead can be written even when a grouped camera member has an unreadable link.
+  static let groupPhotoAbsence = """
+    (face.photo_id IS NULL AND i.method = 'written' AND
+      (a.pair_op IS NULL OR NOT EXISTS (
+        SELECT 1 FROM arranged_items member
+        JOIN items source USING (account_id, item_id)
+        JOIN memberships m USING (account_id, item_id)
+        WHERE member.account_id = i.account_id AND member.lead_id = i.item_id
+          AND source.method <> 'written'
+          AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = member.account_id AND r.item_id = member.item_id)
+      ))) AS written_without_photo
+    """
+
   static func groupFaceSource(_ row: Row) -> UUID? {
     guard (row["pair_op"] as String?) != nil else { return nil }
     return (row["photo_item_id"] as String?).flatMap(UUID.init(uuidString:))

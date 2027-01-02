@@ -26,7 +26,7 @@ import {
   takeLock,
 } from './shoot-ios.ts'
 
-test('stages 6 and 7 pass an explicit stage and preserve the marker path', () => {
+test('staged fixtures pass an explicit stage and preserve the marker path', () => {
   const path = '/days/detail-menu?theme=dark&text=xxxl'
   for (let stage = 0; stage <= 5; stage += 1) {
     assert.deepEqual(patternLaunchArguments(stage, path), [
@@ -35,13 +35,15 @@ test('stages 6 and 7 pass an explicit stage and preserve the marker path', () =>
       '-static-shot',
     ])
   }
-  assert.deepEqual(patternLaunchArguments(6, path), [
-    '-route',
-    path,
-    '-static-shot',
-    '-route-stage',
-    '6',
-  ])
+  for (const stage of [6, 7]) {
+    assert.deepEqual(patternLaunchArguments(stage, path), [
+      '-route',
+      path,
+      '-static-shot',
+      '-route-stage',
+      String(stage),
+    ])
+  }
   const writePath = '/write/name?device=duo-outer&text=xxxl'
   assert.deepEqual(patternLaunchArguments(7, writePath), [
     '-route',

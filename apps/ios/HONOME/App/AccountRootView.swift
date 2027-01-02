@@ -125,7 +125,7 @@ struct AccountRootView: View {
     #if INTERNAL
       if LaunchOptions.writePattern != nil { return false }
     #endif
-    return LaunchOptions.recordPattern == nil && LaunchOptions.stageSixDaysPath == nil
+    return LaunchOptions.recordPattern == nil && LaunchOptions.stagedDays == nil
       && (model.underlying != .welcome || isUpdating)
   }
 
@@ -136,8 +136,8 @@ struct AccountRootView: View {
         PartsPage(start: part)
       } else if let name = LaunchOptions.writePattern {
         WritePatternPage(name: name)
-      } else if let path = LaunchOptions.stageSixDaysPath {
-        DaysPatternPage(stageSixPath: path)
+      } else if let fixture = LaunchOptions.stagedDays {
+        DaysPatternPage(stage: fixture.stage, path: fixture.path)
       } else if let pattern = LaunchOptions.dishPattern {
         DishPatternPage(pattern: pattern)
       } else if let pattern = LaunchOptions.recordPattern {

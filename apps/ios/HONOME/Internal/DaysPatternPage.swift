@@ -6,7 +6,7 @@
   import HONOMEShell
   import SwiftUI
 
-  private struct StageSixDaysScene: Decodable {
+  private struct StagedDaysScene: Decodable {
     struct PlacePicker: Decodable {
       let mealID: String
       let fromSheet: Bool
@@ -88,12 +88,14 @@
     private static let fixtures = try? JSONDecoder().decode(
       Fixtures.self, from: Data(DaysPatternData.json.utf8))
 
-    private struct StageSixFixtures: Decodable {
-      let scenes: [String: StageSixDaysScene]
+    private struct StagedFixtures: Decodable {
+      let scenes: [String: StagedDaysScene]
     }
 
-    private static let stageSixFixtures = try? JSONDecoder().decode(
-      StageSixFixtures.self, from: Data(DaysPatternData.stageSixJSON.utf8))
+    private static let stagedFixtures = [
+      6: DaysPatternData.stageSixJSON,
+      7: DaysPatternData.stageSevenJSON,
+    ]
 
     init(pattern: RecordPattern) {
       let settings = pattern.rawValue.hasPrefix("/settings/")
@@ -115,20 +117,23 @@
         scene: scene, benchmark: pattern == .daysBenchmark, settings: settings, update: update)
     }
 
-    init(stageSixPath path: String) {
-      guard var fixture = Self.stageSixFixtures?.scenes[path] else {
-        fatalError("Unknown stage 6 days pattern: \(path)")
+    init(stage: Int, path: String) {
+      guard let json = Self.stagedFixtures[stage],
+        let fixtures = try? JSONDecoder().decode(StagedFixtures.self, from: Data(json.utf8)),
+        var fixture = fixtures.scenes[path]
+      else {
+        fatalError("Unknown stage \(stage) days pattern: \(path)")
       }
       if let missing = fixture.waitingFor {
-        fatalError("Stage 6 days pattern \(path) needs \(missing)")
+        fatalError("Stage \(stage) days pattern \(path) needs \(missing)")
       }
       fixture.content.example = Self.fixtures?.example
-      self.init(scene: fixture.content, stageSix: fixture)
+      self.init(scene: fixture.content, settings: path.hasPrefix("/settings/"), staged: fixture)
     }
 
     private init(
       scene: DaysContent?, benchmark: Bool = false, settings: Bool = false,
-      update: Bool = false, stageSix: StageSixDaysScene? = nil
+      update: Bool = false, staged: StagedDaysScene? = nil
     ) {
       self.benchmark = benchmark
       _settingsPaths = State(initialValue: settings ? [.days: [.settings]] : [:])
@@ -138,7 +143,7 @@
       let today = Self.fixtures?.scenes["list"]?.days.first
       _sample = State(
         initialValue: scene.map {
-          DaysSample(content: $0, today: today?.id, stageSix: stageSix)
+          DaysSample(content: $0, today: today?.id, staged: staged)
         })
     }
 
@@ -334,13 +339,13 @@
           sample.command = .init(mealID: meal.id)
         },
         arrange: sample.canArrange(meal) ? { sample.openArrangement(meal) } : nil,
-        arrangeDish: sample.stageSix
+        arrangeDish: sample.usesStagedControls
           ? { item in
             if let dish = meal.dishes.first(where: { sample.key($0.id) == item }) {
               sample.openArrangement(meal, dish: dish)
             }
           } : nil,
-        separateDish: sample.stageSix ? { _ in } : nil,
+        separateDish: sample.usesStagedControls ? { _ in } : nil,
         initiallyOpenFeeling: sample.sheetAutoFeeling,
         autoOpenSingle: sample.autoOpenSingle,
         feelings: sample.sheetFeelings
@@ -354,30 +359,28 @@
         HStack(spacing: Tokens.Space.space2) {
           if let meal = sample.bandMeal {
             let caption = sample.bandCaption(meal)
-            let ready = meal.dishes.filter {
-              $0.photo.state == .ready || (meal.asks != true && $0.photo.state == .none)
-            }
+            let printed = meal.dishes
             let question = sample.bandQuestion(meal)
             let count =
               meal.asks == true
               ? RecordStripPrintLayout.questionCount(
-                ready.count,
+                printed.count,
                 room: geometry.size.width - Tokens.Layout.CapsuleInset.regular
                   - AddButton.inset / 2 - size - Tokens.Space.space2,
                 place: question.place, suffix: question.suffix, textSize: textSize)
               : RecordStripPrintLayout.count(
-                ready.count, width: geometry.size.width, name: meal.place,
+                printed.count, width: geometry.size.width, name: meal.place,
                 caption: caption, kept: nil, textSize: textSize)
             Button {
               sample.openBandMeal(meal)
             } label: {
               HStack(spacing: count == 0 ? 0 : 10) {
-                RecordStripPrintStack(items: Array(ready.suffix(count).reversed()), id: \.id) {
+                RecordStripPrintStack(items: Array(printed.suffix(count).reversed()), id: \.id) {
                   dish, overlaps in
                   RecordStripPrint(
                     pixels: sample.photos.load(dish.photo, print: true)?.cgImage,
                     overlaps: overlaps,
-                    photoAbsent: dish.photo.state == .none
+                    photoAbsent: dish.photo.state == .none, name: dish.name
                   )
                 }
                 if meal.asks == true {
@@ -449,10 +452,10 @@
 
     var content: DaysContent
     private let today: DayKey?
-    private let stageSixBandMealID: String?
-    let stageSix: Bool
+    private let fixtureBandMealID: String?
+    let usesStagedControls: Bool
     private let arrangementEntries: [String: StageSixArrangeFixture]
-    var fixturePlacePicker: StageSixDaysScene.PlacePicker?
+    var fixturePlacePicker: StagedDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
     let reviewFeelings = DishFeelingPanelModel()
     let sheetFeelings = DishFeelingPanelModel()
@@ -476,12 +479,12 @@
     private var keys: [String: UUID] = [:]
 
     /// Loads a sample scene and formats its days relative to the sample clock.
-    init(content: DaysContent, today: String?, stageSix: StageSixDaysScene? = nil) {
+    init(content: DaysContent, today: String?, staged: StagedDaysScene? = nil) {
       self.content = content
       self.today = today.flatMap(RecordWords.dayKey)
-      stageSixBandMealID = stageSix?.bandMealID
-      self.stageSix = stageSix != nil
-      arrangementEntries = stageSix?.arrangementEntries ?? [:]
+      fixtureBandMealID = staged?.bandMealID
+      self.usesStagedControls = staged != nil
+      arrangementEntries = staged?.arrangementEntries ?? [:]
       for index in self.content.days.indices {
         if let day = RecordWords.dayKey(self.content.days[index].id) {
           self.content.days[index].title = RecordWords.dayTitle(day, today: self.today)
@@ -489,13 +492,16 @@
       }
       let mixedTestRatios = ProcessInfo.processInfo.arguments.contains(
         "-record-test-mixed-photo-ratios")
-      if let extraPhotos = stageSix?.morePhotos {
+      if let staged {
         for day in self.content.days.indices {
           for meal in self.content.days[day].meals.indices {
             for dish in self.content.days[day].meals[meal].dishes.indices {
-              let id = self.content.days[day].meals[meal].dishes[dish].id
-              if let parts = extraPhotos[id] {
-                var entry = self.content.days[day].meals[meal].dishes[dish]
+              var entry = self.content.days[day].meals[meal].dishes[dish]
+              let id = entry.id
+              if entry.photo.state == .none {
+                entry.photo = DaysPhoto(id: id, state: .none, aspectRatio: 1)
+              }
+              if let parts = staged.morePhotos?[id] {
                 if mixedTestRatios, content.start.dishID == id {
                   entry.photo = DaysPhoto(
                     id: "mixed-ratio-wide", state: .ready, aspectRatio: 4.0 / 3)
@@ -510,13 +516,13 @@
                   }
                 }
                 entry.photoCount = entry.photos.count
-                if content.start.dishID == id, let index = stageSix?.photoIndex,
+                if content.start.dishID == id, let index = staged.photoIndex,
                   entry.photos.indices.contains(index)
                 {
                   entry.photoSelection = entry.photos[index].id
                 }
-                self.content.days[day].meals[meal].dishes[dish] = entry
               }
+              self.content.days[day].meals[meal].dishes[dish] = entry
             }
             if mixedTestRatios, let id = content.start.dishID,
               self.content.days[day].meals[meal].id == content.start.mealID
@@ -532,8 +538,8 @@
           for dish in meal.dishes { keys[dish.id] = UUID() }
         }
       }
-      if let arranging = stageSix?.arranging,
-        let snapshot = arranging.snapshot(content: content, key: key, image: photos.load)
+      if let arranging = staged?.arranging,
+        let snapshot = arranging.snapshot(content: self.content, key: key, image: photos.load)
       {
         arrangement = (snapshot, arranging.start(key: key))
       }
@@ -541,12 +547,12 @@
         sheetID = bandMeal?.id
         sheetAutoFeeling = content.start.feeling.map(key)
       }
-      if !self.stageSix || content.start.mealRemoval?.layer != .menu {
+      if !self.usesStagedControls || content.start.mealRemoval?.layer != .menu {
         wholeRemoval = content.start.mealRemoval
       }
       if content.start.removedMeal == true { notice = .init(message: .stripRemoved) }
-      if let outcome = stageSix?.outcome { notice = outcome.notice }
-      if let picker = stageSix?.placePicker {
+      if let outcome = staged?.outcome { notice = outcome.notice }
+      if let picker = staged?.placePicker {
         fixturePlacePicker = picker
         placeMeal = content.meal(id: picker.mealID)?.1
       }
@@ -567,12 +573,12 @@
           case "memo": .memo
           default: nil
           }
-        edit(meal, dish, field: field, atLaunch: true, fixture: stageSix?.cardStart)
+        edit(meal, dish, field: field, atLaunch: true, fixture: staged?.cardStart)
       }
     }
 
     var bandMeal: DaysMeal? {
-      stageSixBandMealID.flatMap { content.meal(id: $0)?.1 }
+      fixtureBandMealID.flatMap { content.meal(id: $0)?.1 }
         ?? content.currentMeal ?? content.days.first?.meals.first
     }
 
@@ -667,8 +673,8 @@
           guard let self else { return }
           reviewFeelings.retainItems(Set(ids.compactMap { keys[$0] }), on: surface)
         },
-        fixtureNativeDishMenu: stageSix ? content.start.menu : nil,
-        fixtureMenu: stageSix || content.start.sheet == true ? nil : content.start.menu,
+        fixtureNativeDishMenu: usesStagedControls ? content.start.menu : nil,
+        fixtureMenu: usesStagedControls || content.start.sheet == true ? nil : content.start.menu,
         fixtureFeeling: content.start.sheet == true ? nil : content.start.feeling,
         removeDish: content.start.removalEnabled == true
           ? { [weak self] meal, dish in
@@ -676,7 +682,7 @@
             requestRemoval(key(dish.id), from: meal.id)
           } : nil,
         mealMenuAnchor: { [weak self] frame in self?.mealMenuFrame = frame })
-      if stageSix {
+      if usesStagedControls {
         actions.mealMenu = { [weak self] meal in
           .init(
             place: { self?.placeMeal = meal },
@@ -785,10 +791,8 @@
 
     func removalPrints(_ meal: DaysMeal) -> [RecordRemoveMealSheet.Print] {
       meal.dishes.flatMap { dish -> [RecordRemoveMealSheet.Print] in
-        if dish.photo.state == .none {
-          var text = print(dish)
-          text.photoAbsent = true
-          return [.init(photo: text, inRoll: false)]
+        if dish.photos.isEmpty {
+          return [.init(photo: print(dish), inRoll: false, hasPhotoLink: false)]
         }
         return dish.photos.map { photo in
           .init(photo: photoPrint(dish, photo: photo, full: false), inRoll: dish.inRoll == true)
@@ -818,7 +822,8 @@
         item: id, meal: mealID,
         confirmation: .init(
           inRoll: dish.inRoll == true, removesMealMemo: meal.dishes.count == 1 && meal.memo != nil,
-          photoCount: dish.photo.state == .none ? 0 : dish.photos.count))
+          photoCount: dish.photos.count,
+          writtenGroupCount: dish.hasWrittenWithoutPhoto == true ? dish.memberCount : nil))
     }
 
     func remove(_ id: UUID, from mealID: String) {
@@ -893,7 +898,7 @@
 
     private func edit(
       _ meal: DaysMeal, _ dish: DaysDish, field: DaysField?, atLaunch: Bool = false,
-      fixture: StageSixDaysScene.CardStart? = nil
+      fixture: StagedDaysScene.CardStart? = nil
     ) {
       guard card == nil else { return }
       let draft = DishCardDraft(

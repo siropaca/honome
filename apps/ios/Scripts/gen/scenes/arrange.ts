@@ -11,6 +11,7 @@ import { isAfterMidnight, mealTime } from './placeWords.ts'
 import {
   type ArrangeStep,
   type Dish,
+  type DishImage,
   type DishPart,
   type Meal,
   mealKey,
@@ -294,6 +295,13 @@ function photosOf(dish: Dish): readonly DishPhoto[] {
   }))
 }
 
+/** Copies the image declaration when a fixture changes the members of a group. */
+function dishImage(dish: DishImage): DishImage {
+  return dish.photo
+    ? { photo: dish.photo, written: undefined }
+    : { photo: undefined, written: true }
+}
+
 /** Whether a dish was made of several, and can be taken apart again. */
 function isJoined(dish: Dish): boolean {
   return (dish.pairing?.parts.length ?? dishPhotos(dish).length) > 1
@@ -330,14 +338,16 @@ function pairOf(dishes: readonly Dish[], named?: string): Dish | undefined {
   return {
     ...first,
     ...made,
-    photo: cover?.photo,
+    ...(cover
+      ? { photo: cover.photo, written: undefined }
+      : { photo: undefined, written: true }),
     time: parts[0]?.time ?? first.time,
     morePhotos: more.map(({ photo }) => photo),
     moreTimes: more.map(({ time }) => time),
     pairing: {
       parts: parts.map((part) => ({
         ...writtenOf(part),
-        photo: part.photo,
+        ...dishImage(part),
         time: part.time,
       })),
       made,
@@ -404,16 +414,11 @@ export function partsOf(dish: Dish): readonly Dish[] {
     parts.findIndex(({ photo }) => photo),
   )
   return parts.map((part, index) => ({
-    ...(index
-      ? { id: `${dish.id}-photo-${index + 1}`, sync: dish.sync }
-      : {
-          ...dish,
-          morePhotos: undefined,
-          moreTimes: undefined,
-          pairing: undefined,
-        }),
+    id: index ? `${dish.id}-photo-${index + 1}` : dish.id,
+    sync: dish.sync,
+    aspectRatio: index ? undefined : dish.aspectRatio,
     ...(index === taker ? rewritten(dish, part) : writtenOf(part)),
-    photo: part.photo,
+    ...dishImage(part),
     time: part.time,
     inRoll: part.photo !== undefined && dish.inRoll,
   }))

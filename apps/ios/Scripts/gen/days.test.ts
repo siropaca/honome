@@ -10,6 +10,7 @@ import {
   daysSceneFile,
   daysScenesJSON,
   daysScenesSwift,
+  stageSevenDaysFixtures,
   stageSixDaysFixtures,
 } from './days-scenes.ts'
 import { tokensSwift } from './tokens.ts'
@@ -268,4 +269,31 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
   assert.ok(removal?.content.start.removing)
   assert.ok(!('waitingFor' in removal))
   assert.equal(removal.morePhotos[removal.content.start.removing]?.length, 8)
+})
+
+test('stage 7 fixtures keep written dishes, pending photos and originals distinct', () => {
+  const { groups, scenes } = stageSevenDaysFixtures()
+  const shots = groups.flatMap(({ shots }) => shots)
+  assert.equal(shots.length, 58)
+  for (const { id, path } of shots) {
+    assert.ok(scenes[new URL(path, 'https://example.test').pathname], id)
+  }
+  const loading = scenes['/days/days-list-slip-loading']
+  const dishes = loading?.content.days.flatMap(({ meals }) =>
+    meals.flatMap(({ dishes }) => dishes),
+  )
+  assert.ok(
+    dishes?.some(({ photo }) => photo.state === 'waiting' && 'id' in photo),
+  )
+  assert.deepEqual(dishes?.find(({ photo }) => photo.state === 'none')?.photo, {
+    state: 'none',
+  })
+  const grouped = scenes['/days/arrange-slip-apart']?.arranging?.parts
+  const [photo, written] = Object.values(grouped ?? {}).flat()
+  assert.ok(photo && 'id' in photo.photo)
+  assert.deepEqual(written?.photo, { state: 'none' })
+  assert.equal(
+    scenes['/settings/sync-waiting-slip']?.content.sync?.progress?.kind,
+    'waiting',
+  )
 })

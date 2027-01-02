@@ -32,6 +32,7 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
   public struct Item: Equatable, Sendable {
     public let id: UUID
     public let name: String?
+    public let atMs: Int64
     public let photos: [Photo]
     public let memberIDs: [UUID]
     public let writtenWithoutPhotoCount: Int
@@ -40,6 +41,7 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
 
     public var memberCount: Int { memberIDs.count }
     public var hasWrittenWithoutPhoto: Bool { writtenWithoutPhotoCount > 0 }
+    public var isWrittenWithoutPhoto: Bool { writtenWithoutPhotoCount == memberCount }
   }
 
   public struct Photo: Hashable, Sendable {
@@ -334,7 +336,7 @@ extension RecordStore {
         }
       }
       return .init(
-        id: view.id, name: view.name, photos: linked, memberIDs: originals,
+        id: view.id, name: view.name, atMs: view.atMs, photos: linked, memberIDs: originals,
         writtenWithoutPhotoCount: view.writtenMembersWithoutPhoto.count, pairOp: view.pairOp,
         writtenMemberNames: view.writtenMemberNames)
     }

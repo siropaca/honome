@@ -7,6 +7,7 @@ public struct RecordDayItem: Equatable, Sendable {
   public let photoID: UUID?
   public let sourceItemID: UUID?
   public let method: ArrangementMethod
+  public let isWrittenWithoutPhoto: Bool
   public let atMs: Int64
   public let offsetMinutes: Int?
 }
@@ -207,7 +208,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT m.meal_id, i.item_id, i.method, face.photo_id, face.item_id AS photo_item_id,
-          a.pair_op, i.at, i.offset_min
+          a.pair_op, i.at, i.offset_min, \(Self.groupPhotoAbsence)
         FROM record_memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN arranged_items a USING (account_id, item_id)
         \(Self.groupFaces)
@@ -240,7 +241,8 @@ extension RecordStore {
       grouped[meal, default: []].append(
         .init(
           id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)),
-          sourceItemID: Self.groupFaceSource(row), method: method, atMs: at,
+          sourceItemID: Self.groupFaceSource(row), method: method,
+          isWrittenWithoutPhoto: row["written_without_photo"], atMs: at,
           offsetMinutes: localOffset))
       if pending.contains(item) { locating.insert(meal) }
     }

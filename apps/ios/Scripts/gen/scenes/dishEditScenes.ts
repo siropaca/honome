@@ -16,7 +16,8 @@ import { type Dish, type Meal, mealKey, type Records } from './records.ts'
  * patterns by the last part of their path (/days/<state>).
  */
 
-interface Sample extends Pick<Dish, 'photo' | 'time' | 'name' | 'memo'> {
+interface Sample extends Pick<Dish, 'time' | 'name' | 'memo'> {
+  readonly photo: SamplePhoto
   readonly feeling?: Feeling
   readonly morePhotos?: readonly SamplePhoto[]
 }

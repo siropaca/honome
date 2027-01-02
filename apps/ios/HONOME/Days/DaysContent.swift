@@ -10,9 +10,11 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
     var unavailable: Bool { self == .elsewhere || self == .lost }
     var explainsDelay: Bool { self == .offline || self == .down }
   }
-  let id: String
+  private let key: String?
   let state: State
-  let aspectRatio: CGFloat
+  private let ratio: CGFloat?
+  var id: String { key ?? "" }
+  var aspectRatio: CGFloat { ratio ?? 1 }
   var originalRevision: Int64?
   var originalAvailable: Bool?
   var previewVersion: Int?
@@ -21,6 +23,32 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
   var leadID: UUID?
   var sourceItemID: UUID?
   var usesItemID: Bool?
+
+  private enum CodingKeys: String, CodingKey {
+    case key = "id"
+    case ratio = "aspectRatio"
+    case state, originalRevision, originalAvailable, previewVersion, caption
+    case fixtureAsset, leadID, sourceItemID, usesItemID
+  }
+
+  init(
+    id: String, state: State, aspectRatio: CGFloat, originalRevision: Int64? = nil,
+    originalAvailable: Bool? = nil, previewVersion: Int? = nil, caption: String? = nil,
+    fixtureAsset: String? = nil, leadID: UUID? = nil, sourceItemID: UUID? = nil,
+    usesItemID: Bool? = nil
+  ) {
+    key = id
+    self.state = state
+    ratio = aspectRatio
+    self.originalRevision = originalRevision
+    self.originalAvailable = originalAvailable
+    self.previewVersion = previewVersion
+    self.caption = caption
+    self.fixtureAsset = fixtureAsset
+    self.leadID = leadID
+    self.sourceItemID = sourceItemID
+    self.usesItemID = usesItemID
+  }
 
   var photoID: UUID? {
     guard state != .none, usesItemID != true else { return nil }
@@ -53,10 +81,12 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   var inRoll: Bool?
   var photoCount: Int?
   var grouped: Bool?
+  var memberCount: Int?
+  var hasWrittenWithoutPhoto: Bool?
   var additionalPhotos: [DaysPhoto]?
   var photoSelection: String?
 
-  var isGrouped: Bool { grouped ?? ((photoCount ?? 0) > 1) }
+  var isGrouped: Bool { grouped ?? ((memberCount ?? photoCount ?? 0) > 1) }
   var photos: [DaysPhoto] {
     (photo.state == .none || photo.usesItemID == true ? [] : [photo]) + (additionalPhotos ?? [])
   }
@@ -132,7 +162,9 @@ nonisolated struct DaysContent: Decodable, Equatable, Sendable {
   }
 
   var pendingDishes: [DaysDish] {
-    (days.flatMap(\.meals) + (undated ?? [])).flatMap(\.dishes).filter { $0.unsent == true }
+    (days.flatMap(\.meals) + (undated ?? [])).flatMap { $0.dishes.reversed() }.filter {
+      $0.unsent == true
+    }
   }
 
   struct Start: Decodable, Equatable, Sendable {

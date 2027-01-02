@@ -1304,7 +1304,7 @@ struct MainTabs: View {
         account.syncScreen.pending.map {
           RecordMealPrint(
             itemID: $0.id, photoID: $0.photoID, band: band, name: $0.name ?? "",
-            sourceItemID: $0.sourceItemID, photoAbsent: $0.method == .written && $0.photoID == nil)
+            sourceItemID: $0.sourceItemID, photoAbsent: $0.isWrittenWithoutPhoto)
         }
       } ?? []
     let signIn: (() -> Void)?

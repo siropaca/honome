@@ -8,6 +8,7 @@ public struct RecordSyncDisplayRows: Equatable, Sendable {
     public let photoID: UUID?
     public let sourceItemID: UUID?
     public let method: ArrangementMethod
+    public let isWrittenWithoutPhoto: Bool
     public let name: String?
     public let firstPendingAt: Int64
   }
@@ -67,7 +68,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT i.item_id, i.method, face.photo_id, face.item_id AS photo_item_id,
-          a.pair_op, edit_name.value AS edit_name FROM items i
+          a.pair_op, edit_name.value AS edit_name, \(Self.groupPhotoAbsence) FROM items i
         LEFT JOIN arranged_items a ON a.account_id = i.account_id AND a.item_id = i.item_id
           AND a.lead_id = a.item_id
         \(Self.groupFaces)
@@ -97,7 +98,8 @@ extension RecordStore {
       }
       return .init(
         id: id, photoID: photo.flatMap(UUID.init(uuidString:)),
-        sourceItemID: Self.groupFaceSource(row), method: method, name: name, firstPendingAt: time)
+        sourceItemID: Self.groupFaceSource(row), method: method,
+        isWrittenWithoutPhoto: row["written_without_photo"], name: name, firstPendingAt: time)
     }
   }
 }
