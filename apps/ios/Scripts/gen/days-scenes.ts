@@ -488,12 +488,13 @@ export function stageEightFixtures() {
     ),
     libraries: Object.fromEntries(
       Object.entries(pickLibraries).map(
-        ([name, { chosen, beside, ...over }]) => [
+        ([name, { chosen, beside, among, ...over }]) => [
           name,
           {
             ...over,
             chosen: chosen.map(({ key }) => key),
             beside: beside?.map(({ key }) => key),
+            among: among?.map(({ key }) => key),
           },
         ],
       ),

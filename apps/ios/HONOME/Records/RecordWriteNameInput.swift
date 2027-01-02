@@ -23,7 +23,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
   func makeUIView(context: Context) -> DishNameField {
     let field = DishNameField()
     field.configure(
-      placeholder: .writeAsk, returnKey: returnKey, freezesCaret: freezesMotion,
+      placeholder: .dishNameAdd, returnKey: returnKey, freezesCaret: freezesMotion,
       wrapsPlaceholder: true)
     field.showsFixtureEndCaret = freezesMotion
     field.text = name

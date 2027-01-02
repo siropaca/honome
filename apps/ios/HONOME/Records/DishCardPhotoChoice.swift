@@ -1,8 +1,9 @@
 import HONOMEDesign
 import SwiftUI
 
-/// Over the name of a dish recorded without a photo: where its photo goes, and the way to choose it.
-/// The card keeps this form until the photo chosen is here.
+/// Where the photo of a dish recorded without one goes on its card, with the way to choose it. It
+/// takes the place the photo will have, so that the name and the rest stay where they are when the
+/// photo comes. The card keeps this form until the photo chosen is here.
 struct DishCardPhotoChoice: View {
   /// The photo chosen is still coming from iCloud, or did not come.
   enum Wait { case loading, failed }
@@ -12,45 +13,51 @@ struct DishCardPhotoChoice: View {
   let choose: () -> Void
   var readAgain: () -> Void = {}
 
-  /// The side of the frame, the same as on the page where the name was written.
-  static func side(in width: CGFloat) -> CGFloat { min(Tokens.EmptyPhotoFrame.side, width / 3) }
+  /// The least height that holds what can be pressed.
+  static func leastHeight(at size: DynamicTypeSize) -> CGFloat {
+    WideButton.singleLineHeight(at: size) + 2 * Tokens.Space.space3
+  }
 
   var body: some View {
     GeometryReader { space in
-      HStack(spacing: Tokens.Space.space4) {
-        Button(action: choose) {
-          EmptyPhotoFrame(width: Self.side(in: space.size.width), mark: mark).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(wait == .loading)
+      EmptyPhotoFrame(width: space.size.width, height: space.size.height, mark: mark) {
         switch wait {
         case nil:
-          WideButton(
-            title: Text(.recordPick), kind: .quiet, icon: .photos, fitsTitle: true,
-            singleLine: true, action: choose
-          )
-          .accessibilityIdentifier("record.dish.choosePhoto")
+          chooseButton
         case .loading:
           note(.daysPhotoLoading)
         case .failed:
-          VStack(alignment: .leading, spacing: 0) {
-            note(.pickPhotoUnread)
-            HStack(spacing: Tokens.Space.space4) {
-              InkTextButton(title: Text(.cameraRetry), alignment: .leading, action: readAgain)
-                .accessibilityIdentifier("record.dish.readPhotoAgain")
-              InkTextButton(title: Text(.pickAgain), alignment: .leading, action: choose)
-                .accessibilityIdentifier("record.dish.pickAgain")
+          ViewThatFits(in: .vertical) {
+            VStack(spacing: Tokens.Space.space2) {
+              note(.pickPhotoUnread)
+              retry
+              chooseButton
             }
-            .fixedSize()
+            HStack(spacing: Tokens.Space.space4) {
+              retry
+              chooseButton
+            }
           }
         }
-        Spacer(minLength: 0)
       }
-      .frame(height: space.size.height)
     }
   }
 
-  private var mark: EmptyPhotoFrame.Mark {
+  private var chooseButton: some View {
+    WideButton(
+      title: Text(.recordPick), kind: .quiet, icon: .photos, fitsTitle: true, singleLine: true,
+      action: choose
+    )
+    .accessibilityIdentifier("record.dish.choosePhoto")
+  }
+
+  private var retry: some View {
+    InkTextButton(title: Text(.cameraRetry), action: readAgain)
+      .fixedSize()
+      .accessibilityIdentifier("record.dish.readPhotoAgain")
+  }
+
+  private var mark: EmptyPhotoFrameMark {
     switch wait {
     case nil: .photo
     case .loading: .loading(frozen: freezesMotion)
@@ -62,6 +69,7 @@ struct DishCardPhotoChoice: View {
     Text(words)
       .textStyle(Tokens.Typography.footnote)
       .foregroundStyle(.inkSecondary)
+      .multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
   }
 }

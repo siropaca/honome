@@ -82,6 +82,17 @@ const lunch = mealSample({
 })
 const trip = [breakfast, night, dinner, lunch]
 
+/** The trip after 外す on its first dish. */
+const tripLeftOut = [
+  {
+    ...breakfast,
+    dishes: breakfast.dishes.filter(({ id }) => id !== 'pick-breakfast-1'),
+  },
+  night,
+  dinner,
+  lunch,
+]
+
 /** The two photos of the café, which are to be a meal of their own. */
 const cafe = lunch.dishes.slice(0, 2).map(({ id }) => id)
 
@@ -261,8 +272,7 @@ interface PickScene {
   readonly addsToMeal?: 'found' | 'asked'
   /** The meal of the photos whose day is not known. */
   readonly undated?: string
-  /** The dishes left out, and those recorded already. */
-  readonly leftOut?: readonly string[]
+  /** The dishes recorded already. */
   readonly recorded?: readonly string[]
   /** Each dish that looks like another, with the other. */
   readonly similar?: Readonly<Record<string, string>>
@@ -416,7 +426,7 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   ),
   'trip-writing': { meals: trip, writing: 'pick-breakfast-1' },
   'left-out-menu': { meals: trip },
-  'left-out': { meals: trip, leftOut: ['pick-breakfast-1'] },
+  'left-out': { meals: tripLeftOut },
   loading,
   'loading-ask': { ...loading, asksToSaveWithout: true },
   unread,
@@ -529,6 +539,8 @@ interface PickLibrary {
   readonly chosen: readonly SamplePhoto[]
   /** Those beside them. */
   readonly beside?: readonly SamplePhoto[]
+  /** All of them in the order of the library, when some between them are not chosen. */
+  readonly among?: readonly SamplePhoto[]
   /**
    * The part of 日々 it opens over, by its name below, or the page of the photos chosen before. The
    * paper of a dish's card without either.
@@ -543,6 +555,11 @@ const fromDays = 'pick-from-days'
 export const pickLibraries: Readonly<Record<string, PickLibrary>> = {
   'library-one': { chosen: [photos.toast], over: fromDays },
   'library-many': { chosen: shots(trip), over: fromDays },
+  'library-left-out': {
+    chosen: shots(tripLeftOut),
+    among: shots(trip),
+    page: 'left-out',
+  },
   'library-cloud': {
     chosen: [...shots([read]), photos.yogurt, photos.tea],
     over: fromDays,

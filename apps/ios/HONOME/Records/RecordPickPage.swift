@@ -368,7 +368,6 @@ struct RecordPickPage: View {
         },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
         next: state.next(after: dish.id).map { next in { actions.focusName(next, true) } },
-        putBack: { actions.putBack(dish.id) },
         showRecord: { actions.showRecord(dish.id) },
         joinSimilar: { actions.joinSimilar(dish.id) }))
   }

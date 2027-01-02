@@ -276,8 +276,8 @@
         }
         section("PhotoNoteRow") {
           PhotoNoteRow(
-            words: String(localized: .pickLeftOut),
-            action: ("parts.photoNote", .pickPutBack, {})
+            words: String(localized: .pickRecorded),
+            action: ("parts.photoNote", .pickShowRecord, {})
           ) {
             let side = PhotoNoteRow<EmptyView>.leadSide
             PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
@@ -295,11 +295,7 @@
         section("DishCardPhotoChoice") {
           ForEach([nil, .loading, .failed], id: \.self) {
             (wait: DishCardPhotoChoice.Wait?) in
-            GeometryReader { space in
-              DishCardPhotoChoice(wait: wait) {}
-                .frame(height: DishCardPhotoChoice.side(in: space.size.width))
-            }
-            .frame(height: Tokens.EmptyPhotoFrame.side)
+            DishCardPhotoChoice(wait: wait) {}.frame(height: 2 * Tokens.EmptyPhotoFrame.side)
           }
         }
         comparison("MealHeading") { _ in
@@ -483,7 +479,7 @@
   private struct NameSample: UIViewRepresentable {
     func makeUIView(context: Context) -> DishNameField {
       let field = DishNameField()
-      field.configure(placeholder: .writeAsk, returnKey: .done)
+      field.configure(placeholder: .dishNameAdd, returnKey: .done)
       field.isEditable = false
       field.isSelectable = false
       return field

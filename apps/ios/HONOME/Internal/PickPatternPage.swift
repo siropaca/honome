@@ -24,7 +24,7 @@
         behind(library)
           .sheet(isPresented: $choosing) {
             PickLibraryStandIn(
-              photos: Self.photos(around: library.chosen + (library.beside ?? [])),
+              photos: Self.photos(around: library.among ?? library.chosen + (library.beside ?? [])),
               chosen: library.chosen
             )
             .interactiveDismissDisabled()
@@ -54,8 +54,7 @@
           focusName: { sample.focus($0, $1) },
           enlarge: { sample.enlarged = $0 },
           arrange: { sample.arrange($0, dish: $1) },
-          leaveOut: { sample.change($0) { $0.standing = .leftOut } },
-          putBack: { sample.change($0) { $0.standing = .chosen } },
+          leaveOut: { sample.leaveOut($0) },
           joinSimilar: { sample.askToJoin($0) },
           takeApart: { sample.askToTakeApart($0) },
           confirmArrangement: { sample.confirmed($0) },
@@ -119,6 +118,8 @@
     let chosen: [String]
     /// The photos beside those chosen.
     let beside: [String]?
+    /// All of them in the library's order, when some between them are not chosen.
+    let among: [String]?
     let over: String?
     /// The page of the photos chosen before, which it opens over again.
     let page: String?
@@ -135,7 +136,6 @@
     enum AddsToMeal: String, Decodable { case found, asked }
     let addsToMeal: AddsToMeal?
     let undated: String?
-    let leftOut: [String]?
     let recorded: [String]?
     /// Each dish that looks like another, with the other.
     let similar: [String: String]?
@@ -174,6 +174,7 @@
     }
     var pageShown = false
     var arrangementShown = false
+    private var leftOut: Set<UUID> = []
     private let scene: PickScene
     private let keys: [String: UUID]
     private let photos = DaysFixturePhotos()
@@ -222,7 +223,18 @@
 
     private func snapshot(_ fixture: StageSixArrangeFixture) -> ArrangeMealSnapshot? {
       let all = fixture.snapshot(content: scene.content, key: key, image: photos.load)
-      guard let all, let addsToMeal = scene.addsToMeal else { return all }
+      guard let all else { return nil }
+      guard let addsToMeal = scene.addsToMeal else {
+        return .init(
+          meal: withoutLeftOut(all.meal),
+          neighbors: all.neighbors.compactMap { neighbor in
+            let meal = withoutLeftOut(neighbor.meal)
+            guard !meal.dishes.isEmpty else { return nil }
+            return .init(
+              side: neighbor.side, meal: meal, asksForPlace: neighbor.asksForPlace,
+              recorded: neighbor.recorded)
+          }, leaving: all.leaving, names: all.names)
+      }
       // What is recorded already stays where it is, so only the photos chosen are here.
       let chosen = Set(state.chosen.map(\.id))
       return .init(
@@ -231,6 +243,12 @@
           dishes: all.meal.dishes.filter { chosen.contains($0.id) }),
         neighbors: addsToMeal == .found ? all.neighbors : [],
         leaving: addsToMeal == .found ? .all : .none, names: all.names)
+    }
+
+    private func withoutLeftOut(_ meal: ArrangeMealSnapshot.Meal) -> ArrangeMealSnapshot.Meal {
+      .init(
+        id: meal.id, place: meal.place, placeKind: meal.placeKind,
+        dishes: meal.dishes.filter { !leftOut.contains($0.id) })
     }
 
     private static func meal(
@@ -266,8 +284,7 @@
                 id: UUID(), image: image(.init(id: $0, state: .ready, aspectRatio: 1)))
             },
             name: dish.name ?? "",
-            standing: scene.leftOut?.contains(dish.id) == true
-              ? .leftOut : scene.recorded?.contains(dish.id) == true ? .recorded : .chosen,
+            standing: scene.recorded?.contains(dish.id) == true ? .recorded : .chosen,
             similar: scene.similar?[dish.id].flatMap { other in
               meal.dishes.first { $0.id == other }.map(print)
             })
@@ -279,7 +296,7 @@
     /// Whether × has something to lose besides the photos chosen.
     var changed: Bool {
       scene.outcome != nil
-        || state.meals.flatMap(\.dishes).contains { !$0.name.isEmpty || $0.standing == .leftOut }
+        || state.meals.flatMap(\.dishes).contains { !$0.name.isEmpty }
     }
 
     func askToSaveWithout() { state.asksToSaveWithout = !state.unread.isEmpty }
@@ -313,6 +330,18 @@
         default: break
         }
       }
+    }
+
+    func leaveOut(_ id: UUID) {
+      leftOut.insert(id)
+      for meal in state.meals.indices {
+        state.meals[meal].dishes.removeAll { $0.id == id }
+        for dish in state.meals[meal].dishes.indices
+        where state.meals[meal].dishes[dish].similar?.id == id {
+          state.meals[meal].dishes[dish].similar = nil
+        }
+      }
+      state.meals.removeAll { $0.dishes.isEmpty }
     }
 
     func rename(_ id: UUID, to name: String) { change(id) { $0.name = name } }

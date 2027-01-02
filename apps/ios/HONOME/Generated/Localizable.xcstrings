@@ -2212,6 +2212,17 @@
         }
       }
     },
+    "pick.change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像を変更"
+          }
+        }
+      }
+    },
     "pick.freshOn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2245,17 +2256,6 @@
         }
       }
     },
-    "pick.leftOut" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この写真は記録しません"
-          }
-        }
-      }
-    },
     "pick.loading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2274,17 +2274,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "枚目を読み込んでいます"
-          }
-        }
-      }
-    },
-    "pick.needBack" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "外した写真を戻すと、保存できるようになります"
           }
         }
       }
@@ -2329,17 +2318,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真を読み込めませんでした"
-          }
-        }
-      }
-    },
-    "pick.putBack" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻す"
           }
         }
       }
@@ -4177,17 +4155,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "の食事に足す"
-          }
-        }
-      }
-    },
-    "write.ask" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "何を口にしましたか？"
           }
         }
       }

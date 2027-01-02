@@ -26,7 +26,7 @@ struct RecordPickPageState {
   }
 
   struct Dish: Identifiable {
-    enum Standing { case chosen, leftOut, recorded }
+    enum Standing { case chosen, recorded }
 
     /// Its photo. The name is the draft's own, below.
     let print: RecordMealPrint
@@ -76,7 +76,7 @@ struct RecordPickPageState {
   enum ArrangeFrom { case line, title }
 
   enum Alert {
-    /// × was pressed with something written, chosen, divided or left out.
+    /// × was pressed with something written, chosen or divided.
     case discard
     /// Nothing was recorded. The page keeps what it holds, also when it is closed.
     case saveFailed
@@ -107,9 +107,7 @@ struct RecordPickPageState {
   /// Why 保存 cannot be pressed, and what makes it so.
   var need: LocalizedStringResource? {
     if canSave { return nil }
-    if !unread.isEmpty { return .pickNeedRead }
-    let leftOut = meals.contains { $0.dishes.contains { $0.standing == .leftOut } }
-    return leftOut ? .pickNeedBack : .pickNeedOther
+    return unread.isEmpty ? .pickNeedOther : .pickNeedRead
   }
 
   /// The dish whose name is written after this one's.
@@ -130,8 +128,9 @@ struct RecordPickPageActions {
   var changePlace: (UUID) -> Void = { _ in }
   /// The meal, and the dish it was asked from.
   var arrange: (UUID, UUID?) -> Void = { _, _ in }
+  /// Takes the dish off the page. Its photo can be chosen again, as one not chosen in
+  /// iOS's picker, and comes back without the name written.
   var leaveOut: (UUID) -> Void = { _ in }
-  var putBack: (UUID) -> Void = { _ in }
   var showRecord: (UUID) -> Void = { _ in }
   var joinSimilar: (UUID) -> Void = { _ in }
   var takeApart: (UUID) -> Void = { _ in }

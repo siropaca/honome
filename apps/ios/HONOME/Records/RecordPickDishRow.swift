@@ -33,7 +33,6 @@ struct RecordPickDishRow: View {
     var markedNameChanged: (String?) -> Void = { _ in }
     /// Goes to the name of the next dish.
     var next: (() -> Void)?
-    var putBack: () -> Void = {}
     var showRecord: () -> Void = {}
     var joinSimilar: () -> Void = {}
   }
@@ -68,11 +67,6 @@ struct RecordPickDishRow: View {
           }
         }
       }
-    case .leftOut:
-      PhotoNoteRow(
-        words: String(localized: .pickLeftOut),
-        action: ("pick.putBack", .pickPutBack, actions.putBack)
-      ) { small(dish.print).opacity(Tokens.Opacity.disabled) }
     case .recorded:
       PhotoNoteRow(
         words: String(localized: .pickRecorded),

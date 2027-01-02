@@ -77,7 +77,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var caretUpdate: Task<Void, Never>?
   private var isWrittenCard: Bool { request.mealMemo == nil && selectedPrint?.photoAbsent == true }
   private var offersPhoto: Bool { isWrittenCard && request.choosePhoto != nil }
-  private var splitsWrittenCard: Bool { book && isWrittenCard }
+  /// Without a photo to go on the left page, the card is written over both.
+  private var splitsWrittenCard: Bool { book && isWrittenCard && !offersPhoto }
   private var fadesTravel: Bool {
     appearance.reduced || isWrittenCard || (book && request.mealMemo != nil)
   }
@@ -253,6 +254,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
 
   private func setWrittenCardContentAlpha(_ alpha: CGFloat) {
     paper.alpha = alpha
+    photoChoice.view.alpha = photoChoice.view.superview === moving ? alpha : 1
     stamps.view.alpha = stamps.view.superview === moving ? alpha : 1
   }
 
@@ -374,7 +376,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let memoLine = memoLineHeight()
     let bodyScale = Tokens.Typography.body.scale(at: appearance.textSize)
     let memoLines: CGFloat =
-      writing ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3) : (isBook || isWrittenCard ? 3 : 2)
+      writing
+      ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3)
+      : (isBook || (isWrittenCard && !offersPhoto) ? 3 : 2)
     let memoFloor = memoLine * memoLines
     let nameHeight = name.measuredHeight(width: column, lineHeight: nameLine)
     let memoHeight = max(memoFloor, memo.measuredHeight(width: column, lineHeight: memoLine))
@@ -391,15 +395,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let fold =
       posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
-    let visiblePhoto: CGFloat
-    if isWrittenCard {
-      visiblePhoto = 0
-    } else if isBook {
-      visiblePhoto = size.height
-    } else {
-      visiblePhoto = max(
-        0, min(maxPhoto, bottom - (writing ? 0 : foot) - minimumWords - squeeze, fold))
-    }
+    /// The place of the photo, also when the dish has none yet.
+    let photoFoot =
+      isBook
+      ? size.height
+      : max(0, min(maxPhoto, bottom - (writing ? 0 : foot) - minimumWords - squeeze, fold))
+    let visiblePhoto = isWrittenCard ? 0 : photoFoot
     photoFrame = CGRect(x: 0, y: 0, width: photographWidth, height: visiblePhoto)
     photo.view.bounds = CGRect(origin: .zero, size: photoFrame.size)
     photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
@@ -412,11 +413,21 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       start = isBook ? top : visiblePhoto
     }
     var y = start + overName
-    photoChoice.view.isHidden = !offersPhoto
+    photoChoice.view.isHidden = true
     if offersPhoto {
-      let side = DishCardPhotoChoice.side(in: column)
-      photoChoice.view.frame = CGRect(x: inset, y: y, width: column, height: side)
-      y += side + Tokens.Space.space4
+      let page: UIView = isBook ? moving : words
+      if photoChoice.view.superview !== page { page.addSubview(photoChoice.view) }
+      let foot =
+        isBook ? (writing ? bottom - margin : size.height - max(safe.bottom, margin)) : photoFoot
+      let height = foot - y
+      if height >= DishCardPhotoChoice.leastHeight(at: appearance.textSize) {
+        photoChoice.view.isHidden = false
+        photoChoice.view.frame = CGRect(
+          x: isBook ? margin : inset, y: y,
+          width: isBook ? photographWidth - 2 * margin : column, height: height)
+      }
+      // Where the name is under a photo too, also while there is no room for the frame.
+      if !isBook { y = max(start, photoFoot) + overName }
     }
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     y += nameHeight + ruleTop
@@ -616,9 +627,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       request.photoPicked
       ? appearance.apply(
         WideButton(
-          title: Text(.pickAgain), kind: .photo, fitsTitle: true, singleLine: true,
+          title: Text(.pickChange), kind: .photo, fitsTitle: true, singleLine: true,
           action: choose
-        ).accessibilityIdentifier("record.dish.pickAgain"))
+        ).accessibilityIdentifier("record.dish.changePhoto"))
       : AnyView(EmptyView())
     refreshStamps()
     refreshButtons()

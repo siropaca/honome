@@ -384,8 +384,7 @@ export const copy = {
   write: {
     /** Over the field, as 種類 will be beside its own. */
     name: '名前',
-    ask: '何を口にしましたか？',
-    /** Under it. Names any shop has, no product's. */
+    /** Under the field. Names any shop has, no product's. */
     example: '例: だし巻き、本日のブレンド、純米吟醸',
     /** Over 保存, until there is a name. */
     need: '名前を入れると、保存できるようになります',
@@ -408,9 +407,6 @@ export const copy = {
     again: '再選択',
     /** In the menu of a dish. Nothing is recorded yet, so not 記録から外す. */
     leaveOut: '外す',
-    /** In place of a dish left out, with the way back. */
-    leftOut: 'この写真は記録しません',
-    putBack: '戻す',
     /** A photo that is a dish already. It is not recorded again. */
     recorded: 'この写真はもう記録しています',
     showRecord: '記録を見る',
@@ -439,12 +435,13 @@ export const copy = {
     saveWithoutCount: '枚を外して保存しますか？',
     saveWithoutYes: '外して保存',
     /** Above 保存, while no photo of the page can be recorded. */
-    needBack: '外した写真を戻すと、保存できるようになります',
     needOther: 'どの写真も、もう記録しています',
     needRead: '写真を読み込めると、保存できるようになります',
     /** Under 保存できませんでした. What the page holds stays on the iPhone. */
     saveFailedNote:
       'iPhone の空き容量が足りません。閉じても、選んだ写真と入力した内容は消えません。空きを作ってから、もう一度お試しください。',
+    /** Over a photo chosen on the card of a dish that had none: another in its place (作り手の指示、2027-01-02). */
+    change: '画像を変更',
     /** On the card of a dish without a photo, when the one chosen did not come. */
     photoUnread: '写真を読み込めませんでした',
     /** Under a photo opened large: to the next one, and out of the last. */
