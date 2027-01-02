@@ -150,7 +150,7 @@ final class RecordArrangementTests: XCTestCase {
     tap("record.meal.open", in: app)
     tap("record.meal.title", in: app)
     XCTAssertTrue(waitFor(timeout: 8) { title.exists && title.label == later })
-    tap("days.review.mealMore", in: app)
+    touchMealMenuUnderBar(in: app)
     tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
@@ -172,6 +172,18 @@ final class RecordArrangementTests: XCTestCase {
 
     tap(app.tabButton(HONOMEApp.tabNames[0]))
     XCTAssertTrue(waitFor(timeout: 8) { title.exists && title.label == earlier })
+  }
+
+  /// A SwiftUI stack puts its bar over the page, so the meal menu has to be reached through it.
+  func testMealMenuOpensByTouchFromAnotherTab() {
+    let app = launch(fixture: UUID().uuidString, flags: ["-record-test-arrangement-neighbor"])
+    let library = HONOMEApp.tabNames[1]
+    XCTAssertTrue(app.waitForTab(library))
+    tap(app.tabButton(library))
+    tap("record.meal.open", in: app)
+    tap("record.meal.title", in: app)
+    touchMealMenuUnderBar(in: app)
+    XCTAssertTrue(waitFor(timeout: 8) { mealMenuRow("record.arrange.open", in: app) != nil })
   }
 
   func testFullStorageKeepsTheSheetAndDoesNotSplitTheMeal() {
@@ -223,6 +235,20 @@ final class RecordArrangementTests: XCTestCase {
       waitFor(timeout: 12) { button.exists && button.isHittable && button.isEnabled },
       button.debugDescription)
     button.tap()
+  }
+
+  /// The bar of a SwiftUI stack hides the menu from `isHittable`, though a finger reaches it.
+  private func touchMealMenuUnderBar(in app: XCUIApplication) {
+    let more = app.buttons["days.review.mealMore"]
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    var last = CGRect.null
+    XCTAssertTrue(
+      waitFor(timeout: 8) {
+        let frame = more.frame
+        defer { last = frame }
+        return frame == last
+      })
+    more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 
   private func options(_ prefix: String, in app: XCUIApplication) -> XCUIElementQuery {
