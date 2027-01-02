@@ -40,7 +40,7 @@ struct RecordPlaceLine: View {
         }
       }
       .frame(minHeight: Tokens.Touch.touchLeast)
-      if change != nil, let note {
+      if let note {
         Text(note)
           .textStyle(Tokens.Typography.caption)
           .foregroundStyle(.inkSecondary)

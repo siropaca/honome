@@ -25,6 +25,9 @@ struct ArrangeMealSnapshot: Identifiable {
     let side: Side
     let meal: Meal
     let asksForPlace: Bool
+    /// It is recorded, while the meal arranged is not yet. It takes the dishes in, and keeps its
+    /// place.
+    var recorded = false
     var id: UUID { meal.id }
   }
 
@@ -53,6 +56,9 @@ struct ArrangeMealSnapshot: Identifiable {
   var leaving = Leaving.some
   let names: ([UUID]) -> Names
   var id: UUID { meal.id }
+  /// Those it can be made one with. Two meals recorded before are not put together from the photos
+  /// going into one of them.
+  var mergeable: [Neighbor] { neighbors.filter { leaving != .all || !$0.recorded } }
 }
 
 struct ArrangeMealStart {
@@ -154,7 +160,7 @@ struct ArrangeMeal: View {
   }
 
   private var hasPanel: Bool {
-    selection.scope != .none || !snapshot.neighbors.isEmpty
+    selection.scope != .none || !snapshot.mergeable.isEmpty
   }
 
   private var large: Bool { Tokens.Typography.body.scale(at: textSize) > 1.3 }

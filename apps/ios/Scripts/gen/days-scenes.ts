@@ -200,6 +200,7 @@ function fixtureSurface(records: Partial<Records>, start?: DaysStart) {
 function fixtureArrangement(
   records: Partial<Records>,
   start = records.arranging,
+  recorded: ReadonlySet<string> = new Set(),
 ) {
   if (!start) return undefined
   const arrangement = openArrangement(
@@ -230,7 +231,11 @@ function fixtureArrangement(
     return meal
       ? {
           id: mealKey(meal),
-          asksForPlace: placesToChoose(arrangement, meal).length > 0,
+          // A meal recorded before keeps its place.
+          asksForPlace:
+            !recorded.has(mealKey(meal)) &&
+            placesToChoose(arrangement, meal).length > 0,
+          recorded: recorded.has(mealKey(meal)) || undefined,
         }
       : undefined
   }
@@ -454,23 +459,32 @@ export function stageEightFixtures() {
       ),
     ),
     picks: Object.fromEntries(
-      Object.entries(pickScenes).map(([name, { meals, ...pick }]) => {
-        const records = { past: meals, arranging: pick.arranging }
-        return [
-          name,
-          {
-            ...pick,
-            content: scene({ past: meals }),
-            arranging: fixtureArrangement(records),
-            arrangements: Object.fromEntries(
-              meals.map((meal) => [
-                mealKey(meal),
-                fixtureArrangement(records, { mealId: mealKey(meal) }),
-              ]),
-            ),
-          },
-        ]
-      }),
+      Object.entries(pickScenes).map(
+        ([name, { meals, beside = [], ...pick }]) => {
+          const past = [...meals, ...beside]
+          const records = { past, arranging: pick.arranging }
+          const recorded = new Set(beside.map(mealKey))
+          return [
+            name,
+            {
+              ...pick,
+              content: scene({ past }),
+              recordedBeside: beside.length ? [...recorded] : undefined,
+              arranging: fixtureArrangement(records, pick.arranging, recorded),
+              arrangements: Object.fromEntries(
+                meals.map((meal) => [
+                  mealKey(meal),
+                  fixtureArrangement(
+                    records,
+                    { mealId: mealKey(meal) },
+                    recorded,
+                  ),
+                ]),
+              ),
+            },
+          ]
+        },
+      ),
     ),
     libraries: Object.fromEntries(
       Object.entries(pickLibraries).map(

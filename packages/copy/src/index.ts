@@ -324,6 +324,8 @@ export const copy = {
     /** Which of the two each is, under its place. */
     before: '前の食事',
     after: '次の食事',
+    /** Beside one recorded before, opened from photos that are not recorded yet. */
+    recorded: 'もう記録しています',
     merge: 'まとめる',
     split: '新しい食事に分ける',
     moveBefore: '前の食事に移す',
@@ -417,6 +419,8 @@ export const copy = {
     /** Under the place of today's meal, for photos without a date. */
     undated:
       '撮った日が分からないため、今日の食事になります。別の日の食事には、その食事の「品を足す」から追加できます。',
+    /** The same where they go into いまの食事. */
+    undatedNow: '撮った日が分からないため、いまの食事に入ります。',
     /** After the number of photos still coming from iCloud. */
     loading: '枚を読み込んでいます',
     /** After the number of photos that did not come. */
@@ -426,15 +430,23 @@ export const copy = {
     unreadOne: '枚目を読み込めませんでした',
     /** Beside the count, while those photos are further down the page. */
     seeUnread: '見る',
-    /** Before the number of photos to save without: those that did not come, or are still coming. */
+    /**
+     * Before the number of photos to save without: those that did not come, or those not here yet
+     * while any is still coming.
+     */
     saveWithoutAsk: '読み込めなかった',
-    saveWithoutWaitingAsk: '読み込み中の',
+    saveWithoutWaitingAsk: 'まだ読み込めていない',
     saveWithoutCount: '枚を外して保存しますか？',
     saveWithoutYes: '外して保存',
     /** Above 保存, while no photo of the page can be recorded. */
     needBack: '外した写真を戻すと、保存できるようになります',
     needOther: 'どの写真も、もう記録しています',
     needRead: '写真を読み込めると、保存できるようになります',
+    /** Under 保存できませんでした. What the page holds stays on the iPhone. */
+    saveFailedNote:
+      'iPhone の空き容量が足りません。閉じても、選んだ写真と入力した内容は消えません。空きを作ってから、もう一度お試しください。',
+    /** On the card of a dish without a photo, when the one chosen did not come. */
+    photoUnread: '写真を読み込めませんでした',
     /** Under a photo opened large: to the next one, and out of the last. */
     next: '次へ',
     last: '閉じる',

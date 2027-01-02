@@ -830,6 +830,7 @@ export function stageMenuControls(stage: number, route: string) {
     switch (route) {
       case '/days/pick-menu':
       case '/days/pick-evening-menu':
+      case '/days/pick-now-menu':
         return { entry: 'record.add', row: 'record.pick' }
       case '/days/pick-evening-add':
         return {

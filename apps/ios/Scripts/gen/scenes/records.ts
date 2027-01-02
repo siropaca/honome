@@ -169,6 +169,8 @@ export interface Records {
     readonly discarding?: boolean
     /** The photo just chosen on it, for a dish recorded without one. */
     readonly picked?: SamplePhoto
+    /** The photo chosen on it is still coming, did not come, or is a dish already. */
+    readonly refused?: 'loading' | 'failed' | 'recorded'
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null

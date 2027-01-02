@@ -142,7 +142,8 @@ struct RecordWritePage: View {
 
   private var placeLine: some View {
     RecordPlaceLine(
-      id: "write.place", place: state.place, note: state.placeNote, freezesMotion: freezesMotion,
+      id: "write.place", place: state.place,
+      note: state.meal.canChangePlace ? state.placeNote : nil, freezesMotion: freezesMotion,
       change: state.meal.canChangePlace ? actions.changePlace : nil)
   }
 
@@ -212,34 +213,23 @@ struct RecordWritePage: View {
     }
   }
 
-  /// Uses the window of this draft so a second scene cannot receive its alert.
   private func present(_ alert: RecordWritePageState.Alert) async {
-    while !Task.isCancelled {
-      if var host = accountWindow?.window?.rootViewController {
-        while let next = host.presentedViewController { host = next }
-        if !host.isBeingPresented, !host.isBeingDismissed, host.transitionCoordinator == nil,
-          !(host is UIAlertController)
-        {
-          let notice =
-            switch alert {
-            case .discard:
-              KeptWordsAlert.discard(
-                title: .writeDiscardAsk, continueTitle: .writeDiscardNo, resume: actions.resume,
-                discard: actions.discard)
-            case .saveFailed:
-              KeptWordsAlert.failed(
-                words: state.name, message: .dishFailedNote, retry: actions.retry,
-                copyFailed: actions.copyFailed, close: actions.discard)
-            case .discardFailed:
-              KeptWordsAlert.discardFailed(resume: actions.resume, close: actions.keepDraftAndClose)
-            case .tooLong:
-              KeptWordsAlert.tooLong(words: state.name, resume: actions.resume)
-            }
-          host.present(notice, animated: !freezesMotion)
-          return
-        }
+    let notice =
+      switch alert {
+      case .discard:
+        KeptWordsAlert.discard(
+          title: .writeDiscardAsk, continueTitle: .writeDiscardNo, resume: actions.resume,
+          discard: actions.discard)
+      case .saveFailed:
+        KeptWordsAlert.failed(
+          words: state.name, message: .dishFailedNote, retry: actions.retry,
+          copyFailed: actions.copyFailed, close: actions.discard)
+      case .discardFailed:
+        KeptWordsAlert.discardFailed(resume: actions.resume, close: actions.keepDraftAndClose)
+      case .tooLong:
+        KeptWordsAlert.tooLong(words: state.name, resume: actions.resume)
       }
-      do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
-    }
+    await KeptWordsAlert.present(
+      notice, in: { accountWindow?.window }, animated: !freezesMotion)
   }
 }

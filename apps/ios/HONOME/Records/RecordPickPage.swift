@@ -11,6 +11,7 @@ struct RecordPickPage: View {
   var startMeal: UUID?
   var freezesMotion = false
   var shown: () -> Void = {}
+  @Environment(\.accountWindow) private var accountWindow
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.dynamicTypeSize) private var textSize
@@ -118,6 +119,9 @@ struct RecordPickPage: View {
       cancelID: "pick.saveWithout.no", confirmTitle: Text(.pickSaveWithoutYes),
       confirmID: "pick.saveWithout.yes", confirm: { actions.saveWithout(true) }
     )
+    .task(id: state.alert) {
+      if let alert = state.alert { await present(alert) }
+    }
     .onChange(of: state.arrangement?.operation, initial: true) {
       if let arrangement = state.arrangement { asked = arrangement }
     }
@@ -284,10 +288,26 @@ struct RecordPickPage: View {
     }
   }
 
+  private func present(_ alert: RecordPickPageState.Alert) async {
+    let notice =
+      switch alert {
+      case .discard:
+        KeptWordsAlert.discard(
+          title: .writeDiscardAsk, continueTitle: .writeDiscardNo, resume: actions.resume,
+          discard: actions.discard)
+      case .saveFailed:
+        KeptWordsAlert.failed(
+          message: .pickSaveFailedNote, keepsDraft: true, retry: actions.save,
+          close: actions.keepDraftAndClose)
+      }
+    await KeptWordsAlert.present(
+      notice, in: { accountWindow?.window }, animated: !freezesMotion)
+  }
+
   private var saveWithoutTitle: Text {
     Text(
       verbatim: String(
-        localized: state.failed > 0 ? .pickSaveWithoutAsk : .pickSaveWithoutWaitingAsk)
+        localized: state.loading > 0 ? .pickSaveWithoutWaitingAsk : .pickSaveWithoutAsk)
         + RecordWords.count(state.unread.count, .pickSaveWithoutCount))
   }
 

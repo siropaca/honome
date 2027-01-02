@@ -8,6 +8,7 @@
     struct Neighbor: Decodable {
       let id: String
       let asksForPlace: Bool
+      let recorded: Bool?
     }
 
     struct Name: Decodable {
@@ -43,7 +44,7 @@
           guard let neighbor, let other = content.meal(id: neighbor.id)?.1 else { return nil }
           return .init(
             side: side, meal: makeMeal(other, key: key, image: image),
-            asksForPlace: neighbor.asksForPlace)
+            asksForPlace: neighbor.asksForPlace, recorded: neighbor.recorded == true)
         }
       let fixtureNames = names.map { (name: $0.name, dishes: Set($0.dishes.map(key))) }
       return .init(meal: meal, neighbors: neighbors) { selected in

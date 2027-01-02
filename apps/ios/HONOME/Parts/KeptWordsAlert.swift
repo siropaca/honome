@@ -17,9 +17,11 @@ enum KeptWordsAlert {
     return alert
   }
 
+  /// `keepsDraft`: closing loses nothing, so there is nothing to copy either.
   static func failed(
-    words: String, message: LocalizedStringResource, retry: @escaping () -> Void,
-    copyFailed: @escaping () -> Void, close: @escaping () -> Void
+    words: String = "", message: LocalizedStringResource, keepsDraft: Bool = false,
+    retry: @escaping () -> Void, copyFailed: @escaping () -> Void = {},
+    close: @escaping () -> Void
   ) -> UIAlertController {
     let alert = make(.dishFailed, message)
     addAction(to: alert, .dishFailedAgain, preferred: true, retry)
@@ -28,7 +30,12 @@ enum KeptWordsAlert {
         to: alert, .dishFailedCopy, words: words, id: "record.words.copyAndClose",
         failed: copyFailed, copied: close)
     }
-    addAction(to: alert, .dishFailedClose, style: .destructive, id: "record.words.close", close)
+    if keepsDraft {
+      addAction(
+        to: alert, .dishDiscardFailedClose, style: .cancel, id: "record.words.keepDraft", close)
+    } else {
+      addAction(to: alert, .dishFailedClose, style: .destructive, id: "record.words.close", close)
+    }
     return alert
   }
 
@@ -48,6 +55,25 @@ enum KeptWordsAlert {
       to: alert, .dishCopyAll, words: words, id: "record.words.copyAll", preferred: true,
       failed: resume, copied: resume)
     return alert
+  }
+
+  /// Shows it over whatever the window has up, once that has settled. Of this window only, so a
+  /// second scene cannot receive it.
+  static func present(
+    _ alert: UIAlertController, in window: @escaping () -> UIWindow?, animated: Bool
+  ) async {
+    while !Task.isCancelled {
+      if var host = window()?.rootViewController {
+        while let next = host.presentedViewController { host = next }
+        if !host.isBeingPresented, !host.isBeingDismissed, host.transitionCoordinator == nil,
+          !(host is UIAlertController)
+        {
+          host.present(alert, animated: animated)
+          return
+        }
+      }
+      do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+    }
   }
 
   static func make(

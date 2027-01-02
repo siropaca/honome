@@ -3,16 +3,18 @@ import SwiftUI
 
 /// Holds the place where a print or a written name will appear.
 struct EmptyPhotoFrame: View {
+  enum Mark {
+    case photo
+    /// The photo for it is coming. Frozen for the patterns.
+    case loading(frozen: Bool)
+    case failed
+  }
+
   var width = Tokens.EmptyPhotoFrame.side
+  var mark = Mark.photo
 
   var body: some View {
-    let symbolSide = (width * Tokens.EmptyPhotoFrame.symbolShare).rounded()
-    Image(.logoSymbol)
-      .resizable()
-      .renderingMode(.template)
-      .scaledToFit()
-      .frame(width: symbolSide, height: symbolSide)
-      .foregroundStyle(.rule)
+    symbol
       .frame(width: width, height: width)
       .background {
         Corners().stroke(
@@ -20,6 +22,21 @@ struct EmptyPhotoFrame: View {
           style: StrokeStyle(
             lineWidth: Tokens.EmptyPhotoFrame.cornerWidth, lineCap: .round, lineJoin: .round))
       }
+  }
+
+  @ViewBuilder private var symbol: some View {
+    switch mark {
+    case .photo:
+      let side = (width * Tokens.EmptyPhotoFrame.symbolShare).rounded()
+      Image(.logoSymbol)
+        .resizable()
+        .renderingMode(.template)
+        .scaledToFit()
+        .frame(width: side, height: side)
+        .foregroundStyle(.rule)
+    case .loading(let frozen): Spinner(staticFixture: frozen)
+    case .failed: HonomeIcon(.photoOff, size: .row).foregroundStyle(.inkSecondary)
+    }
   }
 
   private nonisolated struct Corners: Shape {

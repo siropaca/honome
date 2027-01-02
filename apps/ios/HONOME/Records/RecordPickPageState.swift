@@ -75,6 +75,13 @@ struct RecordPickPageState {
   /// Where a meal's 「品をまとめる・分ける」 opens from. Stage 8 compares the two; one stays.
   enum ArrangeFrom { case line, title }
 
+  enum Alert {
+    /// × was pressed with something written, chosen, divided or left out.
+    case discard
+    /// Nothing was recorded. The page keeps what it holds, also when it is closed.
+    case saveFailed
+  }
+
   /// Newest first.
   var meals: [Meal]
   var arrangeFrom = ArrangeFrom.line
@@ -85,6 +92,7 @@ struct RecordPickPageState {
   var unread: [Unread] = []
   /// 保存 was pressed with photos that have not been read.
   var asksToSaveWithout = false
+  var alert: Alert?
   /// Asks before dishes become one, or one goes back to those it was.
   var arrangement: ArrangeConfirmation?
 
@@ -136,5 +144,10 @@ struct RecordPickPageActions {
   /// The answer about the photos that have not been read: save without them, or not yet.
   var saveWithout: (Bool) -> Void = { _ in }
   var dismissNotice: () -> Void = {}
+  /// × asks first, with `alert`, when there is something to lose.
   var close: () -> Void = {}
+  /// The answers to `alert`.
+  var resume: () -> Void = {}
+  var discard: () -> Void = {}
+  var keepDraftAndClose: () -> Void = {}
 }

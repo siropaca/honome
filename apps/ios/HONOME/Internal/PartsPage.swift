@@ -293,11 +293,14 @@
             }
         }
         section("DishCardPhotoChoice") {
-          GeometryReader { space in
-            DishCardPhotoChoice {}
-              .frame(height: DishCardPhotoChoice.side(in: space.size.width))
+          ForEach([nil, .loading, .failed], id: \.self) {
+            (wait: DishCardPhotoChoice.Wait?) in
+            GeometryReader { space in
+              DishCardPhotoChoice(wait: wait) {}
+                .frame(height: DishCardPhotoChoice.side(in: space.size.width))
+            }
+            .frame(height: Tokens.EmptyPhotoFrame.side)
           }
-          .frame(height: Tokens.EmptyPhotoFrame.side)
         }
         comparison("MealHeading") { _ in
           MealHeading(

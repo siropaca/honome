@@ -123,13 +123,9 @@ struct ArrangePanel: View {
   private var mergePanel: some View {
     VStack(alignment: .leading, spacing: 0) {
       panelTitle(.arrangeWholeMeals)
-      ForEach(snapshot.neighbors) { neighbor in
+      ForEach(snapshot.mergeable) { neighbor in
         HStack(spacing: space(Tokens.Space.space3)) {
-          HStack(spacing: Tokens.Space.space1) {
-            ForEach(neighbor.meal.dishes.prefix(large ? 1 : 2)) { dish in
-              ArrangePrint(print: dish.cover, edge: Tokens.Touch.touchLeast)
-            }
-          }
+          prints(of: neighbor)
           VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: neighbor.meal.place)
               .textStyle(Tokens.Typography.name, face: .minchoBold)
@@ -138,6 +134,7 @@ struct ArrangePanel: View {
             Text(neighbor.side == .before ? .arrangeBefore : .arrangeAfter)
               .textStyle(Tokens.Typography.footnote)
               .foregroundStyle(.inkSecondary)
+            if neighbor.recorded { recordedNote }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           textButton(.arrangeMerge, id: "arrange.merge.\(neighbor.side.rawValue)") {
@@ -147,6 +144,21 @@ struct ArrangePanel: View {
         .frame(minHeight: 64)
       }
     }
+  }
+
+  private func prints(of neighbor: ArrangeMealSnapshot.Neighbor) -> some View {
+    HStack(spacing: Tokens.Space.space1) {
+      ForEach(neighbor.meal.dishes.prefix(large ? 1 : 2)) { dish in
+        ArrangePrint(print: dish.cover, edge: Tokens.Touch.touchLeast)
+      }
+    }
+  }
+
+  private var recordedNote: some View {
+    Text(.arrangeRecorded)
+      .textStyle(Tokens.Typography.footnote)
+      .foregroundStyle(.inkSecondary)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   /// Offers the two places when merging requires an explicit choice.
@@ -297,6 +309,13 @@ struct ArrangePanel: View {
           .frame(
             minHeight: Tokens.Typography.caption.lineHeight
               * Tokens.Typography.caption.scale(at: textSize))
+        if neighbor.recorded {
+          HStack(spacing: space(Tokens.Space.space2)) {
+            prints(of: neighbor)
+            recordedNote
+          }
+          .padding(.top, space(Tokens.Space.space1))
+        }
       }
     }
     .frame(minWidth: beside ? moveTileMinimum(neighbor, splits: splits) : 0)

@@ -30,6 +30,9 @@
       let discarding: Bool?
       /// The photo just chosen for a dish recorded without one.
       let picked: String?
+      /// The photo chosen has not come, or is a dish already.
+      enum Refused: String, Decodable { case loading, failed, recorded }
+      let refused: Refused?
     }
 
     var content: DaysContent
@@ -947,6 +950,10 @@
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
         choosePhoto: stage >= 8 && dish.photo.state == .none ? {} : nil,
         photoPicked: fixture?.picked != nil,
+        photoChoiceWait: fixture?.refused == .loading
+          ? .loading : fixture?.refused == .failed ? .failed : nil,
+        notice: fixture?.refused == .recorded ? AppNotice(message: .pickRecorded) : nil,
+        dismissNotice: { [weak self] in self?.card?.notice = nil },
         shown: { [weak self] in self?.firstCardShown = true },
         save: { [weak self] value, _ in
           guard let self, findDish(dish.id) != nil else { return .gone }

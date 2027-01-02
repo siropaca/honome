@@ -1,3 +1,4 @@
+import HONOMEDesign
 import HONOMEStore
 import SwiftUI
 import UIKit
@@ -32,6 +33,12 @@ struct DishCardRequest: Identifiable {
   var choosePhoto: (() -> Void)?
   /// `photo` was chosen on this card. It is the dish's from ✓, and until then can be another.
   var photoPicked = false
+  /// The photo chosen is not here. The card stays as it was before, and can try again.
+  var photoChoiceWait: DishCardPhotoChoice.Wait?
+  var readPhotoAgain: () -> Void = {}
+  /// Over the top of the card, as when the photo chosen is a dish already.
+  var notice: AppNotice?
+  var dismissNotice: () -> Void = {}
   var shown: () -> Void = {}
   var draftChanged: @MainActor (DishCardDraft) async -> Void = { _ in }
   var park: ((DishCardDraft) async -> Bool)?

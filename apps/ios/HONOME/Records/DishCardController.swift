@@ -37,6 +37,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let stamps = UIHostingController(rootView: AnyView(EmptyView()))
   private let cancelButton = UIHostingController(rootView: AnyView(EmptyView()))
   private let doneButton = UIHostingController(rootView: AnyView(EmptyView()))
+  private let toast = UIHostingController(rootView: AnyView(EmptyView()))
   private var overlay: UIHostingController<AnyView>?
   private let zoom = UIButton(type: .system)
   private let zoomMark = UIHostingController(rootView: AnyView(EmptyView()))
@@ -181,6 +182,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     doneButton.safeAreaRegions = []
     mount(cancelButton, in: moving)
     mount(doneButton, in: moving)
+    toast.safeAreaRegions = []
+    mount(toast, in: moving)
     let reader = CameraRegionReader.RegionView(frame: view.bounds)
     reader.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     reader.isUserInteractionEnabled = false
@@ -279,6 +282,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || self.request.photo?.photoAbsent != request.photo?.photoAbsent
       || self.request.photo?.photoVersion != request.photo?.photoVersion
       || self.request.photoPicked != request.photoPicked
+      || self.request.photoChoiceWait != request.photoChoiceWait
+      || self.request.notice != request.notice
       || self.request.photo?.gallery.map(\.photoVersion)
         != request.photo?.gallery.map(\.photoVersion)
       || self.request.mealMemo?.photos != request.mealMemo?.photos
@@ -525,6 +530,24 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     placeButton(cancelButton.view, at: cancel)
     placeButton(doneButton.view, at: done)
+    layoutToast(size: size, top: top)
+  }
+
+  /// Lies over the buttons with a close of its own, except beside the rail.
+  private func layoutToast(size: CGSize, top: CGFloat) {
+    toast.view.isHidden = request.notice == nil
+    for button in [cancelButton, doneButton] {
+      button.view.alpha = request.notice == nil || band ? 1 : 0
+    }
+    guard request.notice != nil else { return }
+    let spread = RecordEditorSpread(size: size, regions: regions, book: book, rail: band)
+    let page = spread.rightEdge - spread.rightStart
+    let width = min(
+      Tokens.Layout.controlMaxWidth, max(1, page - 2 * Tokens.Layout.screenMargin))
+    let height = toast.sizeThatFits(in: CGSize(width: width, height: size.height)).height
+    toast.view.frame = CGRect(
+      x: spread.rightStart + (page - width) / 2, y: top + Tokens.Space.space2, width: width,
+      height: height)
   }
 
   /// Sets the common round hit area or hides a control with no clear placement.
@@ -578,7 +601,17 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     let choose: () -> Void = { [weak self] in self?.choosePhoto() }
     photoChoice.rootView =
-      offersPhoto ? appearance.apply(DishCardPhotoChoice(choose: choose)) : AnyView(EmptyView())
+      offersPhoto
+      ? appearance.apply(
+        DishCardPhotoChoice(
+          wait: request.photoChoiceWait, freezesMotion: request.freezesMotion, choose: choose,
+          readAgain: { [weak self] in self?.request.readPhotoAgain() }))
+      : AnyView(EmptyView())
+    toast.rootView =
+      request.notice.map { notice in
+        appearance.apply(
+          TopToast(notice: notice) { [weak self] in self?.request.dismissNotice() })
+      } ?? AnyView(EmptyView())
     photoAgain.rootView =
       request.photoPicked
       ? appearance.apply(

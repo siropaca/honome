@@ -380,6 +380,10 @@ test('stage 8 fixtures name dishes and pages that exist', () => {
   assert.equal(scenes['/days/pick-unread-after']?.addedCount, 3)
   assert.ok(picks.similar?.addsToMeal)
   assert.ok(picks['loading-ask']?.asksToSaveWithout)
+  // A meal recorded before takes the photos in with its own place.
+  const beside = picks['late-arrange']?.arranging?.before
+  assert.equal(beside?.recorded, true)
+  assert.equal(beside?.asksForPlace, false)
   assert.equal(scenes['/days/pick-card']?.surface, 'dishCard')
   assert.ok(scenes['/days/pick-card-picked']?.cardStart?.picked)
 })

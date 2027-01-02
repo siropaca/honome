@@ -59,9 +59,15 @@
           joinSimilar: { sample.askToJoin($0) },
           takeApart: { sample.askToTakeApart($0) },
           confirmArrangement: { sample.confirmed($0) },
-          save: { sample.askToSaveWithout() },
+          save: {
+            sample.state.alert = nil
+            sample.askToSaveWithout()
+          },
           saveWithout: { _ in sample.state.asksToSaveWithout = false },
-          dismissNotice: { sample.state.notice = nil }),
+          dismissNotice: { sample.state.notice = nil },
+          close: { if sample.changed { sample.state.alert = .discard } },
+          resume: { sample.state.alert = nil }, discard: { sample.state.alert = nil },
+          keepDraftAndClose: { sample.state.alert = nil }),
         startMeal: sample.startMeal, freezesMotion: LaunchOptions.freezesPatternMotion,
         shown: { sample.pageShown = true }
       )
@@ -140,6 +146,10 @@
     }
     let unread: [Unread]?
     let asksToSaveWithout: Bool?
+    enum Alert: String, Decodable { case discard, saveFailed }
+    let alert: Alert?
+    /// The meals of the day that are recorded, and not on the page.
+    let recordedBeside: [String]?
     /// Each asks about this dish: whether to join it with the one like it, or to take it apart.
     let asksToJoin: String?
     /// The other photos of a dish that has several.
@@ -178,7 +188,7 @@
       startMeal = scene.startMeal.flatMap { keys[$0] }
       state = .init(
         meals: scene.content.days.flatMap { day in
-          day.meals.map { meal in
+          day.meals.filter { scene.recordedBeside?.contains($0.id) != true }.map { meal in
             Self.meal(
               meal, on: day.id, scene: scene, key: { keys[$0] ?? UUID() },
               image: { photos.load($0, print: true)?.cgImage })
@@ -197,7 +207,8 @@
                   .cgImage)
             })
         },
-        asksToSaveWithout: scene.asksToSaveWithout == true)
+        asksToSaveWithout: scene.asksToSaveWithout == true,
+        alert: scene.alert.map { $0 == .discard ? .discard : .saveFailed })
       enlarged = scene.enlarged.flatMap { keys[$0] }.flatMap { id in
         state.chosen.first { $0.id == id }?.photos[scene.enlargedPhoto ?? 0].id
       }
@@ -234,7 +245,9 @@
         RecordMealPrint(id: key(dish.id), image: image(dish.photo))
       }
       let title: RecordPickPageState.Title =
-        if scene.addsToMeal != nil, let heading {
+        if scene.addsToMeal != nil, meal.current {
+          .current
+        } else if scene.addsToMeal != nil, let heading {
           .earlier(day: RecordWords.dayWords(heading))
         } else {
           .fresh(day: heading == .today ? nil : heading.map(RecordWords.dayWords))
@@ -242,7 +255,8 @@
       return .init(
         id: key(meal.id), title: title,
         place: .init(name: meal.place, kind: meal.placeKind),
-        placeNote: scene.undated == meal.id ? .pickUndated : nil,
+        placeNote: scene.undated != meal.id
+          ? nil : scene.addsToMeal == nil ? .pickUndated : .pickUndatedNow,
         time: scene.startTimes == true ? meal.time : nil,
         dishes: meal.dishes.map { dish in
           .init(
@@ -260,6 +274,12 @@
         },
         canMoveOut: scene.addsToMeal == .found
           || (scene.addsToMeal == nil && (entry?.before != nil || entry?.after != nil)))
+    }
+
+    /// Whether × has something to lose besides the photos chosen.
+    var changed: Bool {
+      scene.outcome != nil
+        || state.meals.flatMap(\.dishes).contains { !$0.name.isEmpty || $0.standing == .leftOut }
     }
 
     func askToSaveWithout() { state.asksToSaveWithout = !state.unread.isEmpty }
