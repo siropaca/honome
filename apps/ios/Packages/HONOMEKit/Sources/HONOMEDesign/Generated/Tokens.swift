@@ -194,6 +194,7 @@ public enum Tokens {
     public static let mealNav: CGFloat = 68
     public static let memoPhotos: CGFloat = 168
     public static let memoPhotoGap: CGFloat = 2
+    public static let endRoom: CGFloat = 0.17
   }
 
   /// The geometry of the month thumb and scale.

@@ -54,7 +54,6 @@ struct RecordMealSheet: View {
   var expand: ((RecordMealPrint, CGImage?, CGRect) -> Void)?
   var frameChanged: ((UUID, CGRect?) -> Void)?
   let close: () -> Void
-  let add: () -> Void
   var addWays: RecordWayRows?
   let changePlace: () -> Void
   let show: (UUID) -> Void
@@ -121,7 +120,7 @@ struct RecordMealSheet: View {
       }
     }
     return PaperSheet(
-      close: close, footer: current || addWays != nil ? AnyView(footer) : nil, travel: travel,
+      close: close, footer: addWays.map { AnyView(footer($0)) }, travel: travel,
       decoration: decoration, onInteraction: cancelAutoOpening
     ) { width, _, _ in
       VStack(alignment: .leading, spacing: 0) {
@@ -291,31 +290,27 @@ struct RecordMealSheet: View {
     MealHeading(when: nil, place: title, muted: muted)
   }
 
-  /// Fits the add button to the same width as the grid.
-  private var footer: some View {
-    let ways =
-      current
-      ? nil
-      : addWays.map { rows in
-        var guarded = rows
-        guarded.canSelect = {
-          cancelAutoOpening()
-          return travel.shown && !travel.isClosing && rows.canSelect()
+  /// Fits the add button to the same width as the grid. The camera takes the sheet's place, while
+  /// the writing page opens over it.
+  private func footer(_ rows: RecordWayRows) -> some View {
+    let ways = RecordWayRows(
+      origin: rows.origin,
+      canSelect: {
+        cancelAutoOpening()
+        return travel.shown && !travel.isClosing && rows.canSelect()
+      },
+      choose: { way in
+        switch way {
+        case .shoot: travel.dismiss(reduced: reduced) { rows.choose(.shoot) }
+        case .write: rows.choose(.write)
         }
-        return AnyView(guarded)
-      }
-    return WideButton(
-      title: Text(.mealAdd), icon: ways == nil ? .camera : .plus, menuContent: ways
-    ) {
-      cancelAutoOpening()
-      guard travel.acceptsAction else { return }
-      travel.dismiss(reduced: reduced, close: add)
-    }
-    .disabled(travel.isClosing || cardPresented)
-    .accessibilityIdentifier("record.meal.add")
-    .opacity(ownedFeeling == nil ? 1 : 0)
-    .animation(FeelingPanel.fade, value: openPanel)
-    .allowsHitTesting(ownedFeeling == nil)
+      })
+    return WideButton(title: Text(.mealAdd), icon: .plus, menuContent: AnyView(ways), action: {})
+      .disabled(travel.isClosing || cardPresented)
+      .accessibilityIdentifier("record.meal.add")
+      .opacity(ownedFeeling == nil ? 1 : 0)
+      .animation(FeelingPanel.fade, value: openPanel)
+      .allowsHitTesting(ownedFeeling == nil)
   }
 
   /// Hides a neighboring name when the Duo panel covers only part of it.

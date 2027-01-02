@@ -9,8 +9,7 @@ struct RecordMealPage: View {
   let online: Bool
   let clockChange: Int
   let close: () -> Void
-  let add: () -> Void
-  var addWays: RecordWayRows?
+  let addWays: (RecordWayRows.Origin) -> RecordWayRows
   var writing = false
   var dishes: RecordDishWindow?
   var openReview: ((UUID) -> Void)?
@@ -52,11 +51,12 @@ struct RecordMealPage: View {
         RecordMealPrint(item: $0, band: model.bandModel, unsent: unsent.contains($0.id))
       }
       let place = RecordWords.place(model.meal.place)
+      let current =
+        model.closed
+        ? model.snapshot.band == .current && model.snapshot.meal?.id == model.id
+        : model.isCurrent
       RecordMealSheet(
-        title: place.name,
-        current: model.closed
-          ? model.snapshot.band == .current && model.snapshot.meal?.id == model.id
-          : model.isCurrent,
+        title: place.name, current: current,
         muted: place.kind.isMuted,
         unsentCount: unsent.count, prints: prints, photoVisibility: model.setPrintVisible,
         allowsItemRemoval: !model.closed,
@@ -66,7 +66,7 @@ struct RecordMealPage: View {
           model.showPhoto(print.id)
         },
         frameChanged: { id, frame in visibleFrames.rectangles[id] = frame },
-        close: close, add: add, addWays: addWays,
+        close: close, addWays: addWays(current ? .currentMeal : .earlierMeal),
         changePlace: {
           placeTravel = SheetTravel()
           model.openPlace()

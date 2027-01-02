@@ -327,7 +327,9 @@
             title: placeLabel(meal), current: meal.now,
             muted: meal.place.type == "none",
             unsentCount: prints.filter(\.unsent).count, prints: prints,
-            menuItem: menu.map { prints[$0].id }, close: {}, add: {}, changePlace: {},
+            menuItem: menu.map { prints[$0].id }, close: {},
+            addWays: RecordWayRows(origin: meal.now ? .currentMeal : .earlierMeal) { _ in },
+            changePlace: {},
             show: { patternPhoto = $0 }, remove: { _ in patternAlert = true }
           )
           .overlay {

@@ -99,7 +99,9 @@
         title: meal.place.label, current: meal.now,
         muted: meal.place.type == "none",
         unsentCount: prints.filter(\.unsent).count, prints: prints, menuItem: menu,
-        close: { showingSheet = false }, add: {}, changePlace: {},
+        close: { showingSheet = false },
+        addWays: RecordWayRows(origin: meal.now ? .currentMeal : .earlierMeal) { _ in },
+        changePlace: {},
         show: { photo = $0 }, remove: { _ in },
         dishActions: DishSheetActions(
           edit: { open($0, fixture: fixture) },

@@ -28,6 +28,8 @@ export const daysLayout = {
   mealNav: 68,
   memoPhotos: 168,
   memoPhotoGap: 2,
+  /** The most paper, as a share of the page, added under the last dish to bring its photo to the top. */
+  endRoom: 0.17,
 } as const
 
 /**

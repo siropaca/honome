@@ -94,7 +94,7 @@ final class RecordWriteScreenTests: XCTestCase {
     XCTAssertTrue(app.buttons["write.save"].isEnabled)
   }
 
-  func testAddsToYesterdaysMealWithoutChangingTheBand() {
+  func testAddsToYesterdaysMealWithoutChangingTheBand() throws {
     let app = launchAddition(extra: ["-record-test-write-yesterday"])
     let band = app.buttons["record.meal.open"]
     XCTAssertTrue(band.waitForExistence(timeout: 15))
@@ -107,6 +107,18 @@ final class RecordWriteScreenTests: XCTestCase {
     openMealAdd(in: app, current: false)
     saveAddition("Custard", in: app)
     XCTAssertEqual(bandTime(band), original)
+    assertPageEndsAtItsLastDish(in: app)
+
+    let back =
+      TestDevice.isDuo
+      ? app.buttons["days.review.back"] : app.navigationBars.buttons["BackButton"]
+    tap(back.firstMatch)
+    XCTAssertTrue(waitFor(timeout: 12) { yesterday.isHittable })
+    for _ in 0..<4 { yesterday.swipeLeft(velocity: .fast) }
+    let prints = yesterday.buttons.matching(identifier: "days.photo").allElementsBoundByIndex
+    tap(try XCTUnwrap(prints.max { $0.frame.maxX < $1.frame.maxX }))
+    XCTAssertTrue(date.waitForExistence(timeout: 8))
+    assertPageEndsAtItsLastDish(in: app)
   }
 
   func testAddsFromThePreviousMealSheetAndOpensItsReview() {
@@ -133,6 +145,42 @@ final class RecordWriteScreenTests: XCTestCase {
     tap(band)
     XCTAssertTrue(app.buttons["record.meal.slip"].firstMatch.waitForExistence(timeout: 8))
     XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.exists)
+  }
+
+  func testCurrentMealSheetOffersWritingAndTheCamera() {
+    let app = launchAddition()
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(band.waitForExistence(timeout: 15))
+    tap(band)
+    tap(app.buttons["record.meal.add"])
+    XCTAssertTrue(waitFor { mealMenuRow("record.shoot", in: app)?.isHittable == true })
+    saveAddition("Dumplings", in: app)
+    XCTAssertFalse(app.buttons["record.meal.title"].exists)
+    XCTAssertTrue(band.label.contains(String(localized: .mealNow)))
+
+    tap(band)
+    tap(app.buttons["record.meal.add"])
+    tapMealMenuRow("record.shoot", in: app)
+    XCTAssertTrue(app.buttons["camera.shutter"].waitForExistence(timeout: 12))
+    tap(app.buttons["camera.close"])
+    XCTAssertTrue(band.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["record.meal.title"].exists)
+  }
+
+  /// A short last dish stays just above the strip however far the page is scrolled.
+  private func assertPageEndsAtItsLastDish(in app: XCUIApplication) {
+    let review = app.scrollViews["days.review.scroll"]
+    for _ in 0..<3 { review.swipeUp(velocity: .fast) }
+    let feelings = review.buttons.matching(identifier: "record.dish.feeling")
+    let strip = app.buttons["record.meal.open"]
+    var gap = CGFloat.infinity
+    let ends = waitFor(timeout: 8) {
+      let last = feelings.element(boundBy: feelings.count - 1)
+      guard last.exists, strip.exists else { return false }
+      gap = strip.frame.minY - last.frame.maxY
+      return (0...96).contains(gap)
+    }
+    XCTAssertTrue(ends, "The space above the strip is \(gap).")
   }
 
   /// The place and sync status can settle while the same meal remains on the strip.

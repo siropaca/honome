@@ -564,11 +564,7 @@ struct MainTabs: View {
           RecordMealPage(
             model: mealFlow, online: recordFlow?.online ?? true, clockChange: recordClockChange,
             close: { self.mealFlow = nil },
-            add: {
-              self.mealFlow = nil
-              Task { await recordFlow?.openCamera() }
-            },
-            addWays: mealRecordingWays(mealFlow.id, current: false, sheet: true),
+            addWays: { sheetRecordingWays(mealFlow.id, origin: $0) },
             writing: writeEntry != nil || writeCover || writeFlow?.isBusy == true,
             dishes: dishWindow, openReview: openLiveReview,
             arrange: canArrange(
@@ -1108,13 +1104,23 @@ struct MainTabs: View {
     Task { await recordWorker?.wake(.sheetOpened) }
   }
 
-  private func mealRecordingWays(_ meal: UUID, current: Bool, sheet: Bool = false)
-    -> RecordWayRows
-  {
+  private func mealRecordingWays(_ meal: UUID, current: Bool) -> RecordWayRows {
     RecordWayRows(origin: current ? .currentMeal : .earlierMeal) { way in
       switch way {
       case .shoot: Task { await openCamera(fromReview: meal) }
-      case .write: Task { await openWriting(addingTo: meal, fromSheet: sheet) }
+      case .write: Task { await openWriting(addingTo: meal) }
+      }
+    }
+  }
+
+  /// The sheet has already left when the camera is chosen, so only its flow remains to be closed.
+  private func sheetRecordingWays(_ meal: UUID, origin: RecordWayRows.Origin) -> RecordWayRows {
+    RecordWayRows(origin: origin) { way in
+      switch way {
+      case .shoot:
+        mealFlow = nil
+        Task { await recordFlow?.openCamera() }
+      case .write: Task { await openWriting(addingTo: meal, fromSheet: true) }
       }
     }
   }

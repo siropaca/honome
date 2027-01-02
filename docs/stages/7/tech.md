@@ -204,7 +204,7 @@ CREATE TABLE write_drafts (
 ### 画面
 
 1. `RecordWriteFlow` (状態) と `RecordWritePage` (画面) を新しく作り、`RecordFlow` から、窓、場所の選択、保存したあとの着地を受け取る。`RecordFlow` は写真の救出とカメラを持っているので、そこに場合分けを足さない
-2. `MainTabs` の ＋ のメニュー、食事の「…」、シートの「品を足す」を `RecordWayRows` に替える。シートは、帯が「いまの食事」ならカメラを直に開く
+2. `MainTabs` の ＋ のメニュー、食事の「…」、シートの「品を足す」を `RecordWayRows` に替える。シートは、帯が「いまの食事」でも「前の食事」でもメニューを出し、「写真を撮る」ではシートを閉じてからカメラを開く
 3. 保存したあとの動きは `RecordFlightLayer` を通す。飛ばす中身に、写真のほかに `DishSlip` を渡せるようにする
 4. 位置情報は `RecordLocationPermission` と `DeviceLocationDriver` をそのまま使い、品の ID で測る。品を足すときは始めない。聞いたことは共通なので、カメラでもう一度聞かない
 5. 「コピーして閉じる」は、書いたあとに `UIPasteboard` の `changeCount` が増え、読み直した文字が同じときだけ、控えを消して閉じる。違えば画面に留まる。`KeptWordsAlert` の中で確かめるので、品と食事のメモのカードも同じになる (いまは確かめずに閉じている)

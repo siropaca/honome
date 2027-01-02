@@ -321,7 +321,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
         let bottom = view.accessoryBoundary(accessoryTop)
         y = min(dishStartOffset(row), max(0, row.words.view.frame.maxY - bottom))
       } else {
-        y = dishStartOffset(row)
+        y = min(dishStartOffset(row), endOffset)
       }
     } else {
       y = 0
@@ -831,14 +831,26 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     return max(0, row.photo.frame.minY - inset)
   }
 
+  /// The offset at the end of the page. The last dish may not reach the top when it is short.
+  private var endOffset: CGFloat { max(0, scroll.contentSize.height - scroll.bounds.height) }
+
   private struct Anchor {
     let id: String
     let progress: CGFloat
     let neighbors: [String]
+    /// The page was at its end, where a short last dish stays below the top.
+    var atEnd = false
   }
 
   private func anchor() -> Anchor? {
     let y = scroll.contentOffset.y
+    // At the end of the page the last dish is the one in view, though a short one is not at the top.
+    if y > 0, y >= endOffset - 0.5, let last = rows.last, dishStartOffset(last) > y {
+      return .init(
+        id: last.id,
+        progress: (y - dishStartOffset(last)) / max(1, last.photo.frame.height),
+        neighbors: rows.dropLast().suffix(1).map(\.id), atEnd: true)
+    }
     guard y >= headEnd else { return nil }
     let clear = y + pinned.view.frame.maxY
     let visibleSlip = rows.firstIndex {
@@ -1015,9 +1027,12 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     }
     waitingCaption.font = PhotoPlaceholder.captionFont(at: size)
     refreshWaitingCaption()
-    let lastStart = rows.last?.photo.frame.minY ?? 0
-    scroll.contentSize = CGSize(
-      width: width, height: max(y + bottom, max(lastStart, fixedOffset ?? 0) + height))
+    // A photo fills most of the page, and a little paper under the last one lets it reach the top.
+    // A short dish would need so much that the page ends in nothing, so it stays at the end.
+    let end = max(height, y + bottom)
+    let aligned = (rows.last.map(dishStartOffset) ?? 0) + height
+    let reach = aligned - end <= height * Tokens.DaysLayout.endRoom ? max(end, aligned) : end
+    scroll.contentSize = CGSize(width: width, height: reach)
     if firstLayout {
       firstLayout = false
       if let startDish, startDish != rows.first?.id,
@@ -1025,18 +1040,25 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       {
         let remainder = startsPinned ? max(0, row.photo.frame.height - 240) : 0
         let offset = actions.fixtureFeeling != nil || actions.fixtureMenu != nil ? 8.0 : 0
-        scroll.contentOffset.y = dishStartOffset(row) + remainder - offset
+        scroll.contentOffset.y = min(dishStartOffset(row) + remainder - offset, endOffset)
       } else if startsPinned, let first = rows.first, first.dish.photo.state.unavailable {
         scroll.contentOffset.y = first.photo.frame.minY
       }
     } else if let fixedOffset {
-      if scroll.contentOffset.y != fixedOffset { scroll.contentOffset.y = fixedOffset }
+      // A lower photo of the last dish shortens the page, and its words stay above the accessory.
+      let target = min(fixedOffset, endOffset)
+      if scroll.contentOffset.y != target { scroll.contentOffset.y = target }
     } else if let at {
       let ids = [at.id] + at.neighbors
       if let row = ids.lazy.compactMap({ id in self.rows.first(where: { $0.id == id }) }).first {
-        let offset = max(0, dishStartOffset(row) + row.photo.frame.height * at.progress)
-        // Setting it again would stop a page that is still moving.
-        if abs(offset - scroll.contentOffset.y) > 0.5 { scroll.contentOffset.y = offset }
+        // A dish added below the last one leaves the page where it is.
+        let progress = at.atEnd && row.id == rows.last?.id ? 0 : at.progress
+        let offset = max(0, dishStartOffset(row) + row.photo.frame.height * progress)
+        // Setting it again would stop a page that is still moving, also past its end.
+        let target = min(offset, endOffset)
+        let current = scroll.contentOffset.y
+        let bouncing = current > endOffset && (scroll.isTracking || scroll.isDecelerating)
+        if abs(target - current) > 0.5, !bouncing { scroll.contentOffset.y = target }
       }
     }
     #if INTERNAL

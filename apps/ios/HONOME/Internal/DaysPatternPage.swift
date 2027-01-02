@@ -333,8 +333,10 @@
         expand: { print, _, source in
           sample.openPhoto(print.id, at: source, returnFrame: { nil })
         },
-        close: { sample.sheetID = nil }, add: { sample.sheetID = nil },
-        addWays: sample.ways(for: .earlierMeal),
+        close: { sample.sheetID = nil },
+        addWays: RecordWayRows(origin: meal.current ? .currentMeal : .earlierMeal) { way in
+          if way == .shoot { sample.sheetID = nil }
+        },
         changePlace: { sample.placeMeal = meal },
         show: { sample.openPhoto($0, at: nil, returnFrame: { nil }) },
         remove: { sample.requestRemoval($0, from: meal.id) },
