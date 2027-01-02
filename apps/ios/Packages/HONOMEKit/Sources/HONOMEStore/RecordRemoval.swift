@@ -266,7 +266,7 @@ extension RecordStore {
     return .init(
       target: target, mealID: mealID,
       items: try removalItems(db, selected: selected, keys: originals),
-      allItemsKnown: try allRemovalItemsKnown(db, meals: sources),
+      allItemsKnown: try allMealItemsKnown(db, meals: sources),
       mealItemIDs: Set(views.map(\.id)), sourceMeals: sources,
       mealMemos: Dictionary(uniqueKeysWithValues: sourceMemos),
       itemMemoOps: Set(itemMemoOps), ticket: ticket)
@@ -284,15 +284,15 @@ extension RecordStore {
     return nil
   }
 
-  private func allRemovalItemsKnown(_ db: Database, meals: [String]) throws -> Bool {
+  func allMealItemsKnown(_ db: Database, meals: [String]) throws -> Bool {
     let position = try syncPosition(db)
     if position.initialDone && position.mode != .compare { return true }
     return try meals.allSatisfy {
-      try isKnownRemovalMeal(db, meal: $0, hasEpoch: position.epoch != nil)
+      try isKnownMeal(db, meal: $0, hasEpoch: position.epoch != nil)
     }
   }
 
-  private func isKnownRemovalMeal(_ db: Database, meal: String, hasEpoch: Bool) throws -> Bool {
+  private func isKnownMeal(_ db: Database, meal: String, hasEpoch: Bool) throws -> Bool {
     // A locally created meal that has never been sent cannot yet have remote members.
     return try Bool.fetchOne(
       db,

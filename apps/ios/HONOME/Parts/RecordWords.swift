@@ -20,6 +20,18 @@ nonisolated enum RecordWords {
 
   static let separator = " · "
 
+  /// Uses the same counted notice on both the live review and its fixed examples.
+  static func writeAddedNotice(count: Int, timed: Bool = true) -> AppNotice {
+    AppNotice(message: .writeAdded, text: self.count(count, .writeAdded), timed: timed)
+  }
+
+  /// Places a new meal's location and its sync status beneath the save confirmation.
+  static func keptDetail(place: String, count: Int, placeChanged: Bool, status: String?) -> String {
+    let name = placeChanged || count == 1 ? place : ""
+    let total = placeChanged && count > 1 ? self.count(count, .mealDishes) : ""
+    return line([name, total, status ?? ""])
+  }
+
   /// Keeps a count and its localized counter together in a line of copy.
   static func count(_ number: Int, _ counter: LocalizedStringResource) -> String {
     JapaneseCounter.join(number, counter: String(localized: counter))

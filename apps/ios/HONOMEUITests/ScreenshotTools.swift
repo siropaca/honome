@@ -7,21 +7,25 @@ import XCTest
 /// other way, they are skipped.
 @MainActor
 final class ScreenshotTools: XCTestCase {
-  func testShowStageSixMenu() throws {
+  func testShowPatternMenu() throws {
     let environment = ProcessInfo.processInfo.environment
     try XCTSkipIf(environment["HONOME_MENU_ROUTE"] == nil, "run by the screenshot tool")
     let route = try XCTUnwrap(environment["HONOME_MENU_ROUTE"])
+    let stage = try XCTUnwrap(environment["HONOME_MENU_STAGE"])
     let entry = try XCTUnwrap(environment["HONOME_MENU_ENTRY"])
     let row = try XCTUnwrap(environment["HONOME_MENU_ROW"])
     let app = XCUIApplication()
-    app.launchArguments = ["-route", route, "-route-stage", "6"]
+    app.launchArguments = ["-route", route, "-route-stage", stage, "-static-shot"]
     app.launch()
     let button = app.buttons[entry].firstMatch
     XCTAssertTrue(waitFor(timeout: 25) { button.isHittable })
     button.tap()
-    XCTAssertTrue(app.buttons[row].firstMatch.waitForExistence(timeout: 10))
+    if let submenu = environment["HONOME_MENU_SUBMENU"] {
+      tapMealMenuRow(submenu, in: app)
+    }
+    XCTAssertTrue(waitFor(timeout: 10) { mealMenuRow(row, in: app)?.isHittable == true })
     let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-    capture.name = "StageSixMenu"
+    capture.name = "PatternMenu"
     capture.lifetime = .keepAlways
     add(capture)
   }

@@ -9,7 +9,7 @@ final class RecordArrangementTests: XCTestCase {
     XCTAssertTrue(app.waitForTab(library))
     tap(app.tabButton(library))
     tap("record.meal.open", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
     tap("arrange.action.split", in: app)
@@ -37,7 +37,7 @@ final class RecordArrangementTests: XCTestCase {
     let app = launch(fixture: UUID().uuidString, flags: ["-record-test-arrangement-names"])
     tap("days.meal", in: app)
     tap("days.review.mealMore", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.0", in: app)
     tap("arrange.photo.1", in: app)
@@ -57,7 +57,7 @@ final class RecordArrangementTests: XCTestCase {
     XCTAssertEqual(app.staticTexts["days.review.name"].firstMatch.label, chosen)
 
     tap("record.meal.open", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.0", in: app)
     let apart = app.buttons["arrange.action.apart"]
@@ -103,7 +103,7 @@ final class RecordArrangementTests: XCTestCase {
       flags: ["-record-test-arrangement-neighbor", "-record-test-arrangement-names"])
     tap("days.meal", in: app)
     tap("days.review.mealMore", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
     tap("arrange.action.before", in: app)
@@ -119,7 +119,7 @@ final class RecordArrangementTests: XCTestCase {
 
     tap("account.toast.close", in: app)
     tap("days.review.mealMore", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.merge.after", in: app)
     let places = options("arrange.place.", in: app)
@@ -151,7 +151,7 @@ final class RecordArrangementTests: XCTestCase {
     tap("record.meal.title", in: app)
     XCTAssertTrue(waitFor(timeout: 8) { title.exists && title.label == later })
     tap("days.review.mealMore", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
 
@@ -177,7 +177,7 @@ final class RecordArrangementTests: XCTestCase {
   func testFullStorageKeepsTheSheetAndDoesNotSplitTheMeal() {
     let app = launch(fixture: UUID().uuidString, flags: ["-record-test-arrangement-full"])
     tap("record.meal.open", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
     tap("arrange.action.split", in: app)

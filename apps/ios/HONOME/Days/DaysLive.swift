@@ -174,15 +174,15 @@ final class DaysLive {
     }
   }
 
-  enum ArrangementRefresh {
+  enum SavedRecordRefresh {
     case loaded(reviewID: UUID?)
     case superseded
     case failed
   }
 
   /// Installs the durable result while the user is still on the original review.
-  func refreshArrangement(mealID: UUID?, replacing originalReview: UUID?) async
-    -> ArrangementRefresh
+  func refreshSavedRecord(mealID: UUID?, replacing originalReview: UUID?) async
+    -> SavedRecordRefresh
   {
     for _ in 0..<2 {
       guard let value = try? await band.storage.arrangementPresentation(request(mealID: mealID))

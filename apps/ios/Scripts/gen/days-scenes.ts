@@ -27,6 +27,7 @@ import { removalScenes } from './scenes/removeScenes.ts'
 import { slipScenes, slipSettingsScenes } from './scenes/slipScenes.ts'
 import type { SyncState } from './scenes/sync.ts'
 import { syncScenes, syncSettingsScenes } from './scenes/syncScenes.ts'
+import { writeDayScenes } from './scenes/writeDayScenes.ts'
 
 /** Serializes the declared image independently of the photo's delivery state. */
 function dishPhoto(dish: DishImage, aspectRatio: number, state = 'ready') {
@@ -272,6 +273,7 @@ function daysFixture(
   records: Partial<Records>,
   start?: DaysStart,
   sync?: SyncState,
+  writeResult?: FixturePattern['writeResult'],
 ) {
   const meals = [
     ...(records.meal ? [records.meal] : []),
@@ -312,6 +314,7 @@ function daysFixture(
       sync,
     ),
     bandMealID,
+    writeResult,
     arranging: fixtureArrangement(records),
     arrangementEntries,
     placePicker: placeMealID
@@ -350,6 +353,7 @@ type FixturePattern = {
   records: Partial<Records>
   start?: DaysStart
   sync?: SyncState
+  writeResult?: 'added' | 'kept'
 }
 
 /** Builds editable days fixtures for the supported patterns of a stage. */
@@ -364,7 +368,7 @@ function stagedDaysFixtures(
   const groups = manifest.mock.groups.map(({ hidden, shots }) => ({
     hidden: hidden ?? false,
     shots: shots
-      .filter(({ id }) => stage === 6 || !id.startsWith('write-'))
+      .filter(({ path }) => !path.startsWith('/write/'))
       .map(({ id, path, caption }) => ({ id, path, caption })),
   }))
   for (const { shots } of groups) {
@@ -374,7 +378,12 @@ function stagedDaysFixtures(
       const pattern = patterns[route]
       if (!pattern)
         throw new Error(`No stage ${stage} days scene for ${id}: ${path}`)
-      scenes[route] = daysFixture(pattern.records, pattern.start, pattern.sync)
+      scenes[route] = daysFixture(
+        pattern.records,
+        pattern.start,
+        pattern.sync,
+        pattern.writeResult,
+      )
     }
   }
   return { groups, scenes }
@@ -397,7 +406,7 @@ export function stageSevenDaysFixtures() {
   return stagedDaysFixtures(
     7,
     Object.fromEntries([
-      ...Object.entries(slipScenes).map(
+      ...Object.entries({ ...slipScenes, ...writeDayScenes }).map(
         ([name, pattern]) => [`/days/${name}`, pattern] as const,
       ),
       ...Object.entries(slipSettingsScenes).map(

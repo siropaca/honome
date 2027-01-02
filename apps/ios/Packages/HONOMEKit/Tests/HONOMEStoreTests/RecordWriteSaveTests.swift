@@ -27,6 +27,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     let completed = try #require(saves.first)
 
     #expect(completed.bandChanged && completed.itemID == measurement)
+    #expect(completed.landing == .band && completed.name == "First second")
     let opening = try await storage.openWriteDraft()
     #expect(opening.draft == nil && opening.revision == revision + 1)
     let (body, _) = try await queuedWrite(storage, item: completed.itemID)
@@ -176,16 +177,27 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     #expect(try await pairedPlace(storage, with: differentBody).decision.kind == .none)
   }
 
+  @Test func plusSaveBeforeTheBandMealReturnsToItsSource() async throws {
+    let storage = try openStorage()
+    let (revision, _) = try await prepare(storage, at: fixtureTime, choice: .new)
+    let newer = fixtureTime + 60_000
+    let band = try await take(storage, cap(newer))
+    let saved = try await storage.completeWriteDraft(expectedRevision: revision, atMs: newer + 1)
+    #expect(saved.landing == .source)
+    #expect(saved.mealID != band.mealID && !saved.bandChanged)
+  }
+
   @Test(arguments: [true, false])
   func addingKeepsTheOpenedClockOrReadsTheLatestMealItem(wasCurrent: Bool) async throws {
     let storage = try openStorage()
     let at = fixtureTime
-    let earliest = try await take(storage, cap(at))
+    let installation = try #require(try await storage.recordInstallID())
+    let earliest = try await take(storage, localCapture(at: at, installation: installation))
     let meal = try await snapshot(storage, mealID: earliest.mealID, current: wasCurrent)
     let openedAt = at + 100
     let (revision, _) = try await prepare(
       storage, at: openedAt, offset: -240, entry: .add(to: meal))
-    let original = try cap(at + 1)
+    let original = try localCapture(at: at + 1, installation: installation)
     _ = try await take(storage, original)
     let finishedAt = openedAt + 10_800_001
     try await storage.updateUsageConsent(
@@ -196,6 +208,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
       expectedRevision: revision, atMs: finishedAt, usage: usage)
     let (body, _) = try await queuedWrite(storage, item: completed.itemID)
     #expect(completed.mealID == meal.mealID && !completed.bandChanged)
+    #expect(completed.landing == .meal)
     #expect(body.membership.action == .add && body.membership.basis == .chosen)
     #expect(body.location == nil && body.item.clockSource == (wasCurrent ? .opened : .meal))
     #expect(recordMilliseconds(body.item.at) == (wasCurrent ? openedAt : original.atMs))
@@ -205,10 +218,32 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     }
   }
 
+  @Test func anIncompleteMealKeepsTheDraftUntilItsMembersHaveLoaded() async throws {
+    let storage = try openStorage()
+    let at = fixtureTime + 14_400_000
+    let earlier = try await take(storage, cap())
+    try await storage.acceptSyncHead(
+      .init(
+        owner: ticket.accountId, epoch: UUID().recordKey, high: 0, needPhotoIds: [], more: false))
+    let meal = try await snapshot(storage, mealID: earlier.mealID, current: false)
+    #expect(try await !storage.canAddToMeal(meal.mealID))
+    let (revision, _) = try await prepare(storage, at: at, entry: .add(to: meal))
+    await #expect(throws: RecordStoreError.mealStillLoading) {
+      try await storage.completeWriteDraft(expectedRevision: revision, atMs: at + 1)
+    }
+    #expect(
+      try await storage.openWriteDraft(expectedRevision: revision).draft?.payload.hasName == true)
+    try await storage.finishSyncRead(through: 0, atMs: at + 2)
+    #expect(try await storage.canAddToMeal(meal.mealID))
+    let saved = try await storage.completeWriteDraft(expectedRevision: revision, atMs: at + 3)
+    #expect(saved.mealID == meal.mealID && saved.landing == .meal)
+  }
+
   @Test func earlierAdditionsSortAfterTheLastItemWithAClockSetBack() async throws {
     let storage = try openStorage()
-    let a = try cap()
-    let b = try cap()
+    let installation = try #require(try await storage.recordInstallID())
+    let a = try localCapture(at: fixtureTime, installation: installation)
+    let b = try localCapture(at: fixtureTime, installation: installation)
     let first = a.itemID.recordKey < b.itemID.recordKey ? a : b
     let last = first == a ? b : a
     let previous = try await take(storage, first)
@@ -244,6 +279,15 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     _ = try await take(storage, localCapture(at: fixtureTime + 10, installation: installation))
     let meal = try await snapshot(storage, mealID: first.mealID, current: wasCurrent)
     let openedAt = fixtureTime + 100
+    let asked = MealQuestionState(
+      askedAtMs: openedAt - 20, offsetMin: -240,
+      end: .init(endedAtMs: openedAt - 10, reason: .answered))
+    try await storage.access { store in
+      try store.write { db, _ in
+        try store.saveMealQuestion(
+          db, meal: first.mealID.recordKey, state: asked, askedHere: true, dirty: false)
+      }
+    }
     let (revision, _) = try await prepare(
       storage, at: openedAt, offset: -240, entry: .add(to: meal))
     let confirmation = try #require(
@@ -257,6 +301,11 @@ struct RecordWriteSaveTests: RecordReviewFixture {
       expectedRevision: revision, atMs: openedAt + 2)
     let (body, _) = try await queuedWrite(storage, item: result.itemID)
     #expect(result.mealID == first.mealID && result.bandChanged)
+    #expect(result.landing == .meal)
+    let question = try await storage.access { store in
+      try store.read { db, _ in try store.mealQuestion(db, meal: result.mealID.recordKey)?.state }
+    }
+    #expect(question == asked)
     #expect(recordMilliseconds(body.item.at) == (wasCurrent ? openedAt : meal.startedAt))
     #expect(body.item.offsetMin == (wasCurrent ? -240 : meal.startedOffsetMinutes))
     #expect(body.shownDecision?.decisionId == meal.decision?.decisionId)
@@ -355,10 +404,12 @@ struct RecordWriteSaveTests: RecordReviewFixture {
   @Test(arguments: [false, true])
   func mergedMealRedirectsTheAdditionAndPairsTheInheritedPlace(plus: Bool) async throws {
     let storage = try openStorage()
-    let capture = try cap()
+    let installation = try #require(try await storage.recordInstallID())
+    let capture = try localCapture(at: fixtureTime, installation: installation)
     let retained = try await take(storage, capture)
     let absorbed = try await take(
-      storage, cap(fixtureTime + 1_000), .init(mode: .new, selectedPlace: .home))
+      storage, localCapture(at: fixtureTime + 1_000, installation: installation),
+      .init(mode: .new, selectedPlace: .home))
     let meal = try await snapshot(storage, mealID: absorbed.mealID, current: false)
     let at = fixtureTime + 10_000
     let entry: RecordWriteDraftPayload.Entry = plus ? .plus(currentMeal: meal) : .add(to: meal)
@@ -519,7 +570,9 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     let at = fixtureTime
     let entry: RecordWriteDraftPayload.Entry
     if adding {
-      let shown = try await take(storage, cap(at), .init(selectedPlace: .home))
+      let installation = try #require(try await storage.recordInstallID())
+      let shown = try await take(
+        storage, localCapture(at: at, installation: installation), .init(selectedPlace: .home))
       entry = .add(to: try await snapshot(storage, mealID: shown.mealID, current: true))
     } else {
       entry = .plus(currentMeal: nil)

@@ -5,13 +5,17 @@ final class StageSixEntryTests: XCTestCase {
   func testMealMenuOpensArrangementAndReturnsToReview() {
     let app = launch("/days/detail-arrange")
     tap("days.review.mealMore", in: app)
-    let rows = [
+    let identifiers = [
       "record.meal.changePlace", "record.meal.memo", "record.arrange.open",
       "record.removeMeal.open",
-    ].map { app.buttons[$0].firstMatch }
-    for row in rows { XCTAssertTrue(row.waitForExistence(timeout: 8)) }
-    XCTAssertEqual(rows.map { $0.frame.midY }, rows.map { $0.frame.midY }.sorted())
-    tap("record.arrange.open", in: app)
+    ]
+    XCTAssertTrue(
+      waitFor(timeout: 8) {
+        identifiers.allSatisfy { mealMenuRow($0, in: app)?.isHittable == true }
+      })
+    let positions = identifiers.compactMap { mealMenuRow($0, in: app)?.frame.midY }
+    XCTAssertEqual(positions, positions.sorted())
+    tapMealMenuRow("record.arrange.open", in: app)
     tap("arrange.close", in: app)
     XCTAssertTrue(app.buttons["arrange.close"].waitForNonExistence(timeout: 8))
     XCTAssertTrue(app.buttons["days.review.mealMore"].isHittable)
@@ -43,8 +47,8 @@ final class StageSixEntryTests: XCTestCase {
   func testSingleDishWithNoNeighborOmitsArrangement() {
     let app = launch("/days/detail-menu-one")
     tap("days.review.mealMore", in: app)
-    XCTAssertTrue(app.buttons["record.meal.changePlace"].waitForExistence(timeout: 8))
-    XCTAssertFalse(app.buttons["record.arrange.open"].exists)
+    XCTAssertTrue(waitFor(timeout: 8) { mealMenuRow("record.meal.changePlace", in: app) != nil })
+    XCTAssertNil(mealMenuRow("record.arrange.open", in: app))
   }
 
   func testRemovalFixtureShowsAllNinePhotosInTheMessage() {

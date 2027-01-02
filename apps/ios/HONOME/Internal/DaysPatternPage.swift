@@ -65,6 +65,8 @@
     let placePicker: PlacePicker?
     let cardStart: CardStart?
     let outcome: Outcome?
+    enum WriteResult: String, Decodable { case added, kept }
+    let writeResult: WriteResult?
   }
 
   struct DaysPatternPage: View {
@@ -128,12 +130,14 @@
         fatalError("Stage \(stage) days pattern \(path) needs \(missing)")
       }
       fixture.content.example = Self.fixtures?.example
-      self.init(scene: fixture.content, settings: path.hasPrefix("/settings/"), staged: fixture)
+      self.init(
+        scene: fixture.content, settings: path.hasPrefix("/settings/"), staged: fixture,
+        offersWriting: stage == 7)
     }
 
     private init(
       scene: DaysContent?, benchmark: Bool = false, settings: Bool = false,
-      update: Bool = false, staged: StagedDaysScene? = nil
+      update: Bool = false, staged: StagedDaysScene? = nil, offersWriting: Bool = false
     ) {
       self.benchmark = benchmark
       _settingsPaths = State(initialValue: settings ? [.days: [.settings]] : [:])
@@ -143,7 +147,7 @@
       let today = Self.fixtures?.scenes["list"]?.days.first
       _sample = State(
         initialValue: scene.map {
-          DaysSample(content: $0, today: today?.id, staged: staged)
+          DaysSample(content: $0, today: today?.id, staged: staged, offersWriting: offersWriting)
         })
     }
 
@@ -329,6 +333,7 @@
           sample.openPhoto(print.id, at: source, returnFrame: { nil })
         },
         close: { sample.sheetID = nil }, add: { sample.sheetID = nil },
+        addWays: sample.ways(for: .earlierMeal),
         changePlace: { sample.placeMeal = meal },
         show: { sample.openPhoto($0, at: nil, returnFrame: { nil }) },
         remove: { sample.requestRemoval($0, from: meal.id) },
@@ -370,7 +375,7 @@
                 place: question.place, suffix: question.suffix, textSize: textSize)
               : RecordStripPrintLayout.count(
                 printed.count, width: geometry.size.width, name: meal.place,
-                caption: caption, kept: nil, textSize: textSize)
+                caption: caption, kept: sample.keptDetail(meal), textSize: textSize)
             Button {
               sample.openBandMeal(meal)
             } label: {
@@ -385,6 +390,11 @@
                 }
                 if meal.asks == true {
                   RecordStripQuestionWords(place: question.place, suffix: question.suffix)
+                } else if let detail = sample.keptDetail(meal) {
+                  VStack(alignment: .leading, spacing: 0) {
+                    RecordStripName(text: Text(.stripKept))
+                    if !detail.isEmpty { RecordStripCaption(value: detail) }
+                  }
                 } else {
                   VStack(alignment: .leading, spacing: 0) {
                     RecordStripCaption(value: caption)
@@ -426,7 +436,7 @@
               sample.content.state == .loading ? "days.loading" : "days.emptyStrip")
             Spacer(minLength: 0)
           }
-          AddButton(stripHeight: geometry.size.height)
+          AddButton(stripHeight: geometry.size.height, ways: sample.ways(for: .strip))
         }
         .frame(maxHeight: .infinity)
         .padding(.leading, Tokens.Layout.CapsuleInset.regular)
@@ -454,6 +464,8 @@
     private let today: DayKey?
     private let fixtureBandMealID: String?
     let usesStagedControls: Bool
+    let offersWriting: Bool
+    private let writeResult: StagedDaysScene.WriteResult?
     private let arrangementEntries: [String: StageSixArrangeFixture]
     var fixturePlacePicker: StagedDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
@@ -479,11 +491,15 @@
     private var keys: [String: UUID] = [:]
 
     /// Loads a sample scene and formats its days relative to the sample clock.
-    init(content: DaysContent, today: String?, staged: StagedDaysScene? = nil) {
+    init(
+      content: DaysContent, today: String?, staged: StagedDaysScene? = nil, offersWriting: Bool
+    ) {
       self.content = content
       self.today = today.flatMap(RecordWords.dayKey)
       fixtureBandMealID = staged?.bandMealID
       self.usesStagedControls = staged != nil
+      self.offersWriting = offersWriting
+      writeResult = staged?.writeResult
       arrangementEntries = staged?.arrangementEntries ?? [:]
       for index in self.content.days.indices {
         if let day = RecordWords.dayKey(self.content.days[index].id) {
@@ -552,6 +568,10 @@
       }
       if content.start.removedMeal == true { notice = .init(message: .stripRemoved) }
       if let outcome = staged?.outcome { notice = outcome.notice }
+      if writeResult == .added, let meal = content.start.mealID {
+        command = .init(mealID: meal, dishID: content.start.dishID, kind: .addedDish)
+        notice = RecordWords.writeAddedNotice(count: 1, timed: false)
+      }
       if let picker = staged?.placePicker {
         fixturePlacePicker = picker
         placeMeal = content.meal(id: picker.mealID)?.1
@@ -586,6 +606,17 @@
     func bandCaption(_ meal: DaysMeal) -> String {
       RecordWords.stripCaption(
         current: meal.current, when: bandWhen(meal), status: bandStatus(meal))
+    }
+
+    func ways(for origin: RecordWayRows.Origin) -> RecordWayRows? {
+      guard offersWriting else { return nil }
+      return RecordWayRows(origin: origin, shoot: {}, write: {})
+    }
+
+    func keptDetail(_ meal: DaysMeal) -> String? {
+      guard writeResult == .kept else { return nil }
+      return RecordWords.keptDetail(
+        place: meal.place, count: meal.dishes.count, placeChanged: false, status: bandStatus(meal))
     }
 
     /// Uses the band's compact date alongside a meal's time.
@@ -685,6 +716,7 @@
       if usesStagedControls {
         actions.mealMenu = { [weak self] meal in
           .init(
+            add: self?.ways(for: meal.current ? .currentMeal : .earlierMeal),
             place: { self?.placeMeal = meal },
             memo: {
               let day = self?.content.meal(id: meal.id)?.0.title

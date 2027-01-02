@@ -173,13 +173,9 @@ struct RecordBandContents: View {
 
   /// Builds the optional second line shown after a save.
   private func keptDetail(_ meal: RecordMealView) -> String {
-    let place =
-      model.keptPlaceChanged || meal.items.count == 1 ? RecordWords.place(meal.place).name : ""
-    let count =
-      model.keptPlaceChanged && meal.items.count > 1
-      ? RecordWords.count(meal.items.count, .mealDishes) : ""
-    let unsent = unsentLabel(meal) ?? ""
-    return RecordWords.line([place, count, unsent])
+    RecordWords.keptDetail(
+      place: RecordWords.place(meal.place).name, count: meal.items.count,
+      placeChanged: model.keptPlaceChanged, status: unsentLabel(meal))
   }
 
   /// Reports the sync status for items still relevant to this window.
@@ -198,7 +194,7 @@ struct RecordBandContents: View {
   private func prints(_ items: [RecordItemView]) -> some View {
     RecordStripPrintStack(items: items, id: \.id, motion: reduced ? nil : swap) { item, overlaps in
       RecordPrint(storage: model.storage, cache: model.thumbnails, item: item, overlaps: overlaps)
-        .opacity(item.photoID.map { model.inFlight.contains($0) } == true ? 0 : 1)
+        .opacity(model.inFlight.contains(item.photoID ?? item.id) ? 0 : 1)
     }
     .animation(swap, value: items.map(\.id))
   }

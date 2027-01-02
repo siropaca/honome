@@ -102,9 +102,14 @@ final class RecordFlow {
   private enum RecoveryLoad: Equatable {
     case ready, interrupted, failed
   }
+  enum FlightContent {
+    case photo(CGImage)
+    case slip(name: String)
+  }
+
   struct FlightImage: Identifiable {
     let id: UUID
-    let image: CGImage
+    let content: FlightContent
     let from: CGRect
     let to: CGRect
     let deadline: TimeInterval
@@ -574,6 +579,7 @@ final class RecordFlow {
     rollFlow.clearDownload()
     rollFlow.setContext(foreground: false, cameraPresented: false)
     band.snapshot = nil
+    band.inFlight.removeAll()
     band.clearNotice()
     captureDecisionFinished = nil
   }
@@ -1067,23 +1073,32 @@ final class RecordFlow {
   }
 
   /// Lands immediately under Reduce Motion, otherwise publishes a noninteractive moving print.
-  private func landOrFly(_ flight: PendingFlight) {
-    let id = flight.photoID
+  func flyPrint(
+    _ content: FlightContent?, id: UUID, from origin: CGRect, landed: @escaping () -> Void
+  ) {
     let target = band.printFrame
-    if let image = flight.image, !target.isEmpty, !flight.origin.isEmpty,
+    guard let content, !target.isEmpty, !origin.isEmpty,
       flights.start(id, reduceMotion: reduceMotion) == .animate
-    {
-      flightImages[id] = FlightImage(
-        id: id, image: image, from: flight.origin, to: target,
-        deadline: ProcessInfo.processInfo.systemUptime + SurfaceMotion.flightSeconds)
-      Task {
-        try? await Task.sleep(for: .seconds(SurfaceMotion.flightSeconds))
-        guard flights.land(id) else { return }
-        flightImages[id] = nil
-        landed(flight)
-      }
-    } else {
-      landed(flight)
+    else {
+      landed()
+      return
+    }
+    band.inFlight.insert(id)
+    flightImages[id] = FlightImage(
+      id: id, content: content, from: origin, to: target,
+      deadline: ProcessInfo.processInfo.systemUptime + SurfaceMotion.flightSeconds)
+    Task {
+      try? await Task.sleep(for: .seconds(SurfaceMotion.flightSeconds))
+      guard flights.land(id) else { return }
+      flightImages[id] = nil
+      band.inFlight.remove(id)
+      landed()
+    }
+  }
+
+  private func landOrFly(_ flight: PendingFlight) {
+    flyPrint(flight.image.map(FlightContent.photo), id: flight.photoID, from: flight.origin) {
+      self.landed(flight)
     }
   }
 

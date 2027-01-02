@@ -101,6 +101,8 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   private let barTouches = DaysBarTouches()
   private var previousMenuFrame: CGRect?
   private var nativeMenuHasArrange: Bool?
+  private var nativeMenuAddOrigin: RecordWayRows.Origin?
+  private var savedRecord: (DaysNavigationCommand, (UUID) -> Void)?
   let scroll = UIScrollView()
   private let waitingCaption = UILabel()
   private let bottomEdge = DaysBottomScrollEdge()
@@ -155,7 +157,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     didSet {
       if isViewLoaded,
         (oldValue.showMealMenu == nil) != (actions.showMealMenu == nil)
-          || nativeMenuHasArrange != actions.mealMenu.map({ $0(meal).arrange != nil })
+          || nativeMenuChanged
       {
         installMealMenu()
         updateHeading()
@@ -276,7 +278,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     pendingAnchor = anchor()
     if headingChanged { updateHeading() }
     if (headingChanged && actions.mealMenu != nil)
-      || nativeMenuHasArrange != actions.mealMenu.map({ $0(meal).arrange != nil })
+      || nativeMenuChanged
     {
       installMealMenu()
     }
@@ -296,14 +298,31 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
   var reviewPositionChanged: ((DaysReviewBookmark) -> Void)?
 
   /// Uses the frames of the installed review, including when its meal ID did not change.
-  func placeArrangementResult(at dishID: String?) -> Bool {
+  func placeSavedRecord(_ command: DaysNavigationCommand) -> Bool {
     guard isViewLoaded, view.window != nil, view.bounds.width > 1 else { return false }
     view.layoutIfNeeded()
+    return scrollToSavedRecord(command)
+  }
+
+  /// Keeps a save destination until the existing controller has laid out the new row.
+  func requestSavedRecord(_ command: DaysNavigationCommand?, placed: @escaping (UUID) -> Void) {
+    guard savedRecord?.0.id != command?.id else { return }
+    savedRecord = command.map { ($0, placed) }
+    viewIfLoaded?.setNeedsLayout()
+  }
+
+  private func scrollToSavedRecord(_ command: DaysNavigationCommand) -> Bool {
     let y: CGFloat
-    if let dishID {
+    if let dishID = command.dishID {
       guard let row = rows.first(where: { $0.id == dishID }), row.photo.frame.height > 0
       else { return false }
-      y = dishStartOffset(row)
+      if command.kind == .addedDish {
+        // Show the whole added dish above the accessory, with the preceding dish still in view.
+        let bottom = view.accessoryBoundary(accessoryTop)
+        y = min(dishStartOffset(row), max(0, row.words.view.frame.maxY - bottom))
+      } else {
+        y = dishStartOffset(row)
+      }
     } else {
       y = 0
     }
@@ -848,6 +867,18 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     reflowIfNeeded(keeping: place)
     layoutMealMenu()
     if isTabReview { bottomEdge.connect(scroll, from: self) }
+    if let (command, placed) = savedRecord, command.mealID == meal.id,
+      scrollToSavedRecord(command)
+    {
+      savedRecord = nil
+      Task { @MainActor in placed(command.id) }
+    }
+  }
+
+  private var nativeMenuChanged: Bool {
+    let menu = actions.mealMenu?(meal)
+    return nativeMenuHasArrange != menu.map({ $0.arrange != nil })
+      || nativeMenuAddOrigin != menu?.add?.origin
   }
 
   /// Installs the meal's native menu or the trigger for the drawn menu on a fixture route.
@@ -855,9 +886,11 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
     mealMenuButton.view.isHidden = !showsInlineMenu
     if let menu = actions.mealMenu?(meal) {
       nativeMenuHasArrange = menu.arrange != nil
+      nativeMenuAddOrigin = menu.add?.origin
       mealMenuButton.rootView = AnyView(RecordMealEditMenu(heading: meal.place, actions: menu))
     } else {
       nativeMenuHasArrange = nil
+      nativeMenuAddOrigin = nil
       #if INTERNAL
         mealMenuButton.rootView = AnyView(
           RecordMealMenuButton { [weak self] in

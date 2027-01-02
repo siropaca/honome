@@ -185,9 +185,7 @@ final class RecordScreenTests: XCTestCase {
     let more = app.buttons["days.review.mealMore"]
     XCTAssertTrue(more.waitForExistence(timeout: 8))
     more.tap()
-    let remove = app.buttons["record.removeMeal.open"]
-    XCTAssertTrue(remove.waitForExistence(timeout: 8))
-    remove.tap()
+    tapMealMenuRow("record.removeMeal.open", in: app)
     let confirm = app.buttons["record.removeMeal.confirm"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 8))
     confirm.tap()
@@ -220,9 +218,7 @@ final class RecordScreenTests: XCTestCase {
     pinned.tap()
     XCTAssertTrue(date.wait(for: \.isHittable, toEqual: true, timeout: 8))
     more.tap()
-    let remove = app.buttons["record.removeMeal.open"]
-    XCTAssertTrue(remove.waitForExistence(timeout: 8))
-    remove.tap()
+    tapMealMenuRow("record.removeMeal.open", in: app)
     let confirm = app.buttons["record.removeMeal.confirm"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 8))
     confirm.tap()
@@ -1662,9 +1658,7 @@ final class RecordScreenTests: XCTestCase {
       let more = app.buttons["days.review.mealMore"]
       XCTAssertTrue(more.waitForExistence(timeout: 8))
       more.tap()
-      let remove = app.buttons["record.removeMeal.open"]
-      XCTAssertTrue(remove.waitForExistence(timeout: 8))
-      remove.tap()
+      tapMealMenuRow("record.removeMeal.open", in: app)
       XCTAssertTrue(app.buttons["record.removeMeal.confirm"].waitForExistence(timeout: 8))
     }
 

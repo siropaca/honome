@@ -121,7 +121,7 @@ final class RecordSlipTests: XCTestCase {
     tap("record.removeItem.cancel", in: app)
 
     tap("days.review.mealMore", in: app)
-    tap("record.removeMeal.open", in: app)
+    tapMealMenuRow("record.removeMeal.open", in: app)
     XCTAssertTrue(app.buttons["record.removeMeal.confirm"].waitForExistence(timeout: 8))
     XCTAssertTrue(app.staticTexts[String(localized: .mealRemoveMealNote)].exists)
     XCTAssertFalse(app.staticTexts[String(localized: .mealRemoveMealInRoll)].exists)
@@ -142,7 +142,7 @@ final class RecordSlipTests: XCTestCase {
     tap("record.removeItem.cancel", in: app)
 
     tap("days.review.mealMore", in: app)
-    tap("record.arrange.open", in: app)
+    tapMealMenuRow("record.arrange.open", in: app)
     tap("arrange.photo.0", in: app)
     let apart = app.buttons["arrange.action.apart"]
     XCTAssertTrue(apart.waitForExistence(timeout: 8))

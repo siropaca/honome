@@ -7,6 +7,7 @@ struct RecordWritePage: View {
   let state: RecordWritePageState
   let actions: RecordWritePageActions
   var freezesMotion = false
+  var slipFrame: ((CGRect) -> Void)?
   @Environment(\.accountWindow) private var accountWindow
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
@@ -207,6 +208,11 @@ struct RecordWritePage: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("write.slip")
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        slipFrame?($0)
+      }
       nameEntry(maximumHeight: height - (book ? side + Tokens.Space.space4 : 0))
     }
   }

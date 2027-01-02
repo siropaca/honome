@@ -46,9 +46,98 @@ final class RecordWriteScreenTests: XCTestCase {
     XCTAssertTrue(app.buttons["write.save"].isEnabled)
   }
 
-  private func launch() -> XCUIApplication {
+  func testAddsToYesterdaysMealWithoutChangingTheBand() {
+    let app = launchAddition(extra: ["-record-test-write-yesterday"])
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(band.waitForExistence(timeout: 15))
+    let original = bandTime(band)
+    let yesterday = app.collectionViews.matching(identifier: "days.tray").element(boundBy: 1)
+    tap(yesterday.buttons["days.photo"].firstMatch)
+    let date = app.staticTexts["days.review.date"]
+    XCTAssertTrue(date.waitForExistence(timeout: 8))
+    XCTAssertTrue(date.label.contains(String(localized: .mealYesterday)))
+    openMealAdd(in: app, current: false)
+    saveAddition("Custard", in: app)
+    XCTAssertEqual(bandTime(band), original)
+  }
+
+  func testAddsFromThePreviousMealSheetAndOpensItsReview() {
+    let app = launchAddition(extra: ["-record-test-earlier-meal"])
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(band.waitForExistence(timeout: 15))
+    let original = bandTime(band)
+    tap(band)
+    tap(app.buttons["record.meal.add"])
+    XCTAssertFalse(app.buttons["record.shoot"].exists)
+    saveAddition("Pickles", in: app)
+    XCTAssertFalse(app.buttons["record.meal.title"].exists)
+    XCTAssertEqual(bandTime(band), original)
+  }
+
+  func testAddsToTheOpenCurrentMealAndKeepsItCurrent() {
+    let app = launchAddition()
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(band.waitForExistence(timeout: 15))
+    tap(app.buttons["days.photo"].firstMatch)
+    openMealAdd(in: app, current: true)
+    saveAddition("Dumplings", in: app)
+    XCTAssertTrue(band.label.contains(String(localized: .mealNow)))
+    tap(band)
+    XCTAssertTrue(app.buttons["record.meal.slip"].firstMatch.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["record.meal.photo"].firstMatch.exists)
+  }
+
+  /// The place and sync status can settle while the same meal remains on the strip.
+  private func bandTime(_ band: XCUIElement) -> [String] {
+    Array(band.label.components(separatedBy: RecordWords.separator).prefix(2))
+  }
+
+  private func launchAddition(extra: [String] = []) -> XCUIApplication {
+    continueAfterFailure = false
+    return launch(
+      extra: [
+        "-record-test-view-identity", "-record-test-long-meal",
+        "-uiTestKeepToast",
+      ] + extra)
+  }
+
+  private func openMealAdd(in app: XCUIApplication, current: Bool) {
+    tap(app.buttons["days.review.mealMore"])
+    tapMealMenuRow("record.meal.add", in: app)
+    XCTAssertTrue(waitFor { mealMenuRow("record.write", in: app)?.isHittable == true })
+    XCTAssertEqual(mealMenuRow("record.shoot", in: app)?.isHittable == true, current)
+  }
+
+  private func saveAddition(_ words: String, in app: XCUIApplication) {
+    tapMealMenuRow("record.write", in: app)
+    let name = app.textViews["write.name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 10))
+    name.typeText(words)
+    let save = app.buttons["write.save"]
+    XCTAssertTrue(waitFor { save.isEnabled })
+    tap(save)
+    XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+    let review = app.scrollViews["days.review.scroll"]
+    let slip = review.buttons["days.review.slip"].firstMatch
+    let band = app.buttons["record.meal.open"]
+    XCTAssertTrue(
+      waitFor(timeout: 12) {
+        slip.exists && slip.frame.intersects(review.frame) && slip.frame.maxY <= band.frame.minY
+      })
+    let toast = app.descendants(matching: .any)["account.toast"].firstMatch
+    XCTAssertTrue(toast.waitForExistence(timeout: 8))
+    let message = "1" + String(localized: .writeAdded)
+    XCTAssertTrue(toast.staticTexts[message].exists || toast.label.contains(message))
+  }
+
+  private func tap(_ element: XCUIElement) {
+    XCTAssertTrue(waitFor(timeout: 12) { element.exists && element.isHittable })
+    element.tap()
+  }
+
+  private func launch(extra: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-record-test", UUID().uuidString, "-uiTestFreshWindow"]
+    app.launchArguments = ["-record-test", UUID().uuidString, "-uiTestFreshWindow"] + extra
     app.launch()
     return app
   }

@@ -51,6 +51,8 @@ struct MainTabs: View {
   @State private var recordFlow: RecordFlow?
   @State private var writeFlow: RecordWriteFlow?
   @State private var writeCover = false
+  @State private var writeEntry: UUID?
+  @State private var writeReview: (tab: TabKey, command: DaysNavigationCommand)?
   private let onWriteSaved: (RecordWriteCompletion) -> Void
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
@@ -260,10 +262,6 @@ struct MainTabs: View {
       recordFlow = flow
       windows.attach(flow)
       let writer = RecordWriteFlow(band: band, windows: windows, owner: flow)
-      writer.onSaved = { [weak account, onWriteSaved] result in
-        guard account?.generation == generation else { return }
-        onWriteSaved(result)
-      }
       writeFlow = writer
       let dishes = RecordDishWindow(
         band: band, worker: nil, windows: windows,
@@ -322,6 +320,8 @@ struct MainTabs: View {
   private func clearRecordSurface() {
     recordFlow = nil
     writeFlow = nil
+    writeEntry = nil
+    writeReview = nil
     recordBand = nil
     mealFlow = nil
     reviewPlace = nil
@@ -459,6 +459,9 @@ struct MainTabs: View {
 
   var body: some View {
     accountTabs
+      .onChange(of: writeFlow?.saved) { _, saved in
+        if saved?.completion.landing == .band { startWrittenFlight() }
+      }
       .fullScreenCover(
         isPresented: Binding(
           get: { presentedCameraFlow?.showingCamera ?? false },
@@ -496,10 +499,13 @@ struct MainTabs: View {
       }
       .fullScreenCover(
         isPresented: Binding(get: { writeFlow?.showing == true }, set: { _ in }),
-        onDismiss: { writeCover = false }
+        onDismiss: finishWriting
       ) {
         if let writeFlow {
           RecordWritePresentation(flow: writeFlow)
+            .opacity(writeFlow.fadingSavedPage ? 0 : 1)
+            .animation(.easeOut(duration: RecordMotionView.fade), value: writeFlow.fadingSavedPage)
+            .presentationBackground(.clear)
             .interactiveDismissDisabled()
             .onAppear { writeCover = true }
         }
@@ -558,7 +564,10 @@ struct MainTabs: View {
             add: {
               self.mealFlow = nil
               Task { await recordFlow?.openCamera() }
-            }, dishes: dishWindow, openReview: openLiveReview,
+            },
+            addWays: mealRecordingWays(mealFlow.id, current: false, sheet: true),
+            writing: writeEntry != nil || writeCover || writeFlow?.isBusy == true,
+            dishes: dishWindow, openReview: openLiveReview,
             arrange: canArrange(
               mealFlow.id,
               hasSelection: mealFlow.meal.items.count > 1
@@ -769,6 +778,14 @@ struct MainTabs: View {
         let show =
           id.map { canArrange($0, hasSelection: hasSelection, complete: complete) } ?? false
         return .init(
+          add: id.map {
+            let mealID = $0
+            let current =
+              recordBand.snapshot.map {
+                $0.band == .current && $0.meal?.id == mealID
+              } ?? meal.current
+            return mealRecordingWays(mealID, current: current)
+          },
           place: { if let id { openReviewPlace(id) } },
           memo: {
             let day = daysLive?.content.meal(id: meal.id)?.0.title ?? ""
@@ -950,7 +967,7 @@ struct MainTabs: View {
         await worker?.wake(.committed)
         let reviewedMeal = inPlace ? originalReview : saved.mealID
         let showDestination: Bool
-        switch await live.refreshArrangement(mealID: reviewedMeal, replacing: originalReview) {
+        switch await live.refreshSavedRecord(mealID: reviewedMeal, replacing: originalReview) {
         case .loaded(let id):
           showDestination = live.reviewID == id
         case .superseded:
@@ -971,7 +988,7 @@ struct MainTabs: View {
             dishID: operation.opensHeading ? nil : saved.itemID.uuidString)
           let target = live.content.reviewDestination(intended) ?? intended
           let command = DaysNavigationCommand(
-            mealID: target.mealID, dishID: target.dishID, kind: .arrangement)
+            mealID: target.mealID, dishID: target.dishID, kind: .savedRecord)
           if let id = UUID(uuidString: target.mealID), live.reviewID != id {
             live.setReview(id, explicit: false)
           }
@@ -1002,7 +1019,13 @@ struct MainTabs: View {
     return false
   }
 
-  private func arrangementPlaced(_ command: UUID) {
+  private func savedRecordPlaced(_ command: UUID) {
+    if writeReview?.command.id == command {
+      writeReview = nil
+      if liveReviewCommand?.id == command { liveReviewCommand = nil }
+      recordBand?.toast = RecordWords.writeAddedNotice(count: 1)
+      return
+    }
     guard arrangementDestination?.commandID == command, arrangementDestination?.placed == false
     else { return }
     mealFlow = nil
@@ -1082,13 +1105,136 @@ struct MainTabs: View {
     Task { await recordWorker?.wake(.sheetOpened) }
   }
 
-  /// Keeps the explicit entry in the same window as its strip or meal.
-  private func openWriting(addingTo mealID: UUID? = nil) async {
+  private func mealRecordingWays(_ meal: UUID, current: Bool, sheet: Bool = false)
+    -> RecordWayRows
+  {
+    RecordWayRows(
+      origin: current ? .currentMeal : .earlierMeal,
+      shoot: current ? { Task { await openCamera(fromReview: meal) } } : nil,
+      write: { Task { await openWriting(addingTo: meal, fromSheet: sheet) } })
+  }
+
+  private func reviewIsOpen(_ meal: UUID, on tab: TabKey) -> Bool {
+    let shown = tab == .days ? daysReviewKey : reviewCommands[tab]?.mealID
+    return shown.flatMap(UUID.init(uuidString:)) == meal
+  }
+
+  /// Rechecks the current meal because the native menu can outlive the band state it opened with.
+  private func openCamera(fromReview meal: UUID) async {
+    let tab = model.selectedTab
+    guard let flow = recordFlow, let band = recordBand, reviewIsOpen(meal, on: tab),
+      writeEntry == nil, writeFlow?.isBusy == false, !writeCover, dishWindow?.isBusy == false
+    else { return }
+    let now = Date.now
+    let snapshot = try? await band.storage.recordSnapshot(
+      .init(
+        nowMs: RecordClock.milliseconds(now),
+        offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60, online: flow.online))
+    guard snapshot?.band == .current, snapshot?.meal?.id == meal, recordFlow === flow,
+      model.selectedTab == tab, reviewIsOpen(meal, on: tab), writeEntry == nil,
+      writeFlow?.isBusy == false, !writeCover, dishWindow?.isBusy == false
+    else { return }
+    await flow.openCamera()
+  }
+
+  /// Holds the entry through recovery and rechecks the surface after every suspended read.
+  private func openWriting(addingTo mealID: UUID? = nil, fromSheet: Bool = false) async {
     let openedAt = Date.now
-    guard let recordFlow, let writeFlow, dishWindow?.isBusy == false else { return }
+    guard let recordFlow, let writeFlow, writeEntry == nil, dishWindow?.isBusy == false
+    else { return }
+    let entry = UUID()
+    let tab = model.selectedTab
+    let sheet = fromSheet ? mealFlow : nil
+    writeEntry = entry
+    defer { if writeEntry == entry { writeEntry = nil } }
+
+    func canPresent() -> Bool {
+      guard writeEntry == entry, self.recordFlow === recordFlow, model.selectedTab == tab,
+        mayPresentRecoveredEdit, dishWindow?.isBusy == false
+      else { return false }
+      guard let mealID else { return mealFlow == nil }
+      if fromSheet {
+        return sheet?.id == mealID && sheet?.closed == false && mealFlow === sheet
+      }
+      return mealFlow == nil && reviewIsOpen(mealID, on: tab)
+    }
+
     if !recordFlow.recoveryReady { await recordFlow.recover() }
-    guard self.recordFlow === recordFlow, mayPresentRecoveredEdit else { return }
-    await writeFlow.open(addingTo: mealID, at: openedAt)
+    guard canPresent() else { return }
+    await writeFlow.open(addingTo: mealID, at: openedAt, canPresent: canPresent)
+  }
+
+  /// Uses the fading cover's last measured square while the accessory comes back into view.
+  private func startWrittenFlight() {
+    guard let flow = recordFlow, let saved = writeFlow?.takeSaved() else { return }
+    let result = saved.completion
+    if !flow.reduceMotion { flow.band.inFlight.insert(result.itemID) }
+    onWriteSaved(result)
+    Task { await landWrittenDish(result, from: saved.origin, flow: flow) }
+  }
+
+  /// Reveals additions after the cover has released the underlying review or sheet.
+  private func finishWriting() {
+    writeCover = false
+    guard let flow = recordFlow, let saved = writeFlow?.saved else { return }
+    if saved.completion.landing == .band {
+      startWrittenFlight()
+      return
+    }
+    guard let result = writeFlow?.takeSaved()?.completion else { return }
+    onWriteSaved(result)
+    if result.landing == .meal {
+      mealFlow = nil
+      let tab = model.selectedTab
+      Task { await showWrittenDish(result, tab: tab, flow: flow) }
+    } else {
+      flow.band.toast = AppNotice(message: .stripKept, timed: true)
+    }
+  }
+
+  private func landWrittenDish(
+    _ result: RecordWriteCompletion, from origin: CGRect, flow: RecordFlow
+  )
+    async
+  {
+    let now = Date.now
+    let snapshot = try? await flow.band.storage.recordSnapshot(
+      .init(
+        nowMs: RecordClock.milliseconds(now),
+        offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60, online: flow.online))
+    guard recordFlow === flow, snapshot?.meal?.id == result.mealID,
+      snapshot?.meal?.items.contains(where: { $0.id == result.itemID }) == true
+    else {
+      flow.band.inFlight.remove(result.itemID)
+      if recordFlow === flow { flow.band.toast = AppNotice(message: .stripKept, timed: true) }
+      return
+    }
+    flow.band.keptPlaceChanged = result.bandChanged
+    flow.flyPrint(.slip(name: result.name), id: result.itemID, from: origin) {
+      flow.band.inFlight.remove(result.itemID)
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      flow.band.say(.kept)
+    }
+  }
+
+  private func showWrittenDish(_ result: RecordWriteCompletion, tab: TabKey, flow: RecordFlow)
+    async
+  {
+    guard let live = daysLive else { return }
+    let refresh = await live.refreshSavedRecord(mealID: result.mealID, replacing: live.reviewID)
+    guard recordFlow === flow else { return }
+    guard model.selectedTab == tab, case .loaded(let id) = refresh, id == result.mealID else {
+      flow.band.toast = RecordWords.writeAddedNotice(count: 1)
+      return
+    }
+    let command = DaysNavigationCommand(
+      mealID: result.mealID.uuidString, dishID: result.itemID.uuidString, kind: .addedDish)
+    writeReview = (tab, command)
+    if tab == .days {
+      liveReviewCommand = command
+    } else if !reviewIsOpen(result.mealID, on: tab) {
+      reviewCommands[tab] = command
+    }
   }
 
   private static var failsFixtureDishSave: Bool {
@@ -1384,7 +1530,7 @@ struct MainTabs: View {
       settingsDidPop: { count in path.wrappedValue = Array(path.wrappedValue.prefix(count)) },
       command: daysContent == nil
         ? liveReviewCommand : (daysCommandTab == .days ? daysCommand : nil),
-      arrangementPlaced: arrangementPlaced,
+      savedRecordPlaced: savedRecordPlaced,
       rememberReview: { if daysContent == nil { reviewPlaces.values[.days] = $0 } },
       canRepairMissingReview: recordBand?.receivingInitialRecords != true,
       reselected: daysReselections,
@@ -1435,6 +1581,8 @@ struct MainTabs: View {
       load: daysContent == nil ? daysLive?.loader : nil,
       accessoryTop: showsStrip ? accessoryTop : nil,
       outerRail: daysSettingsInBand, startDish: command.dishID,
+      savedRecord: writeReview.flatMap { $0.tab == tab ? $0.command : nil },
+      savedRecordPlaced: savedRecordPlaced,
       rememberReview: { bookmark in
         if daysContent == nil, reviewCommands[tab]?.mealID == bookmark.mealID {
           reviewPlaces.values[tab] = bookmark
@@ -1580,19 +1728,21 @@ private struct TabNotice: View {
         screenWidth: geometry.size.width + edges.leading + edges.trailing)
       ZStack(alignment: .topLeading) {
         if visible, let toast = latest {
-          TopToast(notice: toast) { dismiss(toast) }
-            .frame(maxWidth: Tokens.Layout.controlMaxWidth)
-            .padding(.horizontal, Tokens.Layout.screenMargin)
-            .padding(
-              .top,
-              AccountTopInset.padding(
-                Tokens.Space.space2, at: geometry.frame(in: .global).minY)
-            )
-            // On a book it stands over the right page, as where signing in tells.
-            .frame(width: book ? spread.right : geometry.size.width)
-            .offset(x: book ? spread.rightStart : 0)
-            .id(toast.id)
-            .transition(TopToast.transition(reduced: reduced))
+          TopToast(notice: toast, ground: toast.message == .writeAdded ? .photoNotice : .page) {
+            dismiss(toast)
+          }
+          .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+          .padding(.horizontal, Tokens.Layout.screenMargin)
+          .padding(
+            .top,
+            AccountTopInset.padding(
+              Tokens.Space.space2, at: geometry.frame(in: .global).minY)
+          )
+          // On a book it stands over the right page, as where signing in tells.
+          .frame(width: book ? spread.right : geometry.size.width)
+          .offset(x: book ? spread.rightStart : 0)
+          .id(toast.id)
+          .transition(TopToast.transition(reduced: reduced))
         }
       }
       .animation(TopToast.animation, value: visible ? latest?.id : nil)

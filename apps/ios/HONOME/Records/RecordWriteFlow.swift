@@ -43,9 +43,16 @@ final class RecordWriteFlow {
   }
   private var alert: RecordWritePageState.Alert?
   private(set) var saving = false
+  private(set) var fadingSavedPage = false
   private var failureWasDiscard = false
   var problem: LocalizedStringResource?
-  var onSaved: (RecordWriteCompletion) -> Void = { _ in }
+  struct Saved: Equatable {
+    let completion: RecordWriteCompletion
+    let origin: CGRect
+  }
+
+  private(set) var saved: Saved?
+  var slipFrame = CGRect.zero
   var captureInput: ((Bool) -> (name: String, composing: Bool)?)?
 
   #if INTERNAL && targetEnvironment(simulator)
@@ -64,8 +71,10 @@ final class RecordWriteFlow {
   }
 
   /// Entry point for the strip and for callers that already display a particular meal.
-  func open(addingTo mealID: UUID? = nil, at date: Date = .now) async {
-    await open(addingTo: mealID, at: date, revision: nil, canPresent: { true })
+  func open(
+    addingTo mealID: UUID? = nil, at date: Date = .now, canPresent: () -> Bool = { true }
+  ) async {
+    await open(addingTo: mealID, at: date, revision: nil, canPresent: canPresent)
   }
 
   func restore(revision: Int64, canPresent: () -> Bool) async {
@@ -91,6 +100,12 @@ final class RecordWriteFlow {
       guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
       if opened.discardedUnreadable { problem = .dishDraftUnreadable }
       if revision != nil, opened.draft == nil { return }
+      if let mealID, let draft = opened.draft {
+        guard case .add(to: let target) = draft.payload.entry, target.mealID == mealID else {
+          problem = .writeDraftPending
+          return
+        }
+      }
       let now = RecordClock.milliseconds(date)
       let offset = TimeZone.current.secondsFromGMT(for: date) / 60
       let target = opened.draft?.payload.entry.meal?.mealID ?? mealID
@@ -101,9 +116,15 @@ final class RecordWriteFlow {
         context = try await storage.writeMealContext(
           atMs: now, offsetMinutes: offset, mealID: target)
       }
-      if mealID != nil, context == nil, opened.draft == nil {
-        problem = .dishGone
-        return
+      if let mealID, opened.draft == nil {
+        guard context != nil else {
+          problem = .dishGone
+          return
+        }
+        guard try await storage.canAddToMeal(mealID) else {
+          problem = .writeMealLoading
+          return
+        }
       }
       guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
 
@@ -383,6 +404,7 @@ final class RecordWriteFlow {
     }
     settleName(endingComposition: false)
     guard state?.saveNote == nil else { return }
+    let origin = slipFrame
     saving = true
     failureWasDiscard = false
     let pressed = RecordClock.milliseconds()
@@ -398,17 +420,28 @@ final class RecordWriteFlow {
         let usage = await band.usage?.editUsageConsent()
         let result = try await session.complete(atMs: pressed, usage: usage)
         handedOff = band.wakeAfterSave(result.itemID, execution: execution)
-        finish()
-        band.say(.kept)
-        onSaved(result)
+        fadingSavedPage = true
+        saved = .init(completion: result, origin: origin)
+        try? await Task.sleep(for: .seconds(RecordMotionView.fade))
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { finish() }
       } catch RecordEditError.operationTooLarge {
         problem = .dishTextTooLong
+      } catch RecordStoreError.mealStillLoading {
+        problem = .writeMealLoading
       } catch RecordStoreError.wrongSession {
         finish()
       } catch {
         alert = .saveFailed
       }
     }
+  }
+
+  /// Hands a committed save to this window exactly once.
+  func takeSaved() -> Saved? {
+    defer { saved = nil }
+    return saved
   }
 
   private func discard() {
@@ -478,6 +511,8 @@ final class RecordWriteFlow {
     restoreShopFocus = false
     shopCatalog = nil
     captureInput = nil
+    slipFrame = .zero
+    fadingSavedPage = false
     if let owner { windows.releaseWrite(in: owner) }
   }
 }

@@ -107,7 +107,8 @@
           let earlier = args.contains("-record-test-earlier-meal")
           try await seedMeal(
             in: storage, count: count, endingAt: now - (earlier ? 86_400_000 : 0),
-            namedDishes: namedDishes, neighboringMeals: neighboringMeals)
+            namedDishes: namedDishes, neighboringMeals: neighboringMeals,
+            yesterdayCount: args.contains("-record-test-write-yesterday") ? count - 1 : 0)
           if twoDrafts || mixedDrafts {
             let snapshot = try await storage.recordSnapshot(
               .init(nowMs: RecordClock.milliseconds(), offsetMinutes: nil, online: false))
@@ -240,7 +241,7 @@
     @MainActor
     private static func seedMeal(
       in storage: RecordStorage, count: Int, endingAt now: Int64,
-      namedDishes: Bool, neighboringMeals: Bool
+      namedDishes: Bool, neighboringMeals: Bool, yesterdayCount: Int = 0
     ) async throws {
       guard
         try await storage.recordSnapshot(.init(nowMs: now, offsetMinutes: nil, online: false)).meal
@@ -250,7 +251,7 @@
       let install = UUID()
       let offset = TimeZone.current.secondsFromGMT() / 60
       for index in 0..<count {
-        let at = now - Int64(count - index) * 60_000
+        let at = now - Int64(count - index) * 60_000 - (index < yesterdayCount ? 86_400_000 : 0)
         let capture = CaptureContext(
           itemID: RecordClock.id(at: at), photoID: RecordClock.id(at: at), atMs: at,
           offsetMinutes: offset,

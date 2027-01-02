@@ -12,21 +12,30 @@ struct MenuRow: View {
 
   var body: some View {
     Button(role: role, action: action) {
-      Label {
+      Label(title: title, icon: icon)
+    }
+    .accessibilityIdentifier(id)
+  }
+
+  struct Label: View {
+    let title: LocalizedStringResource
+    let icon: HonomeIconName
+
+    var body: some View {
+      SwiftUI.Label {
         Text(title)
       } icon: {
         symbol
       }
     }
-    .accessibilityIdentifier(id)
-  }
 
-  /// The symbol without a size of ours, so that the menu lays it out by its own rules.
-  private var symbol: Image {
-    switch icon.artwork {
-    case .template(_, let system): Image(systemName: system)
-    case .customSymbol(let name): Image(name)
-    case .systemSymbol(let name): Image(systemName: name)
+    /// Uses the native sizing and coloring for menu rows and submenu labels.
+    private var symbol: Image {
+      switch icon.artwork {
+      case .template(_, let system): Image(systemName: system)
+      case .customSymbol(let name): Image(name)
+      case .systemSymbol(let name): Image(systemName: name)
+      }
     }
   }
 }

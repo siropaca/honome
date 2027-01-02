@@ -32,6 +32,7 @@ struct WideButton: View {
   var waiting = false
   var fitsTitle = false
   var singleLine = false
+  var menuContent: AnyView?
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.isEnabled) private var isEnabled
@@ -45,13 +46,23 @@ struct WideButton: View {
 
   var body: some View {
     Group {
-      switch kind {
-      case .filled:
-        button.buttonStyle(PressStyle.fill)
-      case .quiet, .destructive:
-        button.buttonStyle(OutlinePressStyle(rule: kind == .destructive ? .shu : .rule))
-      case .photo:
-        button.buttonStyle(.plain)
+      if let menuContent {
+        Menu {
+          menuContent
+        } label: {
+          face
+        }
+        .buttonStyle(.plain)
+        .menuOrder(.fixed)
+      } else {
+        switch kind {
+        case .filled:
+          button.buttonStyle(PressStyle.fill)
+        case .quiet, .destructive:
+          button.buttonStyle(OutlinePressStyle(rule: kind == .destructive ? .shu : .rule))
+        case .photo:
+          button.buttonStyle(.plain)
+        }
       }
     }
     .disabled(waiting)
@@ -60,24 +71,28 @@ struct WideButton: View {
 
   private var button: some View {
     Button(role: kind == .destructive ? .destructive : nil, action: action) {
-      let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusButton)
-      let face =
-        label
-        .padding(.vertical, Tokens.Space.space3)
-        .padding(.horizontal, tight ? Tokens.Space.space2 : Tokens.Space.space6)
-        .frame(maxWidth: fitsTitle ? nil : .infinity, minHeight: Tokens.Touch.buttonHeight)
-        .frame(height: singleLine ? Self.singleLineHeight(at: textSize) : nil)
-        .overlay { if waiting { Spinner(tint: kind.ink) } }
-      Group {
-        switch kind {
-        case .filled: face.background(.ink, in: shape)
-        case .photo: face.modifier(GlassPanel(ground: .photo, radius: Tokens.Radius.radiusButton))
-        case .quiet, .destructive: face
-        }
-      }
-      .contentShape(shape)
-      .frame(maxWidth: fitsTitle ? nil : Tokens.Layout.controlMaxWidth)
+      face
     }
+  }
+
+  private var face: some View {
+    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusButton)
+    let face =
+      label
+      .padding(.vertical, Tokens.Space.space3)
+      .padding(.horizontal, tight ? Tokens.Space.space2 : Tokens.Space.space6)
+      .frame(maxWidth: fitsTitle ? nil : .infinity, minHeight: Tokens.Touch.buttonHeight)
+      .frame(height: singleLine ? Self.singleLineHeight(at: textSize) : nil)
+      .overlay { if waiting { Spinner(tint: kind.ink) } }
+    return Group {
+      switch kind {
+      case .filled: face.background(.ink, in: shape)
+      case .photo: face.modifier(GlassPanel(ground: .photo, radius: Tokens.Radius.radiusButton))
+      case .quiet, .destructive: face
+      }
+    }
+    .contentShape(shape)
+    .frame(maxWidth: fitsTitle ? nil : Tokens.Layout.controlMaxWidth)
   }
 
   private var label: some View {

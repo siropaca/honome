@@ -629,7 +629,7 @@ async function runUiTool(
       const capture = manifest
         .flatMap(({ attachments }) => attachments)
         .find(({ suggestedHumanReadableName }) =>
-          suggestedHumanReadableName.startsWith('StageSixMenu'),
+          suggestedHumanReadableName.startsWith('PatternMenu'),
         )
       if (!capture) throw new Error('The native menu screenshot is missing')
       renameSync(join(exported, capture.exportedFileName), screenshot)
@@ -825,7 +825,26 @@ async function patternScreen(
 }
 
 /** The OS menu must be opened with a real press before it can be photographed. */
-export function stageSixMenuControls(stage: number, route: string) {
+export function stageMenuControls(stage: number, route: string) {
+  if (stage === 7) {
+    switch (route) {
+      case '/days/write-from-menu':
+        return { entry: 'record.add', row: 'record.write' }
+      case '/days/write-sheet-menu':
+        return { entry: 'record.meal.add', row: 'record.write' }
+      case '/days/write-detail-menu':
+        return { entry: 'days.review.mealMore', row: 'record.meal.changePlace' }
+      case '/days/write-detail-add':
+      case '/days/write-now-add':
+        return {
+          entry: 'days.review.mealMore',
+          submenu: 'record.meal.add',
+          row: 'record.write',
+        }
+      default:
+        return undefined
+    }
+  }
   if (stage !== 6) return undefined
   switch (route) {
     case '/days/detail-menu':
@@ -870,16 +889,18 @@ async function shootOne(
   }
   await simctl(['ui', sim.udid, 'appearance', planned.shot.theme])
   await simctl(['ui', sim.udid, 'content_size', planned.contentSize])
-  const menu = stageSixMenuControls(stage, planned.shot.route)
+  const menu = stageMenuControls(stage, planned.shot.route)
   let screens: string[]
   if (menu) {
     const capture = file('screen.png')
     await runUiTool(
       state,
       sim,
-      'testShowStageSixMenu',
+      'testShowPatternMenu',
       {
         HONOME_MENU_ROUTE: planned.shot.path,
+        HONOME_MENU_STAGE: String(stage),
+        ...(menu.submenu ? { HONOME_MENU_SUBMENU: menu.submenu } : {}),
         HONOME_MENU_ENTRY: menu.entry,
         HONOME_MENU_ROW: menu.row,
       },

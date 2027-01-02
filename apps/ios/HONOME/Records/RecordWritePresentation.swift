@@ -7,7 +7,7 @@ struct RecordWritePresentation: View {
 
   var body: some View {
     if let state = flow.state {
-      RecordWritePage(state: state, actions: flow.actions)
+      RecordWritePage(state: state, actions: flow.actions, slipFrame: { flow.slipFrame = $0 })
         .onAppear {
           flow.captureInput = { [accountWindow] commit in
             guard let window = accountWindow?.window, let field = Self.nameField(in: window)

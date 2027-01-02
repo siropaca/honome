@@ -274,7 +274,7 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
 test('stage 7 fixtures keep written dishes, pending photos and originals distinct', () => {
   const { groups, scenes } = stageSevenDaysFixtures()
   const shots = groups.flatMap(({ shots }) => shots)
-  assert.equal(shots.length, 58)
+  assert.equal(shots.filter(({ id }) => !id.startsWith('write-')).length, 58)
   for (const { id, path } of shots) {
     assert.ok(scenes[new URL(path, 'https://example.test').pathname], id)
   }
@@ -296,4 +296,32 @@ test('stage 7 fixtures keep written dishes, pending photos and originals distinc
     scenes['/settings/sync-waiting-slip']?.content.sync?.progress?.kind,
     'waiting',
   )
+})
+
+test('stage 7 opens every days route for writing at its intended surface', () => {
+  const { scenes } = stageSevenDaysFixtures()
+  const routes = Object.keys(scenes).filter((path) =>
+    path.startsWith('/days/write-'),
+  )
+  assert.equal(routes.length, 16)
+  assert.ok(scenes['/days/write-sheet-menu']?.content.start.sheet)
+  for (const name of [
+    'write-added',
+    'write-added-alone',
+    'write-sheet-added',
+  ]) {
+    const saved = scenes[`/days/${name}`]
+    assert.equal(saved?.writeResult, 'added')
+    const meal = saved?.content.days
+      .flatMap(({ meals }) => meals)
+      .find(({ id }) => id === saved.content.start.mealID)
+    assert.equal(meal?.dishes.at(-1)?.photo.state, 'none')
+  }
+  const offline = scenes['/days/write-kept-offline']
+  assert.equal(offline?.writeResult, 'kept')
+  assert.deepEqual(offline?.content.sync?.progress, {
+    kind: 'waiting',
+    cause: 'offline',
+  })
+  assert.ok(offline?.content.days[0]?.meals[0]?.dishes.at(-1)?.unsent)
 })

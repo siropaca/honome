@@ -30,8 +30,7 @@ private struct FlyingRecordPrint: View {
 
   var body: some View {
     let frame = arrived ? (liveTarget.isEmpty ? flight.to : liveTarget) : flight.from
-    Image(decorative: flight.image, scale: 1)
-      .resizable().scaledToFill()
+    movingContent(in: frame)
       .frame(width: frame.width, height: frame.height)
       .clipShape(.rect(cornerRadius: arrived ? Tokens.Radius.radiusPhoto : 0))
       .position(x: frame.midX - screenOrigin.x, y: frame.midY - screenOrigin.y)
@@ -40,5 +39,16 @@ private struct FlyingRecordPrint: View {
         await Task.yield()
         withAnimation(.easeOut(duration: remaining)) { arrived = true }
       }
+  }
+
+  @ViewBuilder private func movingContent(in frame: CGRect) -> some View {
+    switch flight.content {
+    case .photo(let image):
+      Image(decorative: image, scale: 1).resizable().scaledToFill()
+    case .slip(let name):
+      let width = flight.from.width
+      DishSlip(name: name, width: width)
+        .scaleEffect(frame.width / width)
+    }
   }
 }

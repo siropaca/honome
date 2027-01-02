@@ -5,8 +5,16 @@ import HONOMEDomain
 import HONOMELocation
 
 public struct RecordWriteCompletion: Equatable, Sendable {
+  public enum Landing: Equatable, Sendable {
+    case source
+    case band
+    case meal
+  }
+
   public let mealID: UUID
   public let itemID: UUID
+  public let name: String
+  public let landing: Landing
   /// Whether the band now points to a different meal.
   public let bandChanged: Bool
 }
@@ -126,8 +134,14 @@ extension RecordStore {
       _ = try invalidateWriteDraft(db, expectedRevision: expectedRevision, atMs: atMs)
       let bandAfter = try latestMealKey(db, through: .max)
       try probe(.beforeSaveCommit)
+      let landing: RecordWriteCompletion.Landing =
+        switch payload.entry {
+        case .add: .meal
+        case .plus: displayed == bandAfter ? .band : .source
+        }
       return RecordWriteCompletion(
-        mealID: mealID, itemID: itemID, bandChanged: bandBefore != bandAfter)
+        mealID: mealID, itemID: itemID, name: name, landing: landing,
+        bandChanged: bandBefore != bandAfter)
     }
     try probe(.afterSaveCommit)
     return completed
@@ -169,6 +183,9 @@ extension RecordStore {
         selectedPlace: selected ?? (keepEmpty ? RecordPlace.noPlace : nil))
     case .add(let snapshot):
       guard let destination else { throw RecordStoreError.invalidSave }
+      guard try writeMealItemsKnown(db, mealID: snapshot.mealID) else {
+        throw RecordStoreError.mealStillLoading
+      }
       return .init(
         meal: destination.meal,
         atMs: snapshot.wasCurrent ? payload.openedAt : destination.last?.atMs ?? snapshot.startedAt,

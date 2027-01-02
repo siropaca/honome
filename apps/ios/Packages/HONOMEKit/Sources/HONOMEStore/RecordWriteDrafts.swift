@@ -210,6 +210,13 @@ extension RecordStorage {
     }
   }
 
+  /// Checks the member metadata without waiting for any of the meal's photo files.
+  public func canAddToMeal(_ mealID: UUID) throws -> Bool {
+    try access { store in
+      try store.read { db, _ in try store.writeMealItemsKnown(db, mealID: mealID) }
+    }
+  }
+
   /// Follows the original meal through edits, removal and merges while the editor is open.
   public func observeWriteMealContext(mealID: UUID, offsetMinutes: Int) throws
     -> AsyncValueObservation<RecordWriteMealContext?>
@@ -336,6 +343,13 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  func writeMealItemsKnown(_ db: Database, mealID: UUID) throws -> Bool {
+    var links = try arrangementMealLinks(db)
+    let meal = links.target(mealID.recordKey)
+    let sources = links.sources(for: meal).placeOrder
+    return try allMealItemsKnown(db, meals: sources)
+  }
+
   fileprivate func writeMealContext(
     _ db: Database, atMs: Int64, offsetMinutes: Int, mealID: UUID?
   ) throws -> RecordWriteMealContext? {

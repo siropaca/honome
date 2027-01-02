@@ -7,7 +7,7 @@ import HONOMEDomain
 public enum RecordStoreError: Error, Equatable {
   case wrongSession, unavailable, invalidOriginal, invalidCapture, conflictingCapture
   case draftBusy, staleRevision, notFound, insufficientSpace, invalidSave, recoveryNotReady
-  case databaseQuarantined
+  case databaseQuarantined, mealStillLoading
 }
 
 /// Version and build of the application performing recovery.

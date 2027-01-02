@@ -389,6 +389,10 @@ export const copy = {
     addTo: 'の食事に足す',
     /** After the number of dishes, in a toast over the meal. */
     added: '品を追加しました',
+    mealLoading:
+      '食事を読み込んでいます。しばらくしてから、もう一度お試しください。',
+    draftPending:
+      '入力途中の記録があります。画面の下の＋から続きを入力できます。',
     discardAsk: '入力した内容を破棄しますか？',
     discardNo: '入力を続ける',
   },

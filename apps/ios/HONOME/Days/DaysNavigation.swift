@@ -21,7 +21,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
   var settingsScreens: [AnyView] = []
   var settingsDidPop: (Int) -> Void = { _ in }
   var command: DaysNavigationCommand?
-  var arrangementPlaced: (UUID) -> Void = { _ in }
+  var savedRecordPlaced: (UUID) -> Void = { _ in }
   var rememberReview: (DaysReviewBookmark?) -> Void = { _ in }
   var canRepairMissingReview = true
   var reselected = 0
@@ -80,7 +80,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
     private var railBackVisible = false
     private var reportedMeal: String?
     private var explicitCommand: UUID?
-    private var arrangingResult: UUID?
+    private var placingResult: UUID?
     /// The page that waits for its record before it opens.
     private var waitingToOpen: UUID?
 
@@ -99,7 +99,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         selection = nil
         lastCommand = nil
         explicitCommand = nil
-        arrangingResult = nil
+        placingResult = nil
         zoomSource = nil
         waitingToOpen = nil
       }
@@ -132,7 +132,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
         lastCommand = command.id
         selection = command
         explicitCommand = command.kind == .opening ? command.id : nil
-        arrangingResult = command.kind == .arrangement ? command.id : nil
+        placingResult = command.kind.placesResult ? command.id : nil
         zoomSource = nil
         review?.preferredTransition = nil
         waitingToOpen = nil
@@ -236,14 +236,14 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let book = input.book && wide
       if !initialOpen, input.content.state != .unavailable {
         initialOpen = true
-        if let id = input.content.start.mealID {
+        if selection == nil, let id = input.content.start.mealID {
           selection = .init(mealID: id, dishID: input.content.start.dishID)
         }
       }
       if let picked = selection, input.content.meal(id: picked.mealID) == nil {
         guard input.canRepairMissingReview, input.content.state != .loading else { return }
         // The detailed read can already know the result while SwiftUI still holds the old list.
-        if picked.kind == .arrangement, input.liveReview?.id == picked.mealID { return }
+        if picked.kind.placesResult, input.liveReview?.id == picked.mealID { return }
         let current = review?.reviewBookmark
         let bookmark =
           current?.mealID == picked.mealID ? current ?? picked.bookmark : picked.bookmark
@@ -317,7 +317,7 @@ struct DaysNavigation: UIViewControllerRepresentable {
       let differentStack = stack != navigation.viewControllers
       if let next = stack.last, !hidesBar(over: next) { showBar() }
       if differentStack {
-        if removedReview, arrangingResult == nil, !movingBetweenPages, !book, stack == [root],
+        if removedReview, placingResult == nil, !movingBetweenPages, !book, stack == [root],
           navigation.viewControllers.count == 2,
           let departing = navigation.topViewController as? DaysReviewController
         {
@@ -353,16 +353,24 @@ struct DaysNavigation: UIViewControllerRepresentable {
 
       navigation.updateBottomEdge(
         stack.last === root ? root.list.list : (stack.last as? DaysReviewController)?.scroll)
-      if let result = arrangingResult, selection == nil || input.liveReview?.id == desired {
+      if let result = placingResult,
+        selection == nil || input.load == nil
+          || input.liveReview?.id == desired
+      {
         root.view.layoutIfNeeded()
-        let dish = selection?.dishID.flatMap { id in
-          input.liveReview?.dishes.first { $0.id == id }?.id
-        }
-        if review == nil
-          || review?.placeArrangementResult(at: dish) == true
-        {
-          arrangingResult = nil
-          Task { @MainActor in input.arrangementPlaced(result) }
+        if var selection, let review {
+          if selection.kind == .savedRecord, let dish = selection.dishID,
+            input.liveReview?.dishes.contains(where: { $0.id == dish }) == false
+          {
+            selection.dishID = nil
+          }
+          if review.placeSavedRecord(selection) {
+            placingResult = nil
+            Task { @MainActor in input.savedRecordPlaced(result) }
+          }
+        } else {
+          placingResult = nil
+          Task { @MainActor in input.savedRecordPlaced(result) }
         }
       }
       reportReviewVisibility(!book && review != nil, to: input)
@@ -506,7 +514,11 @@ struct DaysNavigation: UIViewControllerRepresentable {
 }
 
 struct DaysNavigationCommand: Hashable {
-  enum Kind { case opening, arrangement, restoring }
+  enum Kind {
+    case opening, savedRecord, addedDish, restoring
+
+    var placesResult: Bool { self == .savedRecord || self == .addedDish }
+  }
 
   let id = UUID()
   let mealID: String
@@ -791,6 +803,8 @@ struct DaysTabReview: View {
   var accessoryTop: CGFloat?
   var outerRail = false
   var startDish: String?
+  var savedRecord: DaysNavigationCommand?
+  var savedRecordPlaced: (UUID) -> Void = { _ in }
   var rememberReview: (DaysReviewBookmark) -> Void = { _ in }
   @State private var lastSource: Source?
 
@@ -807,6 +821,7 @@ struct DaysTabReview: View {
         DaysTabReviewHost(
           day: visible.day, meal: visible.meal, image: image, actions: actions, load: load,
           accessoryTop: accessoryTop, outerRail: outerRail, startDish: startDish,
+          savedRecord: savedRecord, savedRecordPlaced: savedRecordPlaced,
           rememberReview: rememberReview
         )
         .id(visible.meal.id)
@@ -828,6 +843,8 @@ private struct DaysTabReviewHost: UIViewControllerRepresentable {
   let accessoryTop: CGFloat?
   let outerRail: Bool
   let startDish: String?
+  let savedRecord: DaysNavigationCommand?
+  let savedRecordPlaced: (UUID) -> Void
   let rememberReview: (DaysReviewBookmark) -> Void
 
   func makeUIViewController(context: Context) -> DaysReviewController {
@@ -838,6 +855,7 @@ private struct DaysTabReviewHost: UIViewControllerRepresentable {
     review.accessoryTop = accessoryTop
     review.outerRail = outerRail
     review.reviewPositionChanged = rememberReview
+    review.requestSavedRecord(savedRecord, placed: savedRecordPlaced)
     return review
   }
 
@@ -847,6 +865,7 @@ private struct DaysTabReviewHost: UIViewControllerRepresentable {
     review.outerRail = outerRail
     review.reviewPositionChanged = rememberReview
     review.update(day: day, meal: meal)
+    review.requestSavedRecord(savedRecord, placed: savedRecordPlaced)
   }
 }
 

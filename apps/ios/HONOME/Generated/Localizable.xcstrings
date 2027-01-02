@@ -3906,6 +3906,17 @@
         }
       }
     },
+    "write.draftPending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力途中の記録があります。画面の下の＋から続きを入力できます。"
+          }
+        }
+      }
+    },
     "write.example" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3913,6 +3924,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "例: だし巻き、本日のブレンド、純米吟醸"
+          }
+        }
+      }
+    },
+    "write.mealLoading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食事を読み込んでいます。しばらくしてから、もう一度お試しください。"
           }
         }
       }

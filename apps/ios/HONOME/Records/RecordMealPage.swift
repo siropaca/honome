@@ -10,6 +10,8 @@ struct RecordMealPage: View {
   let clockChange: Int
   let close: () -> Void
   let add: () -> Void
+  var addWays: RecordWayRows?
+  var writing = false
   var dishes: RecordDishWindow?
   var openReview: ((UUID) -> Void)?
   var arrange: (() -> Void)?
@@ -64,7 +66,7 @@ struct RecordMealPage: View {
           model.showPhoto(print.id)
         },
         frameChanged: { id, frame in visibleFrames.rectangles[id] = frame },
-        close: close, add: add,
+        close: close, add: add, addWays: addWays,
         changePlace: {
           placeTravel = SheetTravel()
           model.openPlace()
@@ -80,7 +82,8 @@ struct RecordMealPage: View {
         canEditDishes: dishes?.admitsEditing ?? true,
         initiallyOpenFeeling: model.questionOpening?.itemID,
         autoOpenSingle: true,
-        cardPresented: dishes?.presentingEdit == true || dishes?.mealMemo.presenting == true,
+        cardPresented: writing || dishes?.presentingEdit == true
+          || dishes?.mealMemo.presenting == true,
         feelings: dishes?.feelings ?? DishFeelingPanelModel(),
         travel: travel
       )

@@ -150,7 +150,7 @@ final class RecordDishTests: XCTestCase {
     written.tap()
     XCTAssertFalse(input.exists)
     app.buttons["days.review.mealMore"].tap()
-    app.buttons["record.meal.memo"].tap()
+    tapMealMenuRow("record.meal.memo", in: app)
     XCTAssertTrue(input.waitForExistence(timeout: 8))
   }
 
@@ -365,7 +365,7 @@ final class RecordDishTests: XCTestCase {
       XCTAssertTrue(meal.waitForExistence(timeout: 12))
       meal.tap()
       app.buttons["days.review.mealMore"].tap()
-      app.buttons["record.meal.changePlace"].tap()
+      tapMealMenuRow("record.meal.changePlace", in: app)
       XCTAssertTrue(app.buttons["record.place.home"].waitForExistence(timeout: 8))
       let words = app.staticTexts["record.place.explanation.\(earlier ? "this" : "now")"]
       XCTAssertTrue(words.waitForExistence(timeout: 4))
@@ -381,7 +381,7 @@ final class RecordDishTests: XCTestCase {
     XCTAssertTrue(meal.waitForExistence(timeout: 8))
     meal.tap()
     app.buttons["days.review.mealMore"].tap()
-    app.buttons["record.meal.changePlace"].tap()
+    tapMealMenuRow("record.meal.changePlace", in: app)
     let home = app.buttons["record.place.home"]
     XCTAssertTrue(home.waitForExistence(timeout: 8))
     home.tap()

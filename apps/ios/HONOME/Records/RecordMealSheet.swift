@@ -55,6 +55,7 @@ struct RecordMealSheet: View {
   var frameChanged: ((UUID, CGRect?) -> Void)?
   let close: () -> Void
   let add: () -> Void
+  var addWays: RecordWayRows?
   let changePlace: () -> Void
   let show: (UUID) -> Void
   let remove: (UUID) -> Void
@@ -120,7 +121,7 @@ struct RecordMealSheet: View {
       }
     }
     return PaperSheet(
-      close: close, footer: current ? AnyView(footer) : nil, travel: travel,
+      close: close, footer: current || addWays != nil ? AnyView(footer) : nil, travel: travel,
       decoration: decoration, onInteraction: cancelAutoOpening
     ) { width, _, _ in
       VStack(alignment: .leading, spacing: 0) {
@@ -292,11 +293,25 @@ struct RecordMealSheet: View {
 
   /// Fits the add button to the same width as the grid.
   private var footer: some View {
-    WideButton(title: Text(.mealAdd), icon: .camera) {
+    let ways =
+      current
+      ? nil
+      : addWays.map { rows in
+        var guarded = rows
+        guarded.canSelect = {
+          cancelAutoOpening()
+          return travel.shown && !travel.isClosing && rows.canSelect()
+        }
+        return AnyView(guarded)
+      }
+    return WideButton(
+      title: Text(.mealAdd), icon: ways == nil ? .camera : .plus, menuContent: ways
+    ) {
       cancelAutoOpening()
       guard travel.acceptsAction else { return }
       travel.dismiss(reduced: reduced, close: add)
     }
+    .disabled(travel.isClosing || cardPresented)
     .accessibilityIdentifier("record.meal.add")
     .opacity(ownedFeeling == nil ? 1 : 0)
     .animation(FeelingPanel.fade, value: openPanel)

@@ -120,3 +120,30 @@ extension XCUIElement {
     identifier.split(separator: ":").dropFirst().map(String.init)
   }
 }
+
+extension XCTestCase {
+  /// UIKit menus presented from a SwiftUI hosting view can omit row identifiers.
+  @MainActor
+  func mealMenuRow(_ id: String, in app: XCUIApplication) -> XCUIElement? {
+    let tagged = app.buttons[id].firstMatch
+    if tagged.exists { return tagged }
+    let symbol: String
+    switch id {
+    case "record.meal.add": symbol = "plus"
+    case "record.meal.changePlace": symbol = "honome.pin"
+    case "record.meal.memo", "record.write": symbol = "pencil"
+    case "record.shoot": symbol = "camera"
+    case "record.arrange.open": symbol = "honome.merge"
+    case "record.removeMeal.open": symbol = "nosign"
+    default: return nil
+    }
+    return app.collectionViews.cells.buttons.containing(.image, identifier: symbol)
+      .allElementsBoundByIndex.last
+  }
+
+  @MainActor
+  func tapMealMenuRow(_ id: String, in app: XCUIApplication) {
+    XCTAssertTrue(waitFor(timeout: 8) { mealMenuRow(id, in: app)?.isHittable == true })
+    mealMenuRow(id, in: app)?.tap()
+  }
+}

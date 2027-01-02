@@ -23,8 +23,26 @@ import {
   planShots,
   releaseLock,
   simulatorKind,
+  stageMenuControls,
   takeLock,
 } from './shoot-ios.ts'
+
+test('stage 7 captures the menus with native taps, including the one-row submenu', () => {
+  assert.deepEqual(stageMenuControls(7, '/days/write-from-menu'), {
+    entry: 'record.add',
+    row: 'record.write',
+  })
+  assert.deepEqual(stageMenuControls(7, '/days/write-detail-add'), {
+    entry: 'days.review.mealMore',
+    submenu: 'record.meal.add',
+    row: 'record.write',
+  })
+  assert.deepEqual(stageMenuControls(7, '/days/write-sheet-menu'), {
+    entry: 'record.meal.add',
+    row: 'record.write',
+  })
+  assert.equal(stageMenuControls(7, '/days/write-sheet-added'), undefined)
+})
 
 test('staged fixtures pass an explicit stage and preserve the marker path', () => {
   const path = '/days/detail-menu?theme=dark&text=xxxl'
