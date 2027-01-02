@@ -10,7 +10,6 @@ struct RecordWritePage: View {
   @Environment(\.accountWindow) private var accountWindow
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
-  @Environment(\.dynamicTypeSize) private var textSize
   @State private var regions = CameraRegions()
   @State private var composing = false
   @State private var placeHeight: CGFloat = 0
@@ -62,7 +61,10 @@ struct RecordWritePage: View {
                   .frame(maxWidth: .infinity, minHeight: Tokens.Touch.touchLeast)
                   .padding(
                     .horizontal,
-                    rail ? margin : Tokens.Touch.touchLeast + Tokens.FloatingControl.navBarInset
+                    rail
+                      ? 0
+                      : max(
+                        0, Tokens.Touch.touchLeast + Tokens.FloatingControl.navBarInset - margin)
                   )
                   .padding(.top, top + Tokens.FloatingControl.topInset)
               }
@@ -119,7 +121,7 @@ struct RecordWritePage: View {
         RecordPlacePanel(
           state: picker, freezesCaret: freezesMotion,
           close: actions.closePlace, select: actions.selectPlace,
-          openSettings: actions.openLocationSettings)
+          openSettings: actions.openLocationSettings, focusChanged: actions.focusShop)
       }
     }
     .task(id: state.alert) {
@@ -182,6 +184,7 @@ struct RecordWritePage: View {
             muted: state.previewName == nil)
           Spacer(minLength: 0)
         }
+        .contentShape(.rect)
       }
       .buttonStyle(.plain)
       PaperRule()
@@ -190,14 +193,8 @@ struct RecordWritePage: View {
 
   private func dishEntry(book: Bool, width: CGFloat, height: CGFloat) -> some View {
     let side = min(Tokens.EmptyPhotoFrame.side, width / 3)
-    let stacked =
-      book
-      || (textSize >= .xxxLarge
-        && width >= 2 * Tokens.EmptyPhotoFrame.side
-          + Tokens.Layout.screenMargin * 2
-        && height >= 2 * side + Tokens.Space.space8)
     let layout =
-      stacked
+      book
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.space4))
       : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.Space.space4))
     return layout {
@@ -205,10 +202,11 @@ struct RecordWritePage: View {
         actions.focusName(true)
       } label: {
         slot(width: side)
+          .contentShape(.rect)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("write.slip")
-      nameEntry(maximumHeight: height - (stacked ? side + Tokens.Space.space4 : 0))
+      nameEntry(maximumHeight: height - (book ? side + Tokens.Space.space4 : 0))
     }
   }
 

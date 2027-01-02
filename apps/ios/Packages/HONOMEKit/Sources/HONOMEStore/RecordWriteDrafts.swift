@@ -96,12 +96,22 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
 
   var previewMode: RecordPreviewIntent.Switch { mealChoice == .new ? .new : .automatic }
 
+  /// Reads the opening copy only when the live destination has no remaining items.
+  public func inheritedPlace(live: RecordWriteMealContext?) -> RecordMealPlace {
+    live?.snapshot.place ?? entry.meal?.place ?? .unknown
+  }
+
   /// Uses the same meal switch and locked-place rules as the camera preview.
   public func joins(_ place: RecordMealPlace) -> Bool {
+    joiningChoice(place).action == .add
+  }
+
+  func joiningChoice(_ place: RecordMealPlace)
+    -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis)
+  {
     previewMode.choice(
       canJoin: entry.meal != nil,
-      conflicts: selectedPlace?.conflicts(with: place.joiningSelection) == true
-    ).action == .add
+      conflicts: selectedPlace?.conflicts(with: place.joiningSelection) == true)
   }
 
   public mutating func switchMeal(new: Bool, joiningPlace: RecordMealPlace) {
@@ -142,7 +152,7 @@ extension RecordWriteDraftPayload.Place {
   }
 }
 
-public struct RecordWriteMealContext: Sendable {
+public struct RecordWriteMealContext: Equatable, Sendable {
   public let snapshot: RecordWriteMealSnapshot
   public let join: RecordJoinOption
 }
@@ -195,23 +205,21 @@ extension RecordStorage {
   {
     try access { store in
       try store.read { db, _ in
-        let capture = RecordCapture(atMs: atMs, offsetMinutes: offsetMinutes, position: nil)
-        let option = try store.mealJoiningOption(db, capture: capture, shownMealID: mealID)
-        guard let id = option.meal.flatMap(UUID.init(uuidString:)),
-          let first = option.items.last, let last = option.items.first
-        else { return nil }
-        let anchor = try store.latestMealAnchor(db, through: .max)
-        let current = store.currentBandMeal(anchor, nowMs: atMs, offset: offsetMinutes)
-        let earlier = current != option.meal
-        let snapshot = RecordWriteMealSnapshot(
-          mealID: id, startedAt: first.atMs,
-          startedOffsetMinutes: first.offsetMinutes ?? offsetMinutes,
-          lastAt: last.atMs, lastOffsetMinutes: last.offsetMinutes ?? offsetMinutes,
-          wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop)
-        return .init(
-          snapshot: snapshot,
-          join: .init(mealID: id, count: option.items.count + 1, earlier: earlier))
+        try store.writeMealContext(db, atMs: atMs, offsetMinutes: offsetMinutes, mealID: mealID)
       }
+    }
+  }
+
+  /// Follows the original meal through edits, removal and merges while the editor is open.
+  public func observeWriteMealContext(mealID: UUID, offsetMinutes: Int) throws
+    -> AsyncValueObservation<RecordWriteMealContext?>
+  {
+    try access { store in
+      ValueObservation.tracking { db in
+        try store.authenticate(db)
+        return try store.writeMealContext(
+          db, atMs: recordMilliseconds(.now), offsetMinutes: offsetMinutes, mealID: mealID)
+      }.removeDuplicates().values(in: store.database.queue, bufferingPolicy: .bufferingNewest(1))
     }
   }
 
@@ -328,6 +336,27 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  fileprivate func writeMealContext(
+    _ db: Database, atMs: Int64, offsetMinutes: Int, mealID: UUID?
+  ) throws -> RecordWriteMealContext? {
+    let capture = RecordCapture(atMs: atMs, offsetMinutes: offsetMinutes, position: nil)
+    let option = try mealJoiningOption(db, capture: capture, shownMealID: mealID)
+    guard let id = option.meal.flatMap(UUID.init(uuidString:)),
+      let first = option.items.last, let last = option.items.first
+    else { return nil }
+    let anchor = try latestMealAnchor(db, through: .max)
+    let current = currentBandMeal(anchor, nowMs: atMs, offset: offsetMinutes)
+    let earlier = current != option.meal
+    let snapshot = RecordWriteMealSnapshot(
+      mealID: id, startedAt: first.atMs,
+      startedOffsetMinutes: first.offsetMinutes ?? offsetMinutes,
+      lastAt: last.atMs, lastOffsetMinutes: last.offsetMinutes ?? offsetMinutes,
+      wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop)
+    return .init(
+      snapshot: snapshot,
+      join: .init(mealID: id, count: option.items.count + 1, earlier: earlier))
+  }
+
   fileprivate func discardWriteFix(_ db: Database, item: UUID?) throws -> UUID? {
     guard let item, try !hasRecordedWriteMeasurement(db, item: item) else { return nil }
     try deleteFixWindow(db, item: item.recordKey)

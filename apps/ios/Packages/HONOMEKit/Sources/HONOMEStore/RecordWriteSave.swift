@@ -149,49 +149,65 @@ extension RecordStore {
   private func writeSaveTarget(
     _ db: Database, payload: RecordWriteDraftPayload, newMeal: String, nowMs: Int64
   ) throws -> WriteSaveTarget {
+    let destination = try payload.entry.meal.map { snapshot in
+      try writeDestination(db, payload: payload, snapshot: snapshot)
+    }
     switch payload.entry {
-    case .plus(let snapshot):
-      let selected = try payload.selectedPlace.map { try $0.savePlace(atMs: nowMs) }
-      let capture = RecordCapture(
-        atMs: payload.openedAt, offsetMinutes: payload.offsetMinutes, position: nil)
-      let option = try snapshot.map {
-        try mealJoiningOption(db, capture: capture, shownMealID: $0.mealID)
-      }
-      let previous = option?.place
-      let intent = RecordPreviewIntent(
-        mode: payload.previewMode, selectedPlace: selected)
-      let shown = previous.flatMap { RecordMealPlace.decided($0.decision, shop: $0.shop).selection }
-      let choice = previewChoice(intent: intent, previousPlace: shown, canJoin: option?.meal != nil)
-      let meal = choice.action == .add ? option?.meal : nil
+    case .plus:
+      let choice = payload.joiningChoice(destination?.place ?? .unknown)
+      let joined = choice.action == .add ? destination : nil
       guard let basis = WriteRecordBodyMembershipBasis(rawValue: choice.basis.rawValue) else {
         throw RecordStoreError.invalidSave
       }
+      let selected = try payload.selectedPlace?.savePlace(atMs: nowMs)
+      // Preserve an empty opening place through a location result that arrives after the save.
+      let keepEmpty = joined?.last == nil && joined != nil && joined?.previous == nil
       return .init(
-        meal: meal ?? newMeal, atMs: payload.openedAt, offsetMinutes: payload.offsetMinutes,
-        clock: .opened, action: meal == nil ? .new : .add, basis: basis,
-        previous: meal == nil ? nil : previous, selectedPlace: selected)
+        meal: joined?.meal ?? newMeal, atMs: payload.openedAt, offsetMinutes: payload.offsetMinutes,
+        clock: .opened, action: joined?.last == nil ? .new : .add, basis: basis,
+        previous: joined?.previous,
+        selectedPlace: selected ?? (keepEmpty ? RecordPlace.noPlace : nil))
     case .add(let snapshot):
-      var links = try arrangementMealLinks(db)
-      let original = snapshot.mealID.recordKey
-      let destination = links.target(original)
-      let last = try recordItems(db, meal: destination).first
-      let kept =
-        try last == nil
-        ? snapshot.decision.map {
-          PlaceRecordBody(
-            owner: owner, op: $0.decisionId, changedAt: $0.selectedAt, saveId: $0.saveId,
-            decision: $0, shop: snapshot.shop)
-        }
-        : displayedPlaceDecision(db, meal: destination, links: links)
+      guard let destination else { throw RecordStoreError.invalidSave }
       return .init(
-        meal: last == nil ? original : destination,
-        atMs: snapshot.wasCurrent ? payload.openedAt : last?.atMs ?? snapshot.startedAt,
+        meal: destination.meal,
+        atMs: snapshot.wasCurrent ? payload.openedAt : destination.last?.atMs ?? snapshot.startedAt,
         offsetMinutes: snapshot.wasCurrent
           ? payload.offsetMinutes
-          : (last == nil ? snapshot.startedOffsetMinutes : last?.offsetMinutes),
+          : (destination.last == nil
+            ? snapshot.startedOffsetMinutes : destination.last?.offsetMinutes),
         clock: snapshot.wasCurrent ? .opened : .meal,
-        action: last == nil ? .new : .add, basis: .chosen, previous: kept, selectedPlace: nil)
+        action: destination.last == nil ? .new : .add, basis: .chosen,
+        previous: destination.previous, selectedPlace: nil)
     }
+  }
+
+  private struct WriteDestination {
+    let meal: String
+    let last: RecordItemView?
+    let previous: PlaceRecordBody?
+
+    var place: RecordMealPlace {
+      previous.map { .decided($0.decision, shop: $0.shop) } ?? .unknown
+    }
+  }
+
+  /// Uses the live linked meal or restores the opening copy under its original ID.
+  private func writeDestination(
+    _ db: Database, payload: RecordWriteDraftPayload, snapshot: RecordWriteMealSnapshot
+  ) throws -> WriteDestination {
+    let capture = RecordCapture(
+      atMs: payload.openedAt, offsetMinutes: payload.offsetMinutes, position: nil)
+    let option = try mealJoiningOption(db, capture: capture, shownMealID: snapshot.mealID)
+    if let meal = option.meal {
+      return .init(meal: meal, last: option.items.first, previous: option.place)
+    }
+    let previous = snapshot.decision.map {
+      PlaceRecordBody(
+        owner: owner, op: $0.decisionId, changedAt: $0.selectedAt, saveId: $0.saveId,
+        decision: $0, shop: snapshot.shop)
+    }
+    return .init(meal: snapshot.mealID.recordKey, last: nil, previous: previous)
   }
 
   private func initialWriteLocation(

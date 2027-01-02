@@ -6,7 +6,7 @@
  *   node apps/ios/Scripts/shoot-ios.ts <stage number | stage folder> [id ...] [--to mock|impl] [--no-build]
  *
  * - Each shot of stage.json (mock.groups[].shots[], or only the ids given) is opened in the
- *   development build with the launch argument `-route <path>` (and `-route-stage 6` for stage 6), and saved as
+ *   development build with the launch argument `-route <path>` (and `-route-stage` for stages 6 and 7), and saved as
  *   docs/stages/<stage>/shots/<to>/<id>.jpg. The default is impl. Use --to mock for
  *   design screenshots. The device, theme and text size come from shotSettings (build.mjs).
  * - The app is built from this checkout in the Release configuration of the development
@@ -329,7 +329,9 @@ async function build(options: {
   readonly production: boolean
   readonly build: boolean
 }): Promise<Built> {
-  const derived = join(repoRoot, 'scratchpad', 'ios-derived-data')
+  const derived =
+    process.env.HONOME_SHOT_DERIVED_DATA ??
+    join(repoRoot, 'scratchpad', 'ios-derived-data')
   const products = join(derived, 'Build/Products')
   if (options.build) {
     const number = await git(['rev-list', '--count', 'HEAD'])
@@ -483,7 +485,9 @@ async function createSimulator(
     throw new Error(
       `no iOS ${ios} simulator runtime for ${wanted.type} (Xcode → Settings → Components)`,
     )
-  const name = `${wanted.name} Shot ${randomUUID().slice(0, 8)}`
+  const name =
+    process.env.HONOME_SHOT_SIMULATOR_NAME ??
+    `${wanted.name} Shot ${randomUUID().slice(0, 8)}`
   console.log(`making the simulator ${name} (iOS ${ios})`)
   // Keep the UUID even if the run is stopped while simctl is completing creation.
   const udid = (
@@ -720,7 +724,7 @@ async function homeScreens(
  */
 export function patternLaunchArguments(stage: number, path: string): string[] {
   const args = ['-route', path, '-static-shot']
-  if (stage === 6) args.push('-route-stage', String(stage))
+  if (stage === 6 || stage === 7) args.push('-route-stage', String(stage))
   return args
 }
 

@@ -63,6 +63,7 @@ import {
   repoRoot,
   writeOut,
 } from './gen/output.ts'
+import { writeScenes } from './gen/scenes/writeScenes.ts'
 import { writeAppNames, writeStrings } from './gen/strings.ts'
 import {
   checkSymbols,
@@ -89,6 +90,10 @@ function writePlain(out: Outputs): void {
   writeLogoSymbol(assets)
   writeGrain(assets)
   writeStrings(out.appGenerated)
+  writeOut(
+    join(out.appGenerated, 'WriteScenes.json'),
+    JSON.stringify(writeScenes, null, 2) + '\n',
+  )
   writeAppNames(out.configGenerated)
   writeOut(
     join(out.appGenerated, 'Symbols.swift'),

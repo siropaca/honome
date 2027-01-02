@@ -46,6 +46,7 @@ struct RecordWritePageState {
 struct RecordWritePageActions {
   var changeName: (String) -> Void = { _ in }
   var focusName: (Bool) -> Void = { _ in }
+  var focusShop: (Bool) -> Void = { _ in }
   var selectNewMeal: (Bool) -> Void = { _ in }
   var changePlace: () -> Void = {}
   var closePlace: () -> Void = {}

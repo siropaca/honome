@@ -122,7 +122,10 @@ struct AccountRootView: View {
 
   /// A record pattern and the sign-in page signal for themselves once their pictures are in.
   private var isAccountPatternReady: Bool {
-    LaunchOptions.recordPattern == nil && LaunchOptions.stageSixDaysPath == nil
+    #if INTERNAL
+      if LaunchOptions.writePattern != nil { return false }
+    #endif
+    return LaunchOptions.recordPattern == nil && LaunchOptions.stageSixDaysPath == nil
       && (model.underlying != .welcome || isUpdating)
   }
 
@@ -131,6 +134,8 @@ struct AccountRootView: View {
     #if INTERNAL
       if let part = LaunchOptions.parts {
         PartsPage(start: part)
+      } else if let name = LaunchOptions.writePattern {
+        WritePatternPage(name: name)
       } else if let path = LaunchOptions.stageSixDaysPath {
         DaysPatternPage(stageSixPath: path)
       } else if let pattern = LaunchOptions.dishPattern {

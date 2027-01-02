@@ -77,7 +77,6 @@ class PaperTextView: UITextView {
     tintColor = freezesCaret ? .clear : UIColor(resource: .gold)
     hint.text = String(localized: placeholder)
     hint.numberOfLines = wrapsPlaceholder ? 0 : 1
-    hint.lineBreakMode = wrapsPlaceholder ? .byWordWrapping : .byTruncatingTail
     hint.textColor = UIColor(resource: .inkPlaceholder)
     hint.isUserInteractionEnabled = false
     if freezesCaret {
@@ -94,14 +93,13 @@ class PaperTextView: UITextView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    hint.frame = CGRect(
-      x: 0, y: 0, width: bounds.width, height: placeholderHeight(width: bounds.width))
+    hint.frame = CGRect(x: 0, y: 0, width: bounds.width, height: placeholderHeight(bounds.width))
   }
 
-  private func placeholderHeight(width: CGFloat) -> CGFloat {
-    guard hint.numberOfLines != 1 else { return hintHeight }
-    let fit = hint.sizeThatFits(.init(width: width, height: .greatestFiniteMagnitude))
-    return max(hintHeight, fit.height)
+  private func placeholderHeight(_ width: CGFloat) -> CGFloat {
+    guard hint.numberOfLines == 0, let font = hint.font, width > 0 else { return hintHeight }
+    let height = hint.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    return max(hintHeight, (height / font.lineHeight).rounded() * hintHeight)
   }
 
   func refreshHint() {
@@ -136,7 +134,7 @@ class PaperTextView: UITextView {
   /// Reserves whole lines of the paper and includes an empty line at the end of the memo.
   func measuredHeight(width: CGFloat, lineHeight: CGFloat) -> CGFloat {
     guard let text = self.text, !text.isEmpty, let font = self.font else {
-      return max(1, ceil(placeholderHeight(width: width) / lineHeight)) * lineHeight
+      return max(lineHeight, placeholderHeight(width))
     }
     if let layout = self.textLayoutManager {
       if self.textContainer.size.width != width {

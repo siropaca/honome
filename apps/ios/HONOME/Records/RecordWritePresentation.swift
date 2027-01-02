@@ -17,6 +17,12 @@ struct RecordWritePresentation: View {
           }
           flow.presented()
         }
+        .task(id: flow.mealObservationGeneration) {
+          await flow.observeMeal()
+        }
+        .task(id: flow.shopSearchRequest) {
+          await flow.loadShopCatalog(flow.shopSearchRequest)
+        }
         #if INTERNAL && targetEnvironment(simulator)
           .overlay {
             if RecordTestStorage.id != nil, flow.nameCheckpointed {

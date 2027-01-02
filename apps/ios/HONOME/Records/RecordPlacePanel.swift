@@ -3,84 +3,126 @@ import HONOMEDesign
 import HONOMEStore
 import SwiftUI
 
-/// Edits a record’s place on the photo or paper surface.
+/// Chooses a place using values already loaded by the opening flow.
 struct RecordPlacePanel: View {
-  enum Selection {
+  enum Selection: Equatable {
     case place(RecordPlace)
     case newShop(String)
   }
 
   struct State {
-    var selected: RecordPlace?
-    var area: RecordPlace?
-    var locating = false
-    var note: LocalizedStringResource?
-    var settings = false
-    var effect: Effect?
-    var focusShop = false
-    var focusChanged: (Bool) -> Void = { _ in }
-    let catalog: () async throws -> RecordShopCatalog
-
     struct Effect {
       let meal: String
       let count: Int
       let locked: String?
 
+      init(meal: String, count: Int, locked: String?) {
+        self.meal = meal
+        self.count = count
+        self.locked = locked
+      }
+
       init(join: RecordJoinOption, place: RecordMealPlace) {
-        meal = String(localized: join.earlier ? .mealEarlier : .mealNow)
-        count = join.count
-        switch place {
-        case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
-          locked = RecordWords.place(place).name
-        default: locked = nil
-        }
+        let locked: String? =
+          switch place {
+          case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
+            RecordWords.place(place).name
+          default: nil
+          }
+        self.init(
+          meal: String(localized: join.earlier ? .mealEarlier : .mealNow),
+          count: join.count, locked: locked)
       }
     }
+
+    struct Offers {
+      struct Shop: Identifiable {
+        let id: UUID
+        let name: String
+      }
+
+      let shops: [Shop]
+      let exactMatch: UUID?
+      let newName: String?
+
+      var selection: Selection? {
+        if let exactMatch { return .place(.shop(exactMatch)) }
+        return newName.map(Selection.newShop)
+      }
+
+      /// Projects the account's shared search results without allocating a new shop ID.
+      init(_ offers: RecordShopOffers) {
+        self.init(
+          shops: offers.shops.compactMap { shop in
+            UUID(uuidString: shop.shopId).map { Shop(id: $0, name: shop.name) }
+          }, exactMatch: offers.exactMatch, newName: offers.newName)
+      }
+
+      init(shops: [Shop], exactMatch: UUID? = nil, newName: String? = nil) {
+        self.shops = shops
+        self.exactMatch = exactMatch
+        self.newName = newName
+      }
+    }
+
+    var current: Selection = .place(.noPlace)
+    var area: RecordPlace? = nil
+    var locating = false
+    var note: LocalizedStringResource? = nil
+    var showsSettings = false
+    var effect: Effect? = nil
+    var initialQuery = ""
+    var startsTyping = false
+    var offers: (String) -> Offers? = { _ in nil }
   }
 
   let state: State
-  var layout: CameraLayout?
+  var photoLayout: CameraLayout?
   var freezesCaret = false
   let close: () -> Void
   let select: (Selection) -> Void
   let openSettings: () -> Void
+  var focusChanged: (Bool) -> Void = { _ in }
   @State private var query = ""
-  @State private var catalog: RecordShopCatalog?
-  private var offers: RecordShopOffers? { catalog?.offers(query: query) }
   @State private var keyboardTop: CGFloat?
   @State private var travel = SheetTravel()
   @FocusState private var typing: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var textSize
-
   @State private var atTop = true
 
   var body: some View {
     Group {
-      if let layout {
+      if let photoLayout {
         PaperSheet(
-          photo: .init(layout: layout, expanded: typing, keyboardTop: keyboardTop, canPull: atTop),
+          photo: .init(
+            layout: photoLayout, expanded: typing, keyboardTop: keyboardTop, canPull: atTop),
           dimsBackdrop: false, close: close, travel: travel
         ) { _, _, _ in
-          ScrollView { choices }
-            .onScrollGeometryChange(for: Bool.self) {
-              $0.contentOffset.y + $0.contentInsets.top <= 1
-            } action: { _, value in
-              atTop = value
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .frame(maxWidth: Tokens.Layout.controlMaxWidth)
-            .padding(.horizontal, Tokens.Layout.screenMargin)
+          ScrollView {
+            contents
+          }
+          .onScrollGeometryChange(for: Bool.self) {
+            $0.contentOffset.y + $0.contentInsets.top <= 1
+          } action: {
+            _, value in
+            atTop = value
+          }
+          .scrollDismissesKeyboard(.interactively)
+          .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+          .padding(.horizontal, Tokens.Layout.screenMargin)
         }
       } else {
-        PaperSheet(controlID: "record.place", close: close, travel: travel) { _, _, _ in
-          choices
+        PaperSheet(fraction: 1, controlID: "write.place", close: close, travel: travel) { _, _, _ in
+          contents
         }
       }
     }
-    .onAppear { if state.focusShop { typing = true } }
-    .onChange(of: typing) { _, focused in state.focusChanged(focused) }
-    .task(id: state.locating) { catalog = try? await state.catalog() }
+    .task {
+      query = state.initialQuery
+      typing = state.startsTyping
+    }
+    .onChange(of: typing) { _, focused in focusChanged(focused) }
     .onReceive(
       NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
         .receive(on: RunLoop.main)
@@ -95,45 +137,43 @@ struct RecordPlacePanel: View {
     }
   }
 
-  private var choices: some View {
+  private var contents: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
         if query.isEmpty { explanation }
-        RecordShopField(query: $query, perform: complete) { field in field.focused($typing) }
+        RecordShopField(query: $query, perform: complete) { field in
+          field.focused($typing)
+            .tint(freezesCaret ? .clear : nil)  // check-literals: allow fixture caret
+        }
         if query.isEmpty {
           let columns: AnyLayout =
             textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
             : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
           columns {
-            tile(Text(.placeHome), icon: .home, place: .home) { choose(.place(.home)) }
+            tile(Text(.placeHome), icon: .home, place: .home)
               .accessibilityIdentifier("record.place.home")
             if case .region(let region)? = state.area {
-              tile(Text(verbatim: region.label), icon: .pin, place: .region(region)) {
-                choose(.place(.region(region)))
-              }
+              tile(Text(verbatim: region.label), icon: .pin, place: .region(region))
             } else if state.locating {
-              tile(Text(.placeAreaLocating), icon: .pin, place: nil) {}.disabled(true)
+              tile(Text(.placeAreaLocating), icon: .pin, place: nil).disabled(true)
             } else {
-              tile(Text(.placeNone), icon: .pin, place: .noPlace) { choose(.place(.noPlace)) }
+              tile(Text(.placeNone), icon: .pin, place: .noPlace)
             }
           }
         }
       }
-      if let offers { shopList(offers) }
+      if let offers = state.offers(query) { shopList(offers) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .buttonStyle(PressStyle.words)
   }
 
-  /// Scales the same spacing steps used by the place sheet in the mock.
   private func gap(_ space: CGFloat) -> CGFloat {
     Tokens.Space.scaled(space, at: textSize)
   }
 
-  /// Keeps list rows and their dividing lines together below the recorded-shop heading.
-  @ViewBuilder
-  private func shopList(_ offers: RecordShopOffers) -> some View {
+  @ViewBuilder private func shopList(_ offers: State.Offers) -> some View {
     if !offers.shops.isEmpty || offers.newName != nil {
       VStack(alignment: .leading, spacing: 0) {
         if !offers.shops.isEmpty {
@@ -141,30 +181,33 @@ struct RecordPlacePanel: View {
             .textStyle(Tokens.Typography.footnote)
             .foregroundStyle(.inkSecondary)
         }
-        ForEach(offers.shops, id: \.shopId) { shop in
-          if let id = UUID(uuidString: shop.shopId) {
-            row(
-              Text(verbatim: shop.name), icon: .shop,
-              selected: state.selected == .shop(id)
-            ) { choose(.place(.shop(id))) }
+        ForEach(offers.shops) { shop in
+          let selection = Selection.place(.shop(shop.id))
+          Button {
+            choose(selection)
+          } label: {
+            RecordShopRow(
+              name: Text(verbatim: shop.name), icon: .shop,
+              selected: state.current == selection)
           }
         }
         if let new = offers.newName {
-          row(Text(verbatim: new), icon: .plus, detail: .placeAddNote, action: complete)
-            .accessibilityIdentifier("record.shop.add")
+          Button(action: complete) {
+            RecordShopRow(name: Text(verbatim: new), icon: .plus, detail: .placeAddNote)
+          }
+          .accessibilityIdentifier("record.shop.add")
         }
       }
       .padding(.top, gap(query.isEmpty ? Tokens.Space.space6 : Tokens.Space.space2))
     }
   }
 
-  /// Explains the loaded measurement and how the existing meal will be affected.
-  @ViewBuilder
-  private var explanation: some View {
+  @ViewBuilder private var explanation: some View {
     if let note = state.note {
-      Text(note).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
+      Text(note)
+        .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
     }
-    if state.settings {
+    if state.showsSettings {
       InkTextButton(title: Text(.placeOpenSettings), action: openSettings)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.top, -gap(Tokens.Space.space4))
@@ -175,13 +218,8 @@ struct RecordPlacePanel: View {
     }
   }
 
-  /// Leaves allocation of a new shop to the caller’s save path.
   private func complete() {
-    if let id = offers?.exactMatch {
-      choose(.place(.shop(id)))
-    } else if let name = offers?.newName {
-      choose(.newShop(name))
-    }
+    if let selection = state.offers(query)?.selection { choose(selection) }
   }
 
   private func choose(_ selection: Selection) {
@@ -189,27 +227,62 @@ struct RecordPlacePanel: View {
     travel.dismiss(reduced: reduced || freezesCaret) { select(selection) }
   }
 
-  /// Draws a place tile with the selection projected for this photo.
-  private func tile(
-    _ label: Text, icon: HonomeIconName, place: RecordPlace?, action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      let shown = state.selected ?? .noPlace
-      RecordPlaceTileLabel(name: label, icon: icon, selected: place == shown, waiting: place == nil)
+  private func tile(_ label: Text, icon: HonomeIconName, place: RecordPlace?) -> some View {
+    Button {
+      if let place { choose(.place(place)) }
+    } label: {
+      RecordPlaceTileLabel(
+        name: label, icon: icon, selected: place.map(Selection.place) == state.current,
+        waiting: place == nil)
+    }
+  }
+}
+
+/// Adapts the camera's captured place and loaded catalog to the shared picker.
+struct RecordCameraPlacePanel: View {
+  let flow: RecordFlow
+  let layout: CameraLayout
+  @State private var catalog: RecordShopCatalog?
+
+  var body: some View {
+    RecordPlacePanel(
+      state: .init(
+        current: .place(flow.projection?.preview?.place ?? .noPlace),
+        area: flow.areaOption, locating: flow.areaIsLocating, note: note,
+        showsSettings: flow.locationIsDenied, effect: effect,
+        offers: { query in catalog.map { .init($0.offers(query: query)) } }),
+      photoLayout: layout, close: { flow.showingPlace = false }, select: select,
+      openSettings: CLLocationPermission.openSettings
+    )
+    .task(id: flow.areaIsLocating) {
+      let updated = try? await flow.shopCatalog()
+      guard !Task.isCancelled else { return }
+      catalog = updated
     }
   }
 
-  /// Draws a recorded shop or the confirmed new-name row.
-  private func row(
-    _ label: Text, icon: HonomeIconName, selected: Bool = false,
-    detail: LocalizedStringResource? = nil,
-    action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      RecordShopRow(name: label, icon: icon, selected: selected, detail: detail)
+  private var note: LocalizedStringResource? {
+    if flow.locationIsDenied { return flow.draft == nil ? .placeNotAllowed : .placeNoPosition }
+    if case .unavailable? = flow.locationState {
+      return flow.draft == nil ? .placeNotFound : .placeNoPosition
     }
+    if case .located(_, nil)? = flow.locationState { return .placeUnnamed }
+    return nil
   }
 
+  private var effect: RecordPlacePanel.State.Effect? {
+    guard flow.intent.mode != .new, let join = flow.projection?.joinOption,
+      let place = flow.projection?.meal?.place
+    else { return nil }
+    return .init(join: join, place: place)
+  }
+
+  private func select(_ selection: RecordPlacePanel.Selection) {
+    switch selection {
+    case .place(let place): flow.selectPlace(place)
+    case .newShop(let name): flow.selectPlace(.newShop(id: RecordClock.id(), name: name))
+    }
+  }
 }
 
 /// Shares the shop input, look-up icon and clear action between live and fixed routes.

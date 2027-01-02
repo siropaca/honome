@@ -127,9 +127,7 @@ struct RecordCameraPage: View {
         .recordNoticePosition(in: layout)
     }
     if flow.showingPlace {
-      RecordPlacePanel(
-        state: cameraPlacePicker, layout: layout, close: { flow.showingPlace = false },
-        select: selectCameraPlace, openSettings: CLLocationPermission.openSettings)
+      RecordCameraPlacePanel(flow: flow, layout: layout)
     }
   }
 
@@ -161,31 +159,6 @@ struct RecordCameraPage: View {
   private func finishPreview() {
     guard acceptsPreview, canRetake else { return }
     flow.retake(discardingOnClose: borrowed)
-  }
-  private var cameraPlacePicker: RecordPlacePanel.State {
-    var state = RecordPlacePanel.State(
-      selected: flow.projection?.preview?.place, area: flow.areaOption,
-      locating: flow.areaIsLocating, settings: flow.locationIsDenied, catalog: flow.shopCatalog)
-    if flow.locationIsDenied {
-      state.note = flow.draft == nil ? .placeNotAllowed : .placeNoPosition
-    } else if case .unavailable? = flow.locationState {
-      state.note = flow.draft == nil ? .placeNotFound : .placeNoPosition
-    } else if case .located(_, nil)? = flow.locationState {
-      state.note = .placeUnnamed
-    }
-    if flow.intent.mode != .new, let join = flow.projection?.joinOption,
-      let place = flow.projection?.meal?.place
-    {
-      state.effect = .init(join: join, place: place)
-    }
-    return state
-  }
-
-  private func selectCameraPlace(_ selection: RecordPlacePanel.Selection) {
-    switch selection {
-    case .place(let place): flow.selectPlace(place)
-    case .newShop(let name): flow.selectPlace(.newShop(id: RecordClock.id(), name: name))
-    }
   }
 
 }

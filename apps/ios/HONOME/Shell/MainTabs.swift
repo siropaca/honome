@@ -414,7 +414,7 @@ struct MainTabs: View {
       }
       if phase == .active {
         dishWindow?.resumeObservation()
-        Task { await writeFlow?.refreshMeal() }
+        writeFlow?.refreshMeal()
       }
     }
     .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {

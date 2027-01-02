@@ -1,4 +1,5 @@
 import HONOMECamera
+import HONOMEDesign
 import SwiftUI
 import UIKit
 
@@ -20,6 +21,21 @@ struct CameraRegions: Equatable {
       return .outer
     }
     return .phone
+  }
+}
+
+/// Keeps both record editors on the same sides of the fold and clear of the rail.
+struct RecordEditorSpread {
+  let rightStart: CGFloat
+  let rightEdge: CGFloat
+  let leftWidth: CGFloat
+
+  init(size: CGSize, regions: CameraRegions, book: Bool, rail: Bool) {
+    let division = regions.divisions.first
+    let halfGutter = Tokens.Space.space3
+    rightStart = book ? (division?.maxX ?? size.width / 2 + halfGutter) : 0
+    rightEdge = max(rightStart, size.width - (rail ? RailPlace.width : 0))
+    leftWidth = book ? (division?.minX ?? size.width / 2 - halfGutter) : rightEdge
   }
 }
 

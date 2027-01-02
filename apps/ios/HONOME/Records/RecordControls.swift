@@ -32,6 +32,7 @@ struct RecordMealControl: View {
 
   static func fixedTitle(_ title: Text, ground: GlassPanel.Ground) -> some View {
     title
+      .lineLimit(1)
       .textStyle(
         Tokens.Typography.footnoteStrong, placeCap: Tokens.Typography.compactControlTextCap
       )

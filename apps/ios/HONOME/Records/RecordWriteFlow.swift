@@ -1,6 +1,7 @@
 import HONOMEAccount
 import HONOMEDomain
 import HONOMELocation
+import HONOMEShell
 import HONOMEStore
 import SwiftUI
 
@@ -14,12 +15,32 @@ final class RecordWriteFlow {
   private var opening = false
   private var operation: Task<Void, Never>?
   private var meal: RecordWriteMealContext?
+  private(set) var mealObservationGeneration = 0
   private var selectionName: String?
   private var status: LocationStatus?
   private var measuredArea: RecordPlace?
   private var focusName = true
   private var picking = false
   private var restoreShopFocus = false
+  private var shopCatalog: RecordShopCatalog?
+
+  struct ShopSearchRequest: Equatable {
+    let itemID: UUID?
+    let locating: Bool
+  }
+
+  var shopSearchRequest: ShopSearchRequest? {
+    guard picking, let input = session?.payload else { return nil }
+    return .init(itemID: input.measurementItemID, locating: isLocating(input))
+  }
+
+  func loadShopCatalog(_ request: ShopSearchRequest?) async {
+    guard let request, let session else { return }
+    let result = try? await storage.previousShopCatalog(
+      search: request.itemID.map(RecordShopSearch.write) ?? .camera(nil))
+    guard !Task.isCancelled, self.session === session, shopSearchRequest == request else { return }
+    shopCatalog = result
+  }
   private var alert: RecordWritePageState.Alert?
   private(set) var saving = false
   private var failureWasDiscard = false
@@ -151,16 +172,22 @@ final class RecordWriteFlow {
     }
   }
 
-  /// Refreshes the destination label after time has passed while the cover was in the background.
-  func refreshMeal(at date: Date = .now) async {
+  /// Restarts the clock-sensitive observation after the cover returns to the foreground.
+  func refreshMeal() {
+    mealObservationGeneration += 1
+  }
+
+  func observeMeal() async {
     guard let session, let id = session.payload.entry.meal?.mealID else { return }
-    let now = RecordClock.milliseconds(date)
-    let offset = TimeZone.current.secondsFromGMT(for: date) / 60
-    guard
-      let context = try? await storage.writeMealContext(
-        atMs: now, offsetMinutes: offset, mealID: id), self.session === session
-    else { return }
-    meal = context
+    let offset = TimeZone.current.secondsFromGMT() / 60
+    await RecordObservationRetry.run {
+      for try await context in try await storage.observeWriteMealContext(
+        mealID: id, offsetMinutes: offset)
+      {
+        guard !Task.isCancelled, self.session === session else { return }
+        meal = context
+      }
+    }
   }
 
   /// Requests system permission only once this editor has a window to receive it.
@@ -170,7 +197,7 @@ final class RecordWriteFlow {
 
   var state: RecordWritePageState? {
     guard let input = session?.payload else { return nil }
-    let inherited = inheritedPlace(input)
+    let inherited = input.inheritedPlace(live: meal)
     let joins = input.joins(inherited)
     let place = selectedLocation(input)
     let displayed: RecordWords.Place
@@ -178,7 +205,7 @@ final class RecordWriteFlow {
       displayed = RecordWords.place(inherited)
     } else if case .newShop(let name) = input.selectedPlace {
       displayed = RecordWords.place(.shop(name))
-    } else if joins, input.selectedPlace == nil, inherited.joiningSelection != nil {
+    } else if joins, input.selectedPlace == nil, meal == nil || inherited.joiningSelection != nil {
       displayed = RecordWords.place(inherited)
     } else {
       let shown = place ?? measuredArea
@@ -189,16 +216,12 @@ final class RecordWriteFlow {
     let picker: RecordPlacePanel.State? =
       picking
       ? .init(
-        selected: input.selectedPlace == nil
-          ? (joins ? inherited.joiningSelection ?? measuredArea : measuredArea) : place,
+        current: pickerSelection(input, inherited: inherited, joins: joins),
         area: measuredArea, locating: isLocating(input),
-        note: note, settings: owner?.locationIsDenied == true || status == .denied,
+        note: note, showsSettings: owner?.locationIsDenied == true || status == .denied,
         effect: joins ? meal.map { .init(join: $0.join, place: inherited) } : nil,
-        focusShop: restoreShopFocus, focusChanged: updateShopFocus,
-        catalog: { [storage, id = input.measurementItemID] in
-          try await storage.previousShopCatalog(
-            search: id.map(RecordShopSearch.write) ?? .camera(nil))
-        })
+        startsTyping: restoreShopFocus,
+        offers: { [shopCatalog] query in shopCatalog.map { .init($0.offers(query: query)) } })
       : nil
     return .init(
       name: input.items[0].name, meal: mealState(input, joins: joins), place: displayed,
@@ -208,7 +231,8 @@ final class RecordWriteFlow {
 
   var actions: RecordWritePageActions {
     .init(
-      changeName: changeName, focusName: updateNameFocus, selectNewMeal: selectNewMeal,
+      changeName: changeName, focusName: updateNameFocus, focusShop: updateShopFocus,
+      selectNewMeal: selectNewMeal,
       changePlace: openPicker, closePlace: closePicker, selectPlace: selectPlace,
       openLocationSettings: CLLocationPermission.openSettings, close: close, save: save,
       resume: { [weak self] in self?.alert = nil }, discard: discard, retry: retry,
@@ -230,7 +254,7 @@ final class RecordWriteFlow {
 
   private func selectNewMeal(_ new: Bool) {
     guard acceptsInput, let session, case .plus = session.payload.entry else { return }
-    let place = inheritedPlace(session.payload)
+    let place = session.payload.inheritedPlace(live: meal)
     session.change { $0.switchMeal(new: new, joiningPlace: place) }
     if session.payload.selectedPlace == nil { selectionName = nil }
   }
@@ -245,6 +269,7 @@ final class RecordWriteFlow {
     guard acceptsInput, picking else { return }
     picking = false
     restoreShopFocus = false
+    shopCatalog = nil
     session?.change { $0.field = focusName ? .name(itemIndex: 0) : nil }
   }
 
@@ -263,18 +288,28 @@ final class RecordWriteFlow {
       selectionName = nil
       session.change { $0.selectedPlace = .init(place) }
       if case .shop(let id) = place {
-        Task {
-          let words = await band.placeWords(for: place, locating: false)
-          guard self.session === session, session.payload.selectedPlace == .shop(id) else { return }
-          selectionName = words.name
+        selectionName = shopCatalog?.name(of: id)
+        if selectionName == nil {
+          Task {
+            let words = await band.placeWords(for: place, locating: false)
+            guard self.session === session, session.payload.selectedPlace == .shop(id) else {
+              return
+            }
+            selectionName = words.name
+          }
         }
       }
     }
     closePicker()
   }
 
-  private func inheritedPlace(_ input: RecordWriteDraftPayload) -> RecordMealPlace {
-    input.entry.meal?.place ?? .unknown
+  private func pickerSelection(
+    _ input: RecordWriteDraftPayload, inherited: RecordMealPlace, joins: Bool
+  ) -> RecordPlacePanel.Selection {
+    if case .newShop(let name) = input.selectedPlace { return .newShop(name) }
+    let inheritedSelection =
+      joins ? inherited.joiningSelection ?? (meal == nil ? RecordPlace.noPlace : nil) : nil
+    return .place(selectedLocation(input) ?? inheritedSelection ?? measuredArea ?? .noPlace)
   }
 
   private func selectedLocation(_ input: RecordWriteDraftPayload) -> RecordPlace? {
@@ -291,8 +326,9 @@ final class RecordWriteFlow {
   {
     switch input.entry {
     case .plus:
-      let join = meal.map {
-        RecordWritePageState.Meal.Join(count: $0.join.count, earlier: $0.join.earlier)
+      let join = input.entry.meal.map {
+        RecordWritePageState.Meal.Join(
+          count: meal?.join.count ?? 1, earlier: meal?.join.earlier ?? !$0.wasCurrent)
       }
       return .choose(join, joins: joins)
     case .add(let copy):
@@ -440,6 +476,7 @@ final class RecordWriteFlow {
     alert = nil
     picking = false
     restoreShopFocus = false
+    shopCatalog = nil
     captureInput = nil
     if let owner { windows.releaseWrite(in: owner) }
   }

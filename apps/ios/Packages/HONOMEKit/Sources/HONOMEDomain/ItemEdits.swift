@@ -183,12 +183,13 @@ public func normalizeItemName(_ input: String, unnamedLabel: String) throws -> S
   return name.isEmpty || name.utf8.elementsEqual(unnamedLabel.utf8) ? nil : name
 }
 
-/// Joins pasted lines without trimming text around the insertion point.
+/// Folds line breaks to spaces without trimming an in-progress edit.
 public func singleLineItemName(_ input: String) -> String {
   input.replacingOccurrences(
     of: "[\\r\\n\\u2028\\u2029]+", with: " ", options: .regularExpression)
 }
 
+/// The original text stays in the editor when it is too large to save.
 public let itemEditTextByteLimit = 65_536
 
 /// Folds line endings while preserving whitespace, including whitespace-only memos.

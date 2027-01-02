@@ -36,6 +36,11 @@ enum LaunchOptions {
   }
 
   #if INTERNAL
+    static var writePattern: String? {
+      if case .stageSevenWrite(let name)? = route?.screen { return name }
+      return nil
+    }
+
     /// The index or category of the component gallery to show at launch.
     static var parts: PartsRoute? {
       if case .parts(let part)? = route?.screen { return part }

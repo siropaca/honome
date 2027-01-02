@@ -19,6 +19,7 @@ public struct LaunchRoute: Equatable, Sendable {
     case account(AccountPattern)
     case record(RecordPattern)
     case stageSixDays(String)
+    case stageSevenWrite(String)
   }
 
   /// What is wrong with a route.
@@ -37,7 +38,7 @@ public struct LaunchRoute: Equatable, Sendable {
     public var description: String {
       switch self {
       case .missingPath: "-route needs a path, as in -route /library"
-      case .badStage(let value): "-route-stage needs a stage number from 0 to 6 (got \(value))"
+      case .badStage(let value): "-route-stage needs a stage number from 0 to 7 (got \(value))"
       case .unknownPath(let path): "-route \(path) names no screen"
       case .unknownKey(let key):
         "-route: \(key) is not a key of a pattern (device, theme, text, grain)"
@@ -94,7 +95,11 @@ public struct LaunchRoute: Equatable, Sendable {
     let parts = text.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let path = parts.first.map(String.init) ?? ""
     let screen: Screen
-    if stage == 6 {
+    if stage == 7, let state = path.split(separator: "/", omittingEmptySubsequences: false).last,
+      path == "/write/\(state)", !state.isEmpty
+    {
+      screen = .stageSevenWrite(String(state))
+    } else if stage == 6 {
       let prefix = "/days/"
       let state = path.dropFirst(prefix.count)
       guard path.hasPrefix(prefix), !state.isEmpty, !state.contains("/") else {
@@ -142,7 +147,7 @@ public struct LaunchRoute: Equatable, Sendable {
     guard let path = try path(in: arguments) else { return nil }
     guard let index = arguments.firstIndex(of: "-route-stage") else { return try parse(path) }
     let value = arguments.dropFirst(index + 1).first ?? ""
-    guard let stage = Int(value), (0...6).contains(stage) else { throw .badStage(value) }
+    guard let stage = Int(value), (0...7).contains(stage) else { throw .badStage(value) }
     return try parse(path, stage: stage)
   }
 
@@ -162,7 +167,7 @@ public struct LaunchRoute: Equatable, Sendable {
     switch screen {
     case .tab(let tab): WindowStart(screen: .tab(tab), showsGrain: showsGrain)
     case .launch: WindowStart(screen: .launchScreen, showsGrain: showsGrain)
-    case .account, .record, .stageSixDays, .parts:
+    case .account, .record, .stageSixDays, .stageSevenWrite, .parts:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain)
     case .developer:
       WindowStart(screen: .tab(.days), showsGrain: showsGrain, showsDeveloperScreen: true)

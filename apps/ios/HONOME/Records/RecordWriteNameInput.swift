@@ -33,11 +33,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
 
   func updateUIView(_ field: DishNameField, context: Context) {
     let coordinator = context.coordinator
-    let replaced = !coordinator.input.name.utf8.elementsEqual(name.utf8)
-    coordinator.input = self
-    if replaced, field.markedTextRange == nil, !field.text.utf8.elementsEqual(name.utf8) {
-      field.text = name
-    }
+    coordinator.update(self, field: field)
     field.updateStyle(at: textSize)
     if field.isEditable != editable { field.isEditable = editable }
     coordinator.requestFocus(field, focused: focused && editable)
@@ -54,7 +50,8 @@ struct RecordWriteNameInput: UIViewRepresentable {
     guard let width = proposal.width, width > 0 else { return nil }
     let line = field.lineHeight(at: textSize)
     let ideal = field.measuredHeight(width: width, lineHeight: line)
-    let visibleLines = max(1, (maximumHeight / line).rounded(.down))
+    // Keep a wrapped one-line name readable on the space beside its photo frame.
+    let visibleLines = max(2, (maximumHeight / line).rounded(.down))
     return CGSize(width: width, height: min(ideal, line * visibleLines))
   }
 
@@ -65,9 +62,22 @@ struct RecordWriteNameInput: UIViewRepresentable {
     private var pendingFocus: Task<Void, Never>?
     private var requestedFocus: Bool?
     private var pendingReport: Task<Void, Never>?
+    private var reportedNames: [String] = []
     private var lastComposition = false
 
     init(_ input: RecordWriteNameInput) { self.input = input }
+
+    /// A delayed SwiftUI echo can arrive after TextKit has already accepted more typing.
+    func update(_ next: RecordWriteNameInput, field: DishNameField) {
+      let replaced = !input.name.utf8.elementsEqual(next.name.utf8)
+      input = next
+      if let echo = reportedNames.lastIndex(where: { $0.utf8.elementsEqual(next.name.utf8) }) {
+        reportedNames.removeFirst(echo + 1)
+      } else if replaced, field.markedTextRange == nil {
+        reportedNames.removeAll()
+        if !field.text.utf8.elementsEqual(next.name.utf8) { field.text = next.name }
+      }
+    }
 
     func cancel() {
       pendingFocus?.cancel()
@@ -140,7 +150,11 @@ struct RecordWriteNameInput: UIViewRepresentable {
         }
         if !composing {
           reconcile(field)
-          if !input.name.utf8.elementsEqual(field.text.utf8) { input.change(field.text) }
+          let text = field.text ?? ""
+          if !(reportedNames.last ?? input.name).utf8.elementsEqual(text.utf8) {
+            reportedNames.append(text)
+            input.change(text)
+          }
         }
         if pendingFocus == nil, input.focused != field.isFirstResponder {
           input.focusChanged(field.isFirstResponder)

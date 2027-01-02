@@ -262,7 +262,91 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     #expect(viewed.place.selection == .shop(snapshotShop))
   }
 
-  @Test func mergedMealRedirectsTheAdditionAndPairsTheInheritedPlace() async throws {
+  enum RemovedPlusMeal: Sendable {
+    case kept, newMeal, pickedPlace, emptyPlace
+  }
+
+  @Test(arguments: [RemovedPlusMeal.kept, .newMeal, .pickedPlace, .emptyPlace])
+  func plusAfterRemovalKeepsTheOpeningMealUnlessTheWriterChoosesOtherwise(
+    scenario: RemovedPlusMeal
+  ) async throws {
+    let storage = try openStorage()
+    let installation = try #require(try await storage.recordInstallID())
+    let capture = try localCapture(at: fixtureTime, installation: installation)
+    let original = try await take(
+      storage, capture, .init(selectedPlace: scenario == .emptyPlace ? nil : .home))
+    let opening = try await snapshot(storage, mealID: original.mealID, current: true)
+    let openedAt = fixtureTime + 10
+    let (revision, measurement) = try await prepare(
+      storage, at: openedAt, offset: -240, entry: .plus(currentMeal: opening),
+      choice: scenario == .newMeal ? .new : .current,
+      place: scenario == .pickedPlace ? .noPlace : nil)
+    let confirmation = try #require(
+      try await storage.removalConfirmation(for: .meal(original.mealID)))
+    guard
+      case .removed = try await storage.remove(
+        confirmation, request: .init(nowMs: openedAt + 1, offsetMinutes: -240, online: false))
+    else { throw RecordStoreError.notFound }
+    let input = try #require(try await storage.openWriteDraft().draft).payload
+    let live = try await storage.writeMealContext(
+      atMs: openedAt + 1, offsetMinutes: -240, mealID: original.mealID)
+    #expect(live == nil)
+    let inherits = input.joins(input.inheritedPlace(live: live))
+    #expect(inherits == (scenario == .kept || scenario == .emptyPlace))
+
+    let result = try await storage.completeWriteDraft(
+      expectedRevision: revision, atMs: openedAt + 2)
+    let (body, _) = try await queuedWrite(storage, item: result.itemID)
+    let detail = try #require(try await storage.mealSnapshot(id: result.mealID))
+    #expect((result.mealID == original.mealID) == inherits)
+    #expect(result.itemID == measurement && body.location != nil)
+    #expect(recordMilliseconds(body.item.at) == openedAt && body.item.offsetMin == -240)
+    #expect(body.membership.action == .new && detail.items.map(\.id) == [result.itemID])
+    switch scenario {
+    case .kept:
+      #expect(body.shownDecision?.decisionId == opening.decision?.decisionId)
+      #expect(detail.place.selection == input.inheritedPlace(live: live).selection)
+    case .newMeal:
+      #expect(body.membership.basis == .switchNew && body.shownDecision == nil)
+    case .pickedPlace, .emptyPlace:
+      #expect(try await pairedPlace(storage, with: body).decision.kind == .none)
+    }
+  }
+
+  @Test func plusFollowsPlaceChangedWhileTheEditorIsOpen() async throws {
+    let storage = try openStorage()
+    let original = try await take(storage, cap(), .init(selectedPlace: .home))
+    let opening = try await snapshot(storage, mealID: original.mealID, current: true)
+    let at = fixtureTime + 100
+    let (revision, _) = try await prepare(
+      storage, at: at, entry: .plus(currentMeal: opening), choice: .current)
+    let input = try #require(try await storage.openWriteDraft().draft).payload
+    let request = RecordReadRequest(
+      nowMs: at, offsetMinutes: 540, online: false, mealID: original.mealID)
+    let shown = try #require(try await storage.recordSnapshot(request).sheet)
+    var updates = try await storage.observeWriteMealContext(
+      mealID: original.mealID, offsetMinutes: 540
+    ).makeAsyncIterator()
+    let before = try #require(try await updates.next())
+    #expect(input.inheritedPlace(live: before).selection == .home)
+
+    let shop = try rid()
+    _ = try await storage.changeMealPlace(
+      shown: shown, place: .newShop(id: shop, name: "Fixture shop"), atMs: at + 1)
+    let after = try #require(try await updates.next())
+    let editorPlace = input.inheritedPlace(live: after)
+    #expect(editorPlace.selection == .shop(shop))
+
+    let result = try await storage.completeWriteDraft(expectedRevision: revision, atMs: at + 2)
+    let (body, _) = try await queuedWrite(storage, item: result.itemID)
+    let detail = try #require(try await storage.mealSnapshot(id: result.mealID))
+    #expect(result.mealID == original.mealID)
+    #expect(body.shownShop?.shopId == shop.recordKey)
+    #expect(detail.place == editorPlace)
+  }
+
+  @Test(arguments: [false, true])
+  func mergedMealRedirectsTheAdditionAndPairsTheInheritedPlace(plus: Bool) async throws {
     let storage = try openStorage()
     let capture = try cap()
     let retained = try await take(storage, capture)
@@ -270,7 +354,8 @@ struct RecordWriteSaveTests: RecordReviewFixture {
       storage, cap(fixtureTime + 1_000), .init(mode: .new, selectedPlace: .home))
     let meal = try await snapshot(storage, mealID: absorbed.mealID, current: false)
     let at = fixtureTime + 10_000
-    let (revision, _) = try await prepare(storage, at: at, entry: .add(to: meal))
+    let entry: RecordWriteDraftPayload.Entry = plus ? .plus(currentMeal: meal) : .add(to: meal)
+    let (revision, _) = try await prepare(storage, at: at, entry: entry, choice: .current)
     try await storage.access { store in
       try store.write { db, owner in
         let merge = ArrangeRecordBody.merge(
@@ -283,9 +368,18 @@ struct RecordWriteSaveTests: RecordReviewFixture {
           raw: APICodec.encoder().encode(merge), madeHere: false)
       }
     }
+    let input = try #require(try await storage.openWriteDraft().draft).payload
+    let live = try await storage.writeMealContext(
+      atMs: at, offsetMinutes: 540, mealID: absorbed.mealID)
+    #expect(live?.snapshot.mealID == retained.mealID)
+    let editorPlace = input.inheritedPlace(live: live)
+    #expect(editorPlace.selection == .home)
     let result = try await storage.completeWriteDraft(expectedRevision: revision, atMs: at + 1)
     let (body, _) = try await queuedWrite(storage, item: result.itemID)
-    #expect(result.mealID == retained.mealID && recordMilliseconds(body.item.at) == meal.lastAt)
+    #expect(result.mealID == retained.mealID)
+    #expect(recordMilliseconds(body.item.at) == (plus ? at : meal.lastAt))
+    let detail = try #require(try await storage.mealSnapshot(id: result.mealID))
+    #expect(detail.place.selection == editorPlace.selection)
     #expect(body.shownDecision == nil && body.shownShop == nil)
     let place = try await pairedPlace(storage, with: body)
     #expect(place.decision.mealId == retained.mealID.recordKey && place.decision.kind == .home)

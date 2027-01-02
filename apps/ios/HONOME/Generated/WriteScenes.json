@@ -1,0 +1,333 @@
+{
+  "empty": {
+    "name": "",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "name": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "long": {
+    "name": "新じゃがとベーコンのバターしょうゆ炒め 温泉卵のせ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "longest": {
+    "name": "とうもろこしの冷たいポタージュ 生ハムと焦がしバターのクルトンを添えて",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "blank": {
+    "name": "　",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "settled": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    },
+    "settled": true
+  },
+  "alone": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose",
+      "count": 2
+    },
+    "place": {
+      "kind": "area",
+      "name": "水明町"
+    }
+  },
+  "first": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "area",
+      "name": "水明町"
+    }
+  },
+  "locating": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "locating"
+    }
+  },
+  "no-place": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "none"
+    }
+  },
+  "denied": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "none"
+    },
+    "note": "denied"
+  },
+  "ask-location": {
+    "name": "",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "locating"
+    }
+  },
+  "place": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "area",
+      "name": "水明町"
+    },
+    "picker": {
+      "shops": [
+        "喫茶 こはく",
+        "麺処 すずかけ",
+        "洋食 こまどり"
+      ]
+    }
+  },
+  "place-typing": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "area",
+      "name": "水明町"
+    },
+    "picker": {
+      "shops": [
+        "喫茶 こはく",
+        "麺処 すずかけ",
+        "洋食 こまどり"
+      ],
+      "query": "小料理 ほたる"
+    }
+  },
+  "home": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "home"
+    }
+  },
+  "missing": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "none"
+    },
+    "note": "missing"
+  },
+  "place-denied": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "choose"
+    },
+    "place": {
+      "kind": "none"
+    },
+    "note": "denied",
+    "picker": {
+      "shops": [
+        "喫茶 こはく",
+        "麺処 すずかけ",
+        "洋食 こまどり"
+      ]
+    }
+  },
+  "discard": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    },
+    "alert": "discard"
+  },
+  "failed": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    },
+    "alert": "saveFailed"
+  },
+  "resumed": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2
+    },
+    "place": {
+      "kind": "shop",
+      "name": "洋食 こまどり"
+    }
+  },
+  "resumed-earlier": {
+    "name": "レモンのパウンドケーキ",
+    "meal": {
+      "kind": "choose",
+      "count": 2,
+      "joins": true,
+      "earlier": true
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "add-empty": {
+    "name": "",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": "yesterday"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "酒場 つきあかり"
+    }
+  },
+  "add-name": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": "yesterday"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "酒場 つきあかり"
+    }
+  },
+  "add-now": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "addToCurrent"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "喫茶 こはく"
+    }
+  },
+  "add-discard": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": "yesterday"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "酒場 つきあかり"
+    },
+    "alert": "discard"
+  },
+  "add-before": {
+    "name": "だし巻き",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": {
+        "month": 12,
+        "day": 25
+      }
+    },
+    "place": {
+      "kind": "home"
+    }
+  },
+  "add-sheet-empty": {
+    "name": "",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": "today"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "麺処 すずかけ"
+    }
+  },
+  "add-sheet-name": {
+    "name": "半熟の味玉",
+    "meal": {
+      "kind": "addToEarlier",
+      "day": "today"
+    },
+    "place": {
+      "kind": "shop",
+      "name": "麺処 すずかけ"
+    }
+  }
+}
