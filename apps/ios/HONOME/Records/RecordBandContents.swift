@@ -44,7 +44,7 @@ struct RecordBandContents: View {
       return records == nil || model.receivingInitialRecords ? "receiving" : "empty"
     }
     return
-      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept)-\(RecordWords.place(meal.place).name)-\(unsentLabel(meal) ?? "")-\(asks)"
+      "\(meal.id)-\(records?.band == .current)-\(model.notice == .kept ? model.keptMeals : 0)-\(RecordWords.place(meal.place).name)-\(unsentLabel(meal) ?? "")-\(asks)"
   }
   @Environment(\.dynamicTypeSize) private var textSize
   private var showingHistoryLoading: Bool {
@@ -102,7 +102,7 @@ struct RecordBandContents: View {
       ZStack(alignment: .leading) {
         VStack(alignment: .leading, spacing: 0) {
           if model.notice == .kept, let meal = records?.meal {
-            RecordStripName(text: Text(verbatim: RecordWords.kept()))
+            RecordStripName(text: Text(verbatim: RecordWords.kept(meals: model.keptMeals)))
             let detail = keptDetail(meal)
             if !detail.isEmpty { RecordStripCaption(value: detail) }
           } else if showingHistoryLoading {
@@ -145,7 +145,8 @@ struct RecordBandContents: View {
     let count = RecordStripPrintLayout.count(
       meal.items.count, width: width, name: RecordWords.place(meal.place).name,
       caption: caption(meal, in: records),
-      kept: model.notice == .kept ? keptDetail(meal) : nil, textSize: textSize)
+      kept: model.notice == .kept ? keptDetail(meal) : nil, keptMeals: model.keptMeals,
+      textSize: textSize)
     return Array(meal.items.prefix(count))
   }
 
@@ -173,8 +174,9 @@ struct RecordBandContents: View {
 
   /// Builds the optional second line shown after a save.
   private func keptDetail(_ meal: RecordMealView) -> String {
-    RecordWords.keptDetail(
-      place: RecordWords.place(meal.place).name, count: meal.items.count,
+    guard model.keptMeals == 1 else { return "" }
+    return RecordWords.keptDetail(
+      place: RecordWords.place(meal.place).name, count: meal.items.count, saved: model.keptDishes,
       placeChanged: model.keptPlaceChanged, status: unsentLabel(meal))
   }
 
@@ -235,7 +237,7 @@ enum RecordStripPrintLayout {
   /// Matches the mock’s print budget and preserves the full caption before adding any print.
   static func count(
     _ available: Int, width: CGFloat, name: String, caption: String, kept: String?,
-    textSize: DynamicTypeSize
+    keptMeals: Int = 1, textSize: DynamicTypeSize
   ) -> Int {
     guard textSize != .accessibility5, available > 0 else { return 0 }
     let nameToken = Tokens.Typography.name
@@ -245,7 +247,7 @@ enum RecordStripPrintLayout {
     let captionPoints = captionToken.size * captionToken.scale(at: textSize, placeCap: cap)
     let over = kept == nil ? emWidth(caption) * captionPoints : 0
     let words = max(
-      emWidth(kept == nil ? name : String(localized: .stripKept)) * namePoints,
+      emWidth(kept == nil ? name : RecordWords.kept(meals: keptMeals)) * namePoints,
       kept.map { emWidth($0) * captionPoints } ?? over)
     let room = width - Tokens.Layout.CapsuleInset.regular - 6 - 10 - 36
     return RecordStripPrintBudget.count(

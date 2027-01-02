@@ -7,6 +7,9 @@
   struct PartsPage: View {
     @State private var path: [PartsRoute]
     @State private var alertHost = UIViewController()
+    @State private var nameFields = RecordNameFields()
+    @State private var nameID = UUID()
+    @State private var pickNameID = UUID()
     private let samplePhoto: UIImage?
 
     /// Opens the index or enters a category with the index available on the back path.
@@ -260,14 +263,16 @@
             EmptyPhotoFrame(width: side)
           } name: { _ in
             RecordNameEntry(
-              id: "parts.dishEntry", name: "", focused: false, showsExample: true,
+              id: "parts.dishEntry", fields: nameFields, fieldKey: .init(.write, nameID),
+              name: "", focused: false, showsExample: true,
               editable: false, freezesMotion: true, change: { _ in }, focusChanged: { _ in },
               markedNameChanged: { _ in }, menu: { EmptyView() })
           }
         }
         section("RecordPickDishRow") {
           RecordPickDishRow(
-            dish: .init(print: .init(id: UUID(), image: samplePhoto?.cgImage)),
+            dish: .init(print: .init(id: pickNameID, image: samplePhoto?.cgImage)),
+            nameFields: nameFields,
             width: Tokens.Layout.controlMaxWidth, focused: false, editable: false,
             freezesMotion: true,
             actions: .init(menu: .init(withOthers: {}, leaveOut: {})))

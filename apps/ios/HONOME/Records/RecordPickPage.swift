@@ -8,6 +8,7 @@ import SwiftUI
 struct RecordPickPage: View {
   let state: RecordPickPageState
   let actions: RecordPickPageActions
+  let nameFields: RecordNameFields
   var startMeal: UUID?
   var freezesMotion = false
   var shown: () -> Void = {}
@@ -81,7 +82,7 @@ struct RecordPickPage: View {
             in: size, placement: rail ? .duo : .page(edge: .trailing, safeTop: clock),
             occlusions: regions.occlusions)
           {
-            RoundGlassButton(icon: .close, action: actions.close)
+            RoundGlassButton(icon: .close) { afterName(actions.close) }
               .accessibilityIdentifier("pick.close")
               // The toast lies over it with a close of its own, except beside the rail.
               .opacity(state.notice == nil || rail ? 1 : 0)
@@ -300,7 +301,7 @@ struct RecordPickPage: View {
       RecordPlaceLine(
         id: "pick.place", place: meal.place, time: meal.time, note: meal.placeNote,
         freezesMotion: freezesMotion,
-        change: meal.title.canChangePlace ? { actions.changePlace(meal.id) } : nil
+        change: meal.title.canChangePlace ? { afterName { actions.changePlace(meal.id) } } : nil
       )
       // Its words and button would show on both sides of the title standing over them.
       .scrollTransition(
@@ -331,7 +332,7 @@ struct RecordPickPage: View {
   ) -> some View {
     let page = if case .page = form { $right } else { $list }
     return RecordPickDishRow(
-      dish: dish, width: width, focused: state.focusedDish == dish.id,
+      dish: dish, nameFields: nameFields, width: width, focused: state.focusedDish == dish.id,
       editable: !state.saving, freezesMotion: freezesMotion, form: form,
       space: page.wrappedValue.space, nameMoved: { page.wrappedValue.writingFoot = $0 },
       actions: .init(
@@ -340,17 +341,21 @@ struct RecordPickPage: View {
           apart: dish.more.isEmpty ? nil : { actions.takeApart(dish.id) },
           leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
         open: {
-          opened = dish.id
-          actions.focusName(dish.id, true)
+          afterName {
+            opened = dish.id
+            actions.focusName(dish.id, true)
+          }
         },
-        enlarge: { actions.enlarge(dish.id) },
+        enlarge: { afterName { actions.enlarge(dish.id) } },
         changeName: { actions.changeName(dish.id, $0) },
         focusName: {
           if $0 { opened = dish.id }
           actions.focusName(dish.id, $0)
         },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
-        next: state.next(after: dish.id).map { next in { actions.focusName(next, true) } },
+        next: state.next(after: dish.id).map { next in
+          { afterName { actions.focusName(next, true) } }
+        },
         showRecord: { actions.showRecord(dish.id) },
         joinSimilar: { actions.joinSimilar(dish.id) }))
   }
@@ -397,18 +402,23 @@ struct RecordPickPage: View {
       HStack(spacing: gap(Tokens.Layout.buttonStackGap)) {
         WideButton(
           title: Text(.pickAgain), kind: .quiet, tight: true, singleLine: true,
-          action: actions.pickAgain
+          action: { afterName(actions.pickAgain) }
         )
         .disabled(state.saving)
         .accessibilityIdentifier("pick.again")
         WideButton(
           title: Text(.previewSave), tight: true, waiting: state.saving, singleLine: true,
-          action: actions.save
+          action: { afterName(actions.save) }
         )
         .disabled(!state.canSave)
         .accessibilityIdentifier("pick.save")
       }
     }
+  }
+
+  private func afterName(_ action: () -> Void) {
+    nameFields.commitActive(on: .pickPage, focusedDish: state.focusedDish)
+    action()
   }
 
   /// Scales the spacing with the selected text size.

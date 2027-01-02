@@ -5,6 +5,8 @@ import SwiftUI
 /// stands at the end of the label's line.
 struct RecordNameEntry<Menu: View>: View {
   let id: String
+  let fields: RecordNameFields
+  let fieldKey: RecordNameFields.Key
   let name: String
   let focused: Bool
   /// The example stays while the field is empty or being written in.
@@ -34,7 +36,8 @@ struct RecordNameEntry<Menu: View>: View {
         // Reaches past the line without moving the field away from its label.
         .overlay(alignment: .trailing) { menu }
       RecordWriteNameInput(
-        id: id, name: name, focused: focused, editable: editable, freezesMotion: freezesMotion,
+        id: id, fields: fields, fieldKey: fieldKey, name: name, focused: focused,
+        editable: editable, freezesMotion: freezesMotion,
         maximumHeight: maximumHeight - labelHeight - Tokens.Line.hairline - 2
           * Tokens.Space.space1
           - (showsExample || reservesExample ? exampleHeight + Tokens.Space.space1 : 0),

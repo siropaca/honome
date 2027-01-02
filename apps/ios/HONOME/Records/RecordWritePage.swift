@@ -6,6 +6,8 @@ import SwiftUI
 struct RecordWritePage: View {
   let state: RecordWritePageState
   let actions: RecordWritePageActions
+  let nameFields: RecordNameFields
+  let nameFieldKey: RecordNameFields.Key
   var freezesMotion = false
   var slipFrame: ((CGRect) -> Void)?
   @Environment(\.accountWindow) private var accountWindow
@@ -112,15 +114,11 @@ struct RecordWritePage: View {
         }
         .ignoresSafeArea()
     }
-    .allowsHitTesting(state.picker == nil)
-    .overlay {
-      if let picker = state.picker {
-        RecordPlacePanel(
-          state: picker, freezesCaret: freezesMotion,
-          close: actions.closePlace, select: actions.selectPlace,
-          openSettings: actions.openLocationSettings, focusChanged: actions.focusShop)
-      }
-    }
+    .recordPlaceSelection(
+      state.picker, freezesMotion: freezesMotion, close: actions.closePlace,
+      select: actions.selectPlace, openSettings: actions.openLocationSettings,
+      focusChanged: actions.focusShop
+    )
     .task(id: state.alert) {
       if let alert = state.alert { await present(alert) }
     }
@@ -183,7 +181,8 @@ struct RecordWritePage: View {
 
   private func nameEntry(maximumHeight: CGFloat) -> some View {
     RecordNameEntry(
-      id: "write.name", name: state.name, focused: focusName,
+      id: "write.name", fields: nameFields, fieldKey: nameFieldKey, name: state.name,
+      focused: focusName,
       showsExample: state.focusName || previewName == nil, editable: !state.saving,
       freezesMotion: freezesMotion, maximumHeight: maximumHeight, change: actions.changeName,
       focusChanged: { focused in

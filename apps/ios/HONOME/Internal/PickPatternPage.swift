@@ -10,6 +10,7 @@
     private let library: PickLibrary?
     @State private var sample: PickSample?
     @State private var choosing = true
+    @Environment(\.scenePhase) private var scenePhase
 
     init(name: String) {
       guard let fixtures = Self.fixtures else { fatalError("Could not load the pick patterns") }
@@ -67,7 +68,8 @@
           close: { if sample.changed { sample.state.alert = .discard } },
           resume: { sample.state.alert = nil }, discard: { sample.state.alert = nil },
           keepDraftAndClose: { sample.state.alert = nil }),
-        startMeal: sample.startMeal, freezesMotion: LaunchOptions.freezesPatternMotion,
+        nameFields: sample.nameFields, startMeal: sample.startMeal,
+        freezesMotion: LaunchOptions.freezesPatternMotion,
         shown: { sample.pageShown = true }
       )
       .overlay {
@@ -78,7 +80,7 @@
         } else if let enlarged = sample.enlarged {
           RecordPickViewer(
             meals: sample.state.meals, opening: enlarged,
-            focusedDish: sample.state.focusedDish,
+            focusedDish: sample.state.focusedDish, nameFields: sample.nameFields,
             freezesMotion: LaunchOptions.freezesPatternMotion,
             actions: .init(
               changeName: { sample.rename($0, to: $1) }, focusName: { sample.focus($0, $1) }),
@@ -88,6 +90,21 @@
             })
         }
       }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .background {
+          sample.nameFields.commitActive(
+            on: sample.enlarged == nil ? .pickPage : .pickViewer,
+            focusedDish: sample.state.focusedDish)
+        }
+      }
+      #if targetEnvironment(simulator)
+        .overlay(alignment: .topLeading) {
+          if ProcessInfo.processInfo.arguments.contains("-write-test-input") {
+            WriteInputTestControls(
+              fields: sample.nameFields, surface: sample.enlarged == nil ? .pickPage : .pickViewer)
+          }
+        }
+      #endif
       .marksPatternShown(
         when: sample.pageShown && (sample.arrangement == nil || sample.arrangementShown))
     }
@@ -162,6 +179,7 @@
   @Observable
   private final class PickSample {
     var state: RecordPickPageState
+    let nameFields = RecordNameFields()
     let startMeal: UUID?
     var arrangement: (snapshot: ArrangeMealSnapshot, start: ArrangeMealStart)?
     var enlarged: UUID?

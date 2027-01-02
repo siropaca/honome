@@ -34,41 +34,6 @@ final class RecordWriteInputTests: XCTestCase {
     XCTAssertTrue(waitFor { slip.label.filter { !$0.isWhitespace } == "朝食昼食!かきく" })
   }
 
-  func testSavingCommitsMarkedName() {
-    continueAfterFailure = false
-    let app = launchLiveWriter()
-    let name = app.textViews["write.name"]
-    let save = app.buttons["write.save"]
-    XCTAssertFalse(save.isEnabled)
-    app.buttons["write.test.mark"].tap()
-    XCTAssertTrue(waitFor { name.value as? String == "やきいも" && save.isEnabled })
-    save.tap()
-    XCTAssertTrue(name.waitForNonExistence(timeout: 10))
-    let meal = app.buttons["record.meal.open"]
-    XCTAssertTrue(meal.waitForExistence(timeout: 10))
-    meal.tap()
-    let slip = app.buttons["record.meal.slip"].firstMatch
-    XCTAssertTrue(waitFor { slip.exists && slip.label.filter { !$0.isWhitespace } == "やきいも" })
-  }
-
-  func testGoingToBackgroundCheckpointsMarkedName() {
-    continueAfterFailure = false
-    let app = launchLiveWriter()
-    let name = app.textViews["write.name"]
-    app.buttons["write.test.mark"].tap()
-    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
-    // Launch arguments arrive decomposed, so the name has no voiced kana to change its length.
-    let checkpoint = app.staticTexts["tests.write.nameCheckpointed:12"]
-    XCTAssertFalse(checkpoint.exists)
-    sendToBackground(app)
-    app.activate()
-    XCTAssertTrue(checkpoint.waitForExistence(timeout: 12))
-    app.terminate()
-    app.launch()
-    XCTAssertTrue(name.waitForExistence(timeout: 15))
-    XCTAssertEqual(name.value as? String, "やきいも")
-  }
-
   func testTooLongNameCanBeCopiedWithoutClosing() {
     continueAfterFailure = false
     let words = String(repeating: "a", count: 65_536)

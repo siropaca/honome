@@ -5,6 +5,7 @@ import SwiftUI
 /// photo that is not to be recorded is a low line in the same place.
 struct RecordPickDishRow: View {
   let dish: RecordPickPageState.Dish
+  let nameFields: RecordNameFields
   let width: CGFloat
   let focused: Bool
   let editable: Bool
@@ -96,7 +97,8 @@ struct RecordPickDishRow: View {
       .accessibilityIdentifier("pick.photo")
     } name: { _ in
       RecordNameEntry(
-        id: "pick.name", name: dish.name, focused: focused,
+        id: "pick.name", fields: nameFields, fieldKey: .init(.pickPage, dish.id), name: dish.name,
+        focused: focused,
         showsExample: dish.name.isEmpty || focused, reservesExample: true,
         editable: editable, freezesMotion: freezesMotion, change: actions.changeName,
         focusChanged: actions.focusName, markedNameChanged: actions.markedNameChanged,

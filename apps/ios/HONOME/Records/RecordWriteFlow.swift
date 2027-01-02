@@ -20,39 +20,45 @@ final class RecordWriteFlow {
   private var status: LocationStatus?
   private var measuredArea: RecordPlace?
   private var focusName = true
-  private var picking = false
-  private var restoreShopFocus = false
-  private var shopCatalog: RecordShopCatalog?
+  private let placeSelection = RecordPlaceSelection()
 
-  struct ShopSearchRequest: Equatable {
-    let itemID: UUID?
-    let locating: Bool
+  var shopSearchRequest: RecordPlaceSelection.Search? {
+    guard let input = session?.payload else { return nil }
+    return placeSelection.search(locating: isLocating(input))
   }
 
-  var shopSearchRequest: ShopSearchRequest? {
-    guard picking, let input = session?.payload else { return nil }
-    return .init(itemID: input.measurementItemID, locating: isLocating(input))
+  func loadShopCatalog(_ request: RecordPlaceSelection.Search?) async {
+    guard let request, let input = session?.payload else { return }
+    let search = input.measurementItemID.map(RecordShopSearch.write) ?? .camera(nil)
+    await placeSelection.loadCatalog(request, from: storage, for: search)
   }
 
-  func loadShopCatalog(_ request: ShopSearchRequest?) async {
-    guard let request, let session else { return }
-    let result = try? await storage.previousShopCatalog(
-      search: request.itemID.map(RecordShopSearch.write) ?? .camera(nil))
-    guard !Task.isCancelled, self.session === session, shopSearchRequest == request else { return }
-    shopCatalog = result
-  }
   private var alert: RecordWritePageState.Alert?
   private(set) var saving = false
   private(set) var fadingSavedPage = false
   var problem: LocalizedStringResource?
   struct Saved: Equatable {
     let completion: RecordWriteCompletion
-    let origin: CGRect
+    let landing: RecordLanding
+
+    init(completion: RecordWriteCompletion, origin: CGRect) {
+      self.completion = completion
+      let destination: RecordLanding.Destination =
+        switch completion.landing {
+        case .source: .source
+        case .band: .band(mealID: completion.mealID, placeChanged: completion.bandChanged)
+        case .meal: .meal(mealID: completion.mealID, firstItemID: completion.itemID)
+        }
+      landing = .init(
+        prints: [.init(itemID: completion.itemID, origin: origin)], mealCount: 1,
+        destination: destination)
+    }
   }
 
   private(set) var saved: Saved?
   var slipFrame = CGRect.zero
-  var captureInput: (() -> String?)?
+  let nameFields = RecordNameFields()
+  private(set) var nameFieldKey = RecordNameFields.Key(.write, UUID())
 
   #if INTERNAL && targetEnvironment(simulator)
     var nameCheckpointed: Bool { session?.nameCheckpointed == true }
@@ -183,11 +189,11 @@ final class RecordWriteFlow {
       meal = context
       selectionName = shopName
       focusName = input.field == .name(itemIndex: 0)
-      picking = input.field == .shopName
-      restoreShopFocus = picking
+      if input.field == .shopName { placeSelection.open(restoringShopFocus: true) }
       measuredArea = input.locationFix?.region?.selectablePlace
       status = nil
       band.clearNotice()
+      nameFieldKey = .init(.write, UUID())
       session = .init(storage: storage, payload: input, revision: opened.revision)
       if opened.discardedUnreadable { problem = .dishDraftUnreadable }
       if let job {
@@ -248,14 +254,16 @@ final class RecordWriteFlow {
     }
     let note = placeNote(input)
     let picker: RecordPlacePanel.State? =
-      picking
+      placeSelection.isOpen
       ? .init(
         current: pickerSelection(input, inherited: inherited, joins: joins),
         area: measuredArea, locating: isLocating(input),
         note: note, showsSettings: owner?.locationIsDenied == true || status == .denied,
         effect: joins ? meal.map { .init(join: $0.join, place: inherited) } : nil,
-        startsTyping: restoreShopFocus,
-        offers: { [shopCatalog] query in shopCatalog.map { .init($0.offers(query: query)) } })
+        startsTyping: placeSelection.restoresShopFocus,
+        offers: { [catalog = placeSelection.catalog] query in
+          catalog.map { .init($0.offers(query: query)) }
+        })
       : nil
     return .init(
       name: input.items[0].name, meal: mealState(input, joins: joins), place: displayed,
@@ -281,7 +289,7 @@ final class RecordWriteFlow {
   }
 
   private func updateNameFocus(_ focused: Bool) {
-    guard acceptsInput, !picking else { return }
+    guard acceptsInput, !placeSelection.isOpen else { return }
     focusName = focused
     session?.change { $0.field = focused ? .name(itemIndex: 0) : nil }
   }
@@ -295,34 +303,40 @@ final class RecordWriteFlow {
 
   private func openPicker() {
     guard acceptsInput, let session, case .plus = session.payload.entry else { return }
-    settleName()
-    picking = true
+    nameFields.commit(nameFieldKey)
+    placeSelection.open()
   }
 
   private func closePicker() {
-    guard acceptsInput, picking else { return }
-    picking = false
-    restoreShopFocus = false
-    shopCatalog = nil
-    session?.change { $0.field = focusName ? .name(itemIndex: 0) : nil }
+    guard acceptsInput, placeSelection.isOpen else { return }
+    placeSelection.dismiss()
+    restoreNameFocus()
   }
 
   private func updateShopFocus(_ focused: Bool) {
-    guard acceptsInput, picking else { return }
+    guard acceptsInput, placeSelection.isOpen else { return }
     session?.change { $0.field = focused ? .shopName : nil }
   }
 
   private func selectPlace(_ choice: RecordPlacePanel.Selection) {
-    guard acceptsInput, picking, let session else { return }
+    guard acceptsInput, placeSelection.isOpen, let session else { return }
+    placeSelection.receive(choice) { applyPlace($0, to: session) }
+    restoreNameFocus()
+  }
+
+  private func restoreNameFocus() {
+    session?.change { $0.field = focusName ? .name(itemIndex: 0) : nil }
+  }
+
+  private func applyPlace(_ choice: RecordPlacePanel.Selection, to session: RecordWriteSession) {
+    selectionName = nil
     switch choice {
     case .newShop(let name):
-      selectionName = nil
       session.change { $0.selectedPlace = .newShop(name: name) }
     case .place(let place):
-      selectionName = nil
       session.change { $0.selectedPlace = .init(place) }
       if case .shop(let id) = place {
-        selectionName = shopCatalog?.name(of: id)
+        selectionName = placeSelection.catalog?.name(of: id)
         if selectionName == nil {
           Task {
             let words = await band.placeWords(for: place, locating: false)
@@ -334,7 +348,6 @@ final class RecordWriteFlow {
         }
       }
     }
-    closePicker()
   }
 
   private func pickerSelection(
@@ -397,15 +410,9 @@ final class RecordWriteFlow {
     if case .located(_, let region) = state { measuredArea = region?.selectablePlace }
   }
 
-  /// Pulls committed input directly when the field’s deferred delegate update has not run.
-  private func settleName() {
-    guard let input = captureInput?() else { return }
-    changeName(singleLineItemName(input))
-  }
-
   private func close() {
     guard acceptsInput else { return }
-    settleName()
+    nameFields.commit(nameFieldKey)
     if session?.payload.hasName == true {
       alert = .discard
     } else {
@@ -414,8 +421,8 @@ final class RecordWriteFlow {
   }
 
   private func save() {
-    guard acceptsInput, !picking, let session else { return }
-    settleName()
+    guard acceptsInput, !placeSelection.isOpen, let session else { return }
+    nameFields.commit(nameFieldKey)
     guard RecordWritePageState.previewName(session.payload.items[0].name) != nil else { return }
     let origin = slipFrame
     saving = true
@@ -505,8 +512,12 @@ final class RecordWriteFlow {
     problem = .dishFailedNote
   }
 
+  func commitName() {
+    if acceptsInput, !placeSelection.isOpen { nameFields.commit(nameFieldKey) }
+  }
+
   func checkpoint() async {
-    if acceptsInput, !picking { settleName() }
+    commitName()
     try? await session?.checkpoint()
   }
 
@@ -516,7 +527,7 @@ final class RecordWriteFlow {
     guard !Task.isCancelled else { return false }
     await operation?.value
     guard let session else { return true }
-    if acceptsInput, !picking { settleName() }
+    commitName()
     let task = Task {
       if session.payload.hasName {
         do {
@@ -542,10 +553,7 @@ final class RecordWriteFlow {
     if let id = session?.payload.measurementItemID { owner?.tracker?.dismissPreview(id: id) }
     session = nil
     alert = nil
-    picking = false
-    restoreShopFocus = false
-    shopCatalog = nil
-    captureInput = nil
+    placeSelection.dismiss()
     slipFrame = .zero
     fadingSavedPage = false
     if let owner { windows.releaseWrite(in: owner) }

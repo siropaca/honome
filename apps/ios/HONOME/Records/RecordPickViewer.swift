@@ -15,6 +15,7 @@ struct RecordPickViewer: View {
 
   private let pages: [Page]
   let focusedDish: UUID?
+  let nameFields: RecordNameFields
   var freezesMotion = false
   let actions: RecordPickPageActions
   /// Gives the dish last seen, for the page to be at it.
@@ -29,7 +30,8 @@ struct RecordPickViewer: View {
 
   init(
     meals: [RecordPickPageState.Meal], opening: UUID, focusedDish: UUID? = nil,
-    freezesMotion: Bool = false, actions: RecordPickPageActions, close: @escaping (UUID) -> Void
+    nameFields: RecordNameFields, freezesMotion: Bool = false, actions: RecordPickPageActions,
+    close: @escaping (UUID) -> Void
   ) {
     pages = meals.flatMap { meal in
       meal.dishes.filter { $0.standing == .chosen }.flatMap { dish in
@@ -37,6 +39,7 @@ struct RecordPickViewer: View {
       }
     }
     self.focusedDish = focusedDish
+    self.nameFields = nameFields
     self.freezesMotion = freezesMotion
     self.actions = actions
     self.close = close
@@ -110,10 +113,6 @@ struct RecordPickViewer: View {
         .ignoresSafeArea()
     }
     .environment(\.colorScheme, .dark)
-    .onChange(of: pages.indices.contains(index) ? pages[index].dish.id : nil) { _, dish in
-      // The keyboard stays for the name of the photo swiped to.
-      if let dish, focusedDish != nil, focusedDish != dish { actions.focusName(dish, true) }
-    }
   }
 
   private func photos(width: CGFloat) -> some View {
@@ -131,7 +130,7 @@ struct RecordPickViewer: View {
     }
     .scrollIndicators(.hidden)
     .scrollTargetBehavior(.paging)
-    .scrollPosition(id: $current)
+    .scrollPosition(id: Binding(get: { current }, set: move))
     // A new width would leave the photo between two pages.
     .id(width)
   }
@@ -159,17 +158,15 @@ struct RecordPickViewer: View {
       + (book ? 0 : Tokens.EmptyPhotoFrame.side + Tokens.Space.space4)
     return VStack(spacing: Tokens.Space.space5) {
       RecordNameEntry(
-        id: "pick.viewer.name", name: dish.name, focused: focusedDish == dish.id,
+        id: "pick.viewer.name", fields: nameFields, fieldKey: .init(.pickViewer, dish.id),
+        name: dish.name, focused: focusedDish == dish.id,
         showsExample: dish.name.isEmpty || focusedDish == dish.id, reservesExample: true,
         freezesMotion: freezesMotion, maximumHeight: height - others,
         change: { actions.changeName(dish.id, $0) },
         focusChanged: { actions.focusName(dish.id, $0) },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
         next: pages[index...].first { $0.dish.id != dish.id }.map { page in
-          {
-            actions.focusName(page.dish.id, true)
-            show(page.id)
-          }
+          { show(page.id) }
         },
         menu: { EmptyView() }
       )
@@ -193,10 +190,26 @@ struct RecordPickViewer: View {
   }
 
   private func show(_ photo: UUID) {
-    withAnimation(reduced ? nil : .smooth) { current = photo }
+    withAnimation(reduced ? nil : .smooth) { move(to: photo) }
+  }
+
+  private func move(to photo: UUID?) {
+    guard photo != current, let next = pages.first(where: { $0.id == photo }) else { return }
+    if pages.indices.contains(index) {
+      let dish = pages[index].dish.id
+      if dish != next.dish.id {
+        // The old editor is dismantled as soon as its dish changes.
+        nameFields.commit(.init(.pickViewer, dish))
+        if focusedDish != nil { actions.focusName(next.dish.id, true) }
+      }
+    }
+    current = photo
   }
 
   private func leave() {
-    if pages.indices.contains(index) { close(pages[index].dish.id) }
+    guard pages.indices.contains(index) else { return }
+    let dish = pages[index].dish.id
+    nameFields.commit(.init(.pickViewer, dish))
+    close(dish)
   }
 }

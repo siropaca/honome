@@ -68,6 +68,8 @@
 				Generated/Localizable.xcstrings,
 				Generated/DishFeeling.swift,
 				Records/RecordBandModel.swift,
+				Records/RecordLanding.swift,
+				Records/RecordNameFields.swift,
 				Records/RecordFlow.swift,
 				Parts/RecordWords.swift,
 				Records/RecordDishSession.swift,

@@ -6,7 +6,8 @@
 
   /// Drives the real UIKit editor when XCUI cannot send a marked-text update.
   struct WriteInputTestControls: View {
-    @Environment(\.accountWindow) private var accountWindow
+    let fields: RecordNameFields
+    let surface: RecordNameFields.Surface
 
     var body: some View {
       HStack {
@@ -19,7 +20,7 @@
       .padding(.top, Tokens.Space.space6)
     }
 
-    private func paste(_ field: DishNameField) {
+    private func paste(_ field: UITextView) {
       guard let encoded = UserDefaults.standard.string(forKey: "write-test-paste"),
         let bytes = Data(base64Encoded: encoded), let words = String(data: bytes, encoding: .utf8)
       else { return }
@@ -40,17 +41,8 @@
       }
     }
 
-    private func withField(_ action: (DishNameField) -> Void) {
-      guard let window = accountWindow?.window, let field = firstEditor(in: window) else { return }
-      action(field)
-    }
-
-    private func firstEditor(in view: UIView) -> DishNameField? {
-      if let field = view as? DishNameField, field.isFirstResponder { return field }
-      for child in view.subviews {
-        if let field = firstEditor(in: child) { return field }
-      }
-      return nil
+    private func withField(_ action: (UITextView) -> Void) {
+      if let field = fields.activeField(on: surface) { action(field) }
     }
   }
 #endif

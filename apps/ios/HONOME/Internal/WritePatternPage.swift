@@ -7,6 +7,8 @@
   /// The stage 7 writing fixtures exercise the same page without opening a draft or asking iOS.
   struct WritePatternPage: View {
     @State private var state: RecordWritePageState
+    @State private var nameFields = RecordNameFields()
+    @State private var nameFieldKey = RecordNameFields.Key(.write, UUID())
     @State private var placeOptions: RecordPlacePanel.State?
 
     init(name: String) {
@@ -31,6 +33,7 @@
           closePlace: closePlace,
           selectPlace: choosePlace,
           close: {
+            nameFields.commit(nameFieldKey)
             if isRecordable(photoCount: 0, name: state.name) {
               state.alert = .discard
             } else {
@@ -39,12 +42,13 @@
           },
           resume: dismissAlert, discard: clearName, retry: dismissAlert,
           copyFailed: dismissAlert),
+        nameFields: nameFields, nameFieldKey: nameFieldKey,
         freezesMotion: LaunchOptions.freezesPatternMotion
       )
       #if targetEnvironment(simulator)
         .overlay(alignment: .topLeading) {
           if ProcessInfo.processInfo.arguments.contains("-write-test-input") {
-            WriteInputTestControls()
+            WriteInputTestControls(fields: nameFields, surface: .write)
           }
         }
       #endif
@@ -57,6 +61,7 @@
     }
 
     private func showPlace() {
+      nameFields.commit(nameFieldKey)
       var options =
         placeOptions
         ?? .init(

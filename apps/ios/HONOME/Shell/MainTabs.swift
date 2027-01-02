@@ -53,7 +53,8 @@ struct MainTabs: View {
   @State private var writeFlow: RecordWriteFlow?
   @State private var writeCover = false
   @State private var writeEntry: UUID?
-  @State private var writeReview: (tab: TabKey, command: DaysNavigationCommand)?
+  @State private var savedReview:
+    (tab: TabKey, command: DaysNavigationCommand, landing: RecordLanding)?
   private let onWriteSaved: (RecordWriteCompletion) -> Void
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
@@ -324,7 +325,7 @@ struct MainTabs: View {
     recordFlow = nil
     writeFlow = nil
     writeEntry = nil
-    writeReview = nil
+    savedReview = nil
     recordBand = nil
     mealFlow = nil
     reviewPlace = nil
@@ -463,7 +464,7 @@ struct MainTabs: View {
   var body: some View {
     accountTabs
       .onChange(of: writeFlow?.saved) { _, saved in
-        if saved?.completion.landing == .band { startWrittenFlight() }
+        if let saved, case .band = saved.landing.destination { startWrittenFlight() }
       }
       .fullScreenCover(
         isPresented: Binding(
@@ -1019,10 +1020,10 @@ struct MainTabs: View {
   }
 
   private func savedRecordPlaced(_ command: UUID) {
-    if writeReview?.command.id == command {
-      writeReview = nil
+    if let savedReview, savedReview.command.id == command {
+      self.savedReview = nil
       if liveReviewCommand?.id == command { liveReviewCommand = nil }
-      recordBand?.toast = RecordWords.writeAddedNotice(count: 1)
+      recordBand?.toast = savedReview.landing.notice
       return
     }
     guard arrangementDestination?.commandID == command, arrangementDestination?.placed == false
@@ -1191,72 +1192,52 @@ struct MainTabs: View {
   /// Uses the fading cover's last measured square while the accessory comes back into view.
   private func startWrittenFlight() {
     guard let flow = recordFlow, let saved = writeFlow?.takeSaved() else { return }
-    let result = saved.completion
-    if !flow.reduceMotion { flow.band.inFlight.insert(result.itemID) }
-    onWriteSaved(result)
-    Task { await landWrittenDish(result, from: saved.origin, flow: flow) }
+    saved.landing.prepareBand(in: flow)
+    onWriteSaved(saved.completion)
+    Task {
+      await saved.landing.landOnBand(
+        in: flow, isCurrent: { recordFlow === flow },
+        content: { _ in
+          .slip(name: saved.completion.name)
+        },
+        onArrival: { UIImpactFeedbackGenerator(style: .light).impactOccurred() })
+    }
   }
 
   /// Reveals additions after the cover has released the underlying review or sheet.
   private func finishWriting() {
     writeCover = false
     guard let flow = recordFlow, let saved = writeFlow?.saved else { return }
-    if saved.completion.landing == .band {
+    if case .band = saved.landing.destination {
       startWrittenFlight()
       return
     }
-    guard let result = writeFlow?.takeSaved()?.completion else { return }
-    onWriteSaved(result)
-    if result.landing == .meal {
+    guard writeFlow?.takeSaved() != nil else { return }
+    onWriteSaved(saved.completion)
+    if case .meal = saved.landing.destination {
       mealFlow = nil
       let tab = model.selectedTab
-      Task { await showWrittenDish(result, tab: tab, flow: flow) }
+      Task { await showSavedDishes(saved.landing, tab: tab, flow: flow) }
     } else {
-      flow.band.toast = AppNotice(message: .stripKept, timed: true)
+      flow.band.toast = saved.landing.notice
     }
   }
 
-  private func landWrittenDish(
-    _ result: RecordWriteCompletion, from origin: CGRect, flow: RecordFlow
-  )
-    async
-  {
-    let now = Date.now
-    let snapshot = try? await flow.band.storage.recordSnapshot(
-      .init(
-        nowMs: RecordClock.milliseconds(now),
-        offsetMinutes: TimeZone.current.secondsFromGMT(for: now) / 60, online: flow.online))
-    guard recordFlow === flow, snapshot?.meal?.id == result.mealID,
-      snapshot?.meal?.items.contains(where: { $0.id == result.itemID }) == true
-    else {
-      flow.band.inFlight.remove(result.itemID)
-      if recordFlow === flow { flow.band.toast = AppNotice(message: .stripKept, timed: true) }
-      return
-    }
-    flow.band.keptPlaceChanged = result.bandChanged
-    flow.flyPrint(.slip(name: result.name), id: result.itemID, from: origin) {
-      flow.band.inFlight.remove(result.itemID)
-      UIImpactFeedbackGenerator(style: .light).impactOccurred()
-      flow.band.say(.kept)
-    }
-  }
-
-  private func showWrittenDish(_ result: RecordWriteCompletion, tab: TabKey, flow: RecordFlow)
-    async
-  {
-    guard let live = daysLive else { return }
-    let refresh = await live.refreshSavedRecord(mealID: result.mealID, replacing: live.reviewID)
+  private func showSavedDishes(_ landing: RecordLanding, tab: TabKey, flow: RecordFlow) async {
+    guard case .meal(let mealID, let firstItemID) = landing.destination, let live = daysLive
+    else { return }
+    let refresh = await live.refreshSavedRecord(mealID: mealID, replacing: live.reviewID)
     guard recordFlow === flow else { return }
-    guard model.selectedTab == tab, case .loaded(let id) = refresh, id == result.mealID else {
-      flow.band.toast = RecordWords.writeAddedNotice(count: 1)
+    guard model.selectedTab == tab, case .loaded(let id) = refresh, id == mealID else {
+      flow.band.toast = landing.notice
       return
     }
     let command = DaysNavigationCommand(
-      mealID: result.mealID.uuidString, dishID: result.itemID.uuidString, kind: .addedDish)
-    writeReview = (tab, command)
+      mealID: mealID.uuidString, dishID: firstItemID.uuidString, kind: .addedDish)
+    savedReview = (tab, command, landing)
     if tab == .days {
       liveReviewCommand = command
-    } else if !reviewIsOpen(result.mealID, on: tab) {
+    } else if !reviewIsOpen(mealID, on: tab) {
       reviewCommands[tab] = command
     }
   }
@@ -1605,7 +1586,7 @@ struct MainTabs: View {
       load: daysContent == nil ? daysLive?.loader : nil,
       accessoryTop: showsStrip ? accessoryTop : nil,
       outerRail: daysSettingsInBand, startDish: command.dishID,
-      savedRecord: writeReview.flatMap { $0.tab == tab ? $0.command : nil },
+      savedRecord: savedReview.flatMap { $0.tab == tab ? $0.command : nil },
       savedRecordPlaced: savedRecordPlaced,
       rememberReview: { bookmark in
         if daysContent == nil, reviewCommands[tab]?.mealID == bookmark.mealID {

@@ -6,6 +6,8 @@ import UIKit
 /// Hosts the shared editor without assigning text or attributes during Japanese conversion.
 struct RecordWriteNameInput: UIViewRepresentable {
   let id: String
+  let fields: RecordNameFields
+  let fieldKey: RecordNameFields.Key
   let name: String
   let focused: Bool
   let editable: Bool
@@ -34,6 +36,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
     field.isScrollEnabled = true
     field.enablesReturnKeyAutomatically = false
     field.accessibilityIdentifier = id
+    context.coordinator.register(field)
     return field
   }
 
@@ -54,6 +57,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
   static func dismantleUIView(_ field: DishNameField, coordinator: Coordinator) {
     field.delegate = nil
     field.pasteDelegate = nil
+    coordinator.input.fields.unregister(field, for: coordinator.input.fieldKey)
     coordinator.cancel()
   }
 
@@ -80,10 +84,21 @@ struct RecordWriteNameInput: UIViewRepresentable {
 
     init(_ input: RecordWriteNameInput) { self.input = input }
 
+    func register(_ field: DishNameField) {
+      input.fields.register(field, for: input.fieldKey) { [weak self, weak field] in
+        guard let self, let field else { return }
+        if field.markedTextRange != nil { field.unmarkText() }
+        reportName(field)
+      }
+    }
+
     /// A delayed SwiftUI echo can arrive after TextKit has already accepted more typing.
     func update(_ next: RecordWriteNameInput, field: DishNameField) {
       let replaced = !input.name.utf8.elementsEqual(next.name.utf8)
+      let registrationChanged = input.fields !== next.fields || input.fieldKey != next.fieldKey
+      if registrationChanged { input.fields.unregister(field, for: input.fieldKey) }
       input = next
+      if registrationChanged { register(field) }
       if let echo = reportedNames.lastIndex(where: { $0.utf8.elementsEqual(next.name.utf8) }) {
         reportedNames.removeFirst(echo + 1)
       } else if replaced, field.markedTextRange == nil {
@@ -168,24 +183,28 @@ struct RecordWriteNameInput: UIViewRepresentable {
       pendingReport?.cancel()
       pendingReport = Task { @MainActor [weak self, weak textView] in
         guard let self, let field = textView as? DishNameField, !Task.isCancelled else { return }
-        let composing = field.markedTextRange != nil
-        if !composing {
-          reconcile(field)
-          let text = field.text ?? ""
-          if !(reportedNames.last ?? input.name).utf8.elementsEqual(text.utf8) {
-            reportedNames.append(text)
-            input.change(text)
-          }
-        }
-        let markedName = composing ? (field.text ?? "") : nil
-        if lastMarkedName != markedName {
-          lastMarkedName = markedName
-          input.markedNameChanged(markedName)
-        }
+        reportName(field)
         if pendingFocus == nil, input.focused != field.isFirstResponder {
           input.focusChanged(field.isFirstResponder)
         }
         if input.freezesMotion { field.setNeedsLayout() }
+      }
+    }
+
+    private func reportName(_ field: DishNameField) {
+      let composing = field.markedTextRange != nil
+      if !composing {
+        reconcile(field)
+        let text = field.text ?? ""
+        if !(reportedNames.last ?? input.name).utf8.elementsEqual(text.utf8) {
+          reportedNames.append(text)
+          input.change(text)
+        }
+      }
+      let markedName = composing ? (field.text ?? "") : nil
+      if lastMarkedName != markedName {
+        lastMarkedName = markedName
+        input.markedNameChanged(markedName)
       }
     }
 

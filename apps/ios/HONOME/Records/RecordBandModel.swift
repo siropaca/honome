@@ -28,6 +28,8 @@ final class RecordBandModel {
   private var bandReadStartedAt: ContinuousClock.Instant?
   var receivingInitialRecords = false
   var keptPlaceChanged = false
+  private(set) var keptMeals = 1
+  private(set) var keptDishes = 1
   var notice: Notice?
   var toast: AppNotice?
   var onRemovalCommitted: (([UUID]) -> Void)?
@@ -282,10 +284,14 @@ final class RecordBandModel {
   }
 
   /// Displays a transient notice without shifting the accessory.
-  func say(_ notice: Notice, untilPermission: Bool = false) {
+  func say(
+    _ notice: Notice, untilPermission: Bool = false, savedMeals: Int = 1, savedDishes: Int = 1
+  ) {
     expiry?.cancel()
     self.notice = notice
     if notice == .kept {
+      keptMeals = savedMeals
+      keptDishes = savedDishes
       toast = nil
       if !untilPermission { expireNotice() }
     } else {

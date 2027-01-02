@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 @MainActor
@@ -15,6 +16,158 @@ final class RecordWriteScreenTests: XCTestCase {
       waitFor(timeout: 10) {
         strip.exists && strip.label.contains(String(localized: .stripKept))
       })
+  }
+
+  func testSavingCommitsMarkedName() {
+    continueAfterFailure = false
+    let app = launchLiveWriter()
+    let name = app.textViews["write.name"]
+    let save = app.buttons["write.save"]
+    XCTAssertFalse(save.isEnabled)
+    app.buttons["write.test.mark"].tap()
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" && save.isEnabled })
+    save.tap()
+    XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+    let meal = app.buttons["record.meal.open"]
+    XCTAssertTrue(meal.waitForExistence(timeout: 10))
+    meal.tap()
+    let slip = app.buttons["record.meal.slip"].firstMatch
+    XCTAssertTrue(waitFor { slip.exists && slip.label.filter { !$0.isWhitespace } == "やきいも" })
+  }
+
+  func testGoingToBackgroundCheckpointsMarkedName() {
+    continueAfterFailure = false
+    let app = launchLiveWriter()
+    let name = app.textViews["write.name"]
+    app.buttons["write.test.mark"].tap()
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    // Launch arguments arrive decomposed, so the name has no voiced kana to change its length.
+    let checkpoint = app.staticTexts["tests.write.nameCheckpointed:12"]
+    XCTAssertFalse(checkpoint.exists)
+    sendToBackground(app)
+    app.activate()
+    XCTAssertTrue(checkpoint.waitForExistence(timeout: 12))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(name.waitForExistence(timeout: 15))
+    XCTAssertEqual(name.value as? String, "やきいも")
+  }
+
+  func testClosingChecksForAnUncommittedName() {
+    continueAfterFailure = false
+    let app = launchLiveWriter()
+    let name = app.textViews["write.name"]
+    tap(app.buttons["write.test.mark"])
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    tap(app.buttons["write.close"])
+    let alert = app.alerts.firstMatch
+    XCTAssertTrue(alert.waitForExistence(timeout: 8))
+    XCTAssertEqual(alert.label, String(localized: .writeDiscardAsk))
+    tap(alert.buttons[String(localized: .writeDiscardNo)].firstMatch)
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    XCTAssertTrue(app.buttons["write.save"].isEnabled)
+  }
+
+  func testChoosingAPlaceKeepsTheNameBeingConverted() {
+    continueAfterFailure = false
+    let app = launchLiveWriter()
+    let name = app.textViews["write.name"]
+    tap(app.buttons["write.test.mark"])
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    tap(app.buttons["write.place"])
+    let choice = app.buttons["record.place.home"]
+    tap(choice)
+    XCTAssertTrue(choice.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(app.staticTexts[String(localized: .placeHome)].exists)
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" && name.isHittable })
+    XCTAssertTrue(app.buttons["write.save"].isEnabled)
+  }
+
+  func testChangingAndClosingTheLargePhotoCommitsEachDishName() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-route-stage", "8", "-route", "/pick/large-writing", "-write-test-input",
+      "-write-test-mark", "やきいも", "-write-test-extend", "おかゆ",
+    ]
+    app.launch()
+    let name = app.textViews["pick.viewer.name"]
+    XCTAssertTrue(waitFor(timeout: 15) { name.exists && app.keyboards.firstMatch.exists })
+    XCTAssertTrue(app.textViews.matching(identifier: "pick.name").firstMatch.exists)
+
+    tap(app.buttons["write.test.mark"])
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    tap(app.buttons["pick.viewer.next"])
+    XCTAssertTrue(waitFor { name.exists && name.value as? String != "やきいも" })
+
+    tap(app.buttons["write.test.extend"])
+    XCTAssertTrue(waitFor { name.value as? String == "おかゆ" })
+    tap(app.buttons["pick.viewer.close"])
+    XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+
+    let rows = app.textViews.matching(identifier: "pick.name")
+    for words in ["やきいも", "おかゆ"] {
+      let matches = rows.matching(NSPredicate(format: "value == %@", words))
+      XCTAssertTrue(waitFor { matches.count == 1 })
+    }
+  }
+
+  func testFieldRegistrationUsesBothSurfaceAndDish() {
+    let fields = RecordNameFields()
+    let first = UUID()
+    let pageKey = RecordNameFields.Key(.pickPage, first)
+    let viewerKey = RecordNameFields.Key(.pickViewer, first)
+    let nextKey = RecordNameFields.Key(.pickViewer, UUID())
+    let page = UITextView()
+    let viewer = UITextView()
+    let next = UITextView()
+    var committed: [RecordNameFields.Key] = []
+    fields.register(page, for: pageKey) { committed.append(pageKey) }
+    fields.register(viewer, for: viewerKey) { committed.append(viewerKey) }
+    fields.register(next, for: nextKey) { committed.append(nextKey) }
+
+    withExtendedLifetime((page, viewer, next)) {
+      fields.commit(viewerKey)
+      fields.commit(nextKey)
+      fields.commit(pageKey)
+      XCTAssertEqual(committed, [viewerKey, nextKey, pageKey])
+    }
+
+    let replacement = UITextView()
+    fields.register(replacement, for: viewerKey) { committed.append(viewerKey) }
+    fields.unregister(viewer, for: viewerKey)
+    fields.commit(viewerKey)
+    XCTAssertEqual(committed, [viewerKey, nextKey, pageKey, viewerKey])
+    fields.unregister(replacement, for: viewerKey)
+    fields.commit(viewerKey)
+    XCTAssertEqual(committed.count, 4)
+  }
+
+  func testLandingUsesOrderedDishesAndTheRightDestination() {
+    let meal = UUID()
+    let first = RecordLanding.Print(
+      itemID: UUID(), origin: CGRect(x: 10, y: 20, width: 30, height: 30))
+    let second = RecordLanding.Print(
+      itemID: UUID(), origin: CGRect(x: 10, y: 60, width: 30, height: 30))
+    let third = RecordLanding.Print(itemID: UUID(), origin: .zero)
+    let prints = [first, second, third]
+    let band = RecordLanding(
+      prints: prints, mealCount: 2, destination: .band(mealID: meal, placeChanged: true))
+    XCTAssertEqual(
+      band.bandPrints(mealID: meal, itemIDs: [third.itemID, first.itemID]), [first, third])
+    XCTAssertTrue(band.bandPrints(mealID: UUID(), itemIDs: Set(prints.map(\.itemID))).isEmpty)
+    XCTAssertTrue(band.bandPrints(mealID: meal, itemIDs: [UUID()]).isEmpty)
+    XCTAssertEqual(band.notice.text, RecordWords.kept(meals: 2))
+
+    let review = RecordLanding(
+      prints: prints, mealCount: 1, destination: .meal(mealID: meal, firstItemID: second.itemID))
+    XCTAssertEqual(review.destination, .meal(mealID: meal, firstItemID: second.itemID))
+    XCTAssertEqual(review.notice.text, RecordWords.count(3, .writeAdded))
+    XCTAssertTrue(review.bandPrints(mealID: meal, itemIDs: [first.itemID]).isEmpty)
+
+    let source = RecordLanding(prints: [first], mealCount: 1, destination: .source)
+    XCTAssertEqual(source.notice.message, .stripKept)
+    XCTAssertTrue(source.bandPrints(mealID: meal, itemIDs: [first.itemID]).isEmpty)
   }
 
   func testCloseAndDiscardWriting() {
@@ -229,6 +382,13 @@ final class RecordWriteScreenTests: XCTestCase {
   private func tap(_ element: XCUIElement) {
     XCTAssertTrue(waitFor(timeout: 12) { element.exists && element.isHittable })
     element.tap()
+  }
+
+  private func launchLiveWriter() -> XCUIApplication {
+    let app = launch(extra: ["-write-test-input", "-write-test-mark", "やきいも"])
+    _ = openWriter(in: app)
+    XCTAssertTrue(waitFor(timeout: 15) { app.keyboards.firstMatch.exists })
+    return app
   }
 
   private func launch(extra: [String] = []) -> XCUIApplication {
