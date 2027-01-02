@@ -133,6 +133,17 @@
         }
       }
     },
+    "photoAbsent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし"
+          }
+        }
+      }
+    },
     "photoAccess" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -140,6 +151,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真へのアクセスの許可"
+          }
+        }
+      }
+    },
+    "photoAccuracy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置の精度"
+          }
+        }
+      }
+    },
+    "photoAdded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足された枚数"
+          }
+        }
+      }
+    },
+    "photoAttempt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試した回数"
+          }
+        }
+      }
+    },
+    "photoBackground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリが裏に回りました"
           }
         }
       }
@@ -155,6 +210,72 @@
         }
       }
     },
+    "photoDiffers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合わない"
+          }
+        }
+      }
+    },
+    "photoDigestMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録した中身 (SHA-256)"
+          }
+        }
+      }
+    },
+    "photoElapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "かかった秒数"
+          }
+        }
+      }
+    },
+    "photoFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失敗"
+          }
+        }
+      }
+    },
+    "photoForeground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリに戻りました"
+          }
+        }
+      }
+    },
+    "photoFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の形式"
+          }
+        }
+      }
+    },
     "photoID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -162,6 +283,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真の ID"
+          }
+        }
+      }
+    },
+    "photoIndeterminate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "測れない"
+          }
+        }
+      }
+    },
+    "photoLastProgress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後に進んだ時刻"
+          }
+        }
+      }
+    },
+    "photoMatches" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合う"
+          }
+        }
+      }
+    },
+    "photoMeasurable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "測れる"
           }
         }
       }
@@ -177,6 +342,39 @@
         }
       }
     },
+    "photoNoDatabase" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データベースなし"
+          }
+        }
+      }
+    },
+    "photoNoReference" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比べる写真がまだありません"
+          }
+        }
+      }
+    },
+    "photoNumber" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択順"
+          }
+        }
+      }
+    },
     "photoOffset" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -184,6 +382,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "時差"
+          }
+        }
+      }
+    },
+    "photoPayload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返ってきた中身"
+          }
+        }
+      }
+    },
+    "photoPick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選ぶ"
+          }
+        }
+      }
+    },
+    "photoPickOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1枚だけ選ぶ"
           }
         }
       }
@@ -199,6 +430,83 @@
         }
       }
     },
+    "photoPlaceAdded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置が加わりました"
+          }
+        }
+      }
+    },
+    "photoPlaceChange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前と比べた位置情報"
+          }
+        }
+      }
+    },
+    "photoPlaceRemoved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置がなくなりました"
+          }
+        }
+      }
+    },
+    "photoPresent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あり"
+          }
+        }
+      }
+    },
+    "photoPreviousReceipt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前に受け取ったときの記録です。"
+          }
+        }
+      }
+    },
+    "photoProgress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "進みを測れるか"
+          }
+        }
+      }
+    },
+    "photoProgressChanges" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "進みが変わった回数"
+          }
+        }
+      }
+    },
     "photoRead" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -210,13 +518,211 @@
         }
       }
     },
+    "photoReceipt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受け取り"
+          }
+        }
+      }
+    },
+    "photoReceived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受け取り済み"
+          }
+        }
+      }
+    },
+    "photoReceiving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受け取り中"
+          }
+        }
+      }
+    },
+    "photoRemoved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外れた枚数"
+          }
+        }
+      }
+    },
+    "photoReopen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだまま開き直す"
+          }
+        }
+      }
+    },
+    "photoResult" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今回返ってきたもの"
+          }
+        }
+      }
+    },
+    "photoRetry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度試す"
+          }
+        }
+      }
+    },
+    "photoReturned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返った枚数"
+          }
+        }
+      }
+    },
+    "photoRollMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラロールに入れた ID"
+          }
+        }
+      }
+    },
+    "photoSameBytes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の中身との一致 (SHA-256)"
+          }
+        }
+      }
+    },
+    "photoSameOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前と同じ並び"
+          }
+        }
+      }
+    },
+    "photoSamePick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前に選んだ写真の取り直し"
+          }
+        }
+      }
+    },
+    "photoSize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の大きさ"
+          }
+        }
+      }
+    },
+    "photoStopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "進みが止まりました"
+          }
+        }
+      }
+    },
+    "photoTimeline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受け取りの記録"
+          }
+        }
+      }
+    },
     "photoTrial" : {
       "extractionState" : "manual",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選んだ写真の日時と位置"
+            "value" : "写真の選択の確認"
+          }
+        }
+      }
+    },
+    "photoUnchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変わりません"
+          }
+        }
+      }
+    },
+    "photoUnconfirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認できません"
+          }
+        }
+      }
+    },
+    "photoWaiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待ち"
           }
         }
       }

@@ -69,6 +69,12 @@ final class AppModel {
   #if INTERNAL
     var testingChannel: Distribution?
     var developerServices: AccountServices? { connectedService }
+
+    func photoTrialStorage() async -> RecordStorage? {
+      guard let ticket = recordTicket else { return nil }
+      return await connectedService?.manager.recordLocalStorage(
+        version: Self.recordVersion, expected: ticket)
+    }
   #endif
   private var requestingSignIn = false
   @ObservationIgnored private var signInTask: Task<Void, Never>?

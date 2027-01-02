@@ -247,6 +247,14 @@ public actor RecordStorage {
     try access { try $0.read(body) }
   }
 
+  /// Reads authenticated rows for diagnostics without triggering storage recovery.
+  @_spi(RecordDiagnostics)
+  public func readForDiagnostics<T: Sendable>(
+    _ body: @Sendable (Database, String) throws -> T
+  ) throws -> T {
+    try accessUsage { try $0.read(body) }
+  }
+
   /// Applies received rows. The closure must scope writes to the supplied owner.
   public func write<T: Sendable>(_ body: @Sendable (Database, String) throws -> T) throws -> T {
     try access { try $0.write(body) }
@@ -257,7 +265,7 @@ public actor RecordStorage {
     database.recordsLock.withLock { body(database.feelingRounds, ticket) }
   }
 
-  /// Runs optional usage work without quarantining the record store on a telemetry error.
+  /// Runs optional work without quarantining the record store on a read or write error.
   func accessUsage<T>(_ body: (RecordStore) throws -> T) throws -> T {
     guard state == .ready else { throw RecordStoreError.unavailable }
     return try body(database.records(ticket: ticket, build: build))

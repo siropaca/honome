@@ -688,18 +688,69 @@ export const developmentCopy = {
   noReports: '落ちたときの記録はまだありません。',
   /** A file of the screen could not be read; the reason follows it. */
   unreadable: '読み込めませんでした。',
-  /** Opens the trial that reads the facts of picked photos. */
-  photoTrial: '選んだ写真の日時と位置',
+  /** Opens the trial for the system photo picker. */
+  photoTrial: '写真の選択の確認',
+  /** The three ways to open the system picker. */
+  photoPick: '選ぶ',
+  photoReopen: '選んだまま開き直す',
+  photoPickOne: '1枚だけ選ぶ',
+  /** The raw result of the latest picker session. */
+  photoResult: '今回返ってきたもの',
+  photoReturned: '返った枚数',
+  photoSameOrder: '前と同じ並び',
+  photoAdded: '足された枚数',
+  photoRemoved: '外れた枚数',
+  photoSamePick: '前に選んだ写真の取り直し',
+  photoNoReference: '比べる写真がまだありません',
+  photoUnconfirmed: '確認できません',
   /** Whether the system was ever asked for access to the photo library. */
   photoAccess: '写真へのアクセスの許可',
   /** The facts a picked photo may carry. */
+  photoNumber: '選択順',
   photoDate: '撮った日時',
   photoOffset: '時差',
   photoPlace: '位置',
+  photoAccuracy: '位置の精度',
+  photoFormat: '画像の形式',
+  photoSize: '画像の大きさ',
   photoID: '写真の ID',
+  photoPayload: '返ってきた中身',
+  photoPreviousReceipt: '前に受け取ったときの記録です。',
   /** Whether the fact could be read. */
   photoRead: '読めた',
   photoMissing: '読めない',
+  photoPresent: 'あり',
+  photoAbsent: 'なし',
+  /** Measurements and controls for a transfer. */
+  photoReceipt: '受け取り',
+  photoWaiting: '待ち',
+  photoReceiving: '受け取り中',
+  photoReceived: '受け取り済み',
+  photoFailed: '失敗',
+  photoStopped: '進みが止まりました',
+  photoProgress: '進みを測れるか',
+  photoMeasurable: '測れる',
+  photoIndeterminate: '測れない',
+  photoProgressChanges: '進みが変わった回数',
+  photoLastProgress: '最後に進んだ時刻',
+  photoElapsed: 'かかった秒数',
+  photoAttempt: '試した回数',
+  photoRetry: 'もう一度試す',
+  /** Observed app and transfer events. */
+  photoTimeline: '受け取りの記録',
+  photoBackground: 'アプリが裏に回りました',
+  photoForeground: 'アプリに戻りました',
+  /** Comparisons against the previous bytes and the local database. */
+  photoSameBytes: '前の中身との一致 (SHA-256)',
+  photoPlaceChange: '前と比べた位置情報',
+  photoPlaceAdded: '位置が加わりました',
+  photoPlaceRemoved: '位置がなくなりました',
+  photoUnchanged: '変わりません',
+  photoRollMatch: 'カメラロールに入れた ID',
+  photoDigestMatch: '記録した中身 (SHA-256)',
+  photoMatches: '合う',
+  photoDiffers: '合わない',
+  photoNoDatabase: 'データベースなし',
   /** Ends the app on purpose, to see that the report comes. */
   crash: 'わざと落とす',
   /** Asks before ending the app. */

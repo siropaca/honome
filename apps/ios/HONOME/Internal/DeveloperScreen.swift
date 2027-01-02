@@ -73,10 +73,11 @@ extension View {
               Text(.recordShoot)
             }
             NavigationLink {
-              PickedPhotoTrial()
+              PickedPhotoTrial { await model?.photoTrialStorage() }
             } label: {
               Text(.Development.photoTrial)
             }
+            .accessibilityIdentifier("photo-trial-entry")
             NavigationLink {
               BuildHistoryList()
             } label: {
