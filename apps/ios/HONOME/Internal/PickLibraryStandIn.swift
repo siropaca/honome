@@ -17,7 +17,7 @@
             columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: 3),
             spacing: Self.gap
           ) {
-            ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
+            ForEach(Array(photos.enumerated()), id: \.offset) { place, photo in
               Color.surface
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
@@ -25,7 +25,7 @@
                 }
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
-                  if let index = chosen.firstIndex(of: photo.key) { number(index + 1) }
+                  if let number = numbers[place] { mark(number) }
                 }
             }
           }
@@ -73,7 +73,18 @@
       .tint(.primary)
     }
 
-    private func number(_ number: Int) -> some View {
+    /// The number on each photo chosen, by its place. Two of the same photo have one each.
+    private var numbers: [Int: Int] {
+      var left = Array(chosen.enumerated())
+      return photos.indices.reduce(into: [:]) { numbers, place in
+        guard let first = left.firstIndex(where: { $0.element == photos[place].key }) else {
+          return
+        }
+        numbers[place] = left.remove(at: first).offset + 1
+      }
+    }
+
+    private func mark(_ number: Int) -> some View {
       Image(systemName: "\(number).circle.fill")
         .symbolRenderingMode(.palette)
         .foregroundStyle(.white, .gold)

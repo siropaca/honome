@@ -22,7 +22,6 @@ struct RecordPickViewer: View {
   @State private var current: UUID?
   @State private var regions = CameraRegions()
   @State private var windowBottom: CGFloat?
-  @State private var photoHeight: CGFloat = .infinity
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -69,7 +68,6 @@ struct RecordPickViewer: View {
               .frame(width: spread.leftWidth)
               // The system draws the photos beside it under the rail and over the fold.
               .clipped()
-              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { photoHeight = $0 }
               .padding(.top, top)
               .padding(.bottom, book ? bottom : 0)
             if pages.indices.contains(index) {
@@ -85,8 +83,9 @@ struct RecordPickViewer: View {
             )
             .padding(.top, top + Tokens.FloatingControl.topInset)
             .frame(width: spread.leftWidth)
-            // Over the keyboard of a short screen it would cover the photo being named.
-            .opacity(photoHeight < 6 * Tokens.Touch.touchLeast ? 0 : 1)
+            // The keyboard leaves the photo less room, and it would cover what is being named.
+            .opacity(focusedDish == nil ? 1 : 0)
+            .animation(reduced ? nil : .smooth, value: focusedDish == nil)
           }
           if let center = RailPlace.center(
             in: size, placement: rail ? .duo : .page(edge: .trailing, safeTop: top),

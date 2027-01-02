@@ -241,18 +241,18 @@
           }
           .environment(\.colorScheme, ground == .paper ? .light : .dark)
         }
-        comparison("DishSlip") { ground in
+        comparison("DishSlip", stacked: true) { ground in
           HStack(spacing: Tokens.Space.space2) {
             DishSlip(name: nil, width: 44)
             DishSlip(name: String(localized: .placeField), width: 108)
           }
           .environment(\.colorScheme, ground == .paper ? .light : .dark)
         }
-        comparison("RecordPlaceLine") { _ in
+        section("RecordPlaceLine") {
           RecordPlaceLine(
             id: "parts.placeLine", place: .init(name: Copy.heading, kind: .shop), change: {})
         }
-        comparison("ArrangeEntry") { _ in
+        section("ArrangeEntry") {
           ArrangeEntry(id: "parts.arrangeEntry") {}
         }
         section("RecordPickDishRow") {
@@ -262,17 +262,19 @@
             freezesMotion: true,
             actions: .init(menu: .init(withOthers: {}, leaveOut: {})))
         }
-        comparison("SpreadSummaryRow") { _ in
-          SpreadSummaryRow(
-            name: String(localized: .placeField),
-            bindingInset: Tokens.Space.space4, open: {}
-          ) {
-            let side = SpreadSummaryRow<EmptyView>.pictureSide
-            PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
-              .frame(width: side, height: side)
+        section("SpreadSummaryRow") {
+          ForEach([false, true], id: \.self) { opened in
+            SpreadSummaryRow(
+              name: String(localized: .placeField), opened: opened,
+              bindingInset: Tokens.Layout.screenMargin, open: {}
+            ) {
+              let side = SpreadSummaryRow<EmptyView>.pictureSide
+              PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
+                .frame(width: side, height: side)
+            }
           }
         }
-        comparison("PhotoNoteRow") { _ in
+        section("PhotoNoteRow") {
           PhotoNoteRow(
             words: String(localized: .pickLeftOut),
             action: ("parts.photoNote", .pickPutBack, {})
@@ -281,6 +283,21 @@
             PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
               .frame(width: side, height: side)
           }
+        }
+        section("SecondPhotoPrint") {
+          PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
+            .frame(width: 124, height: 124)
+            .overlay(alignment: .bottomLeading) {
+              SecondPhotoPrint(
+                photos: (0..<3).map { _ in .init(id: UUID(), image: samplePhoto?.cgImage) })
+            }
+        }
+        section("DishCardPhotoChoice") {
+          GeometryReader { space in
+            DishCardPhotoChoice {}
+              .frame(height: DishCardPhotoChoice.side(in: space.size.width))
+          }
+          .frame(height: Tokens.EmptyPhotoFrame.side)
         }
         comparison("MealHeading") { _ in
           MealHeading(
