@@ -37,6 +37,72 @@ private func readPhotoOffsets(_ input: JSONValue) throws -> JSONValue {
   return try .write(result)
 }
 
+private struct MealCaseItem: Decodable {
+  let id: String
+  let mealId: String
+  let leadId: String?
+  let atMs: Int64
+  let offsetMinutes: Int?
+  let wallTime: String?
+  let position: RecordPosition?
+  let savedAtMs: Int64?
+  let originalSha256: String?
+  let removed: Bool
+  let countsAsLatest: Bool?
+  let clockSource: String?
+  let basis: String?
+
+  var projected: MealItem {
+    .init(
+      id: id, mealId: mealId,
+      capture: .init(
+        atMs: atMs, offsetMinutes: offsetMinutes, position: position, wallTime: wallTime),
+      savedAtMs: savedAtMs ?? atMs, originalSha256: originalSha256, removed: removed,
+      countsAsLatest: countsAsLatest ?? countsAsLatestFromClockSource(clockSource),
+      leadId: leadId, basis: basis)
+  }
+}
+
+private struct MealCaseInput: Decodable {
+  let capture: RecordCapture
+  let items: [MealCaseItem]
+  let band: Bool?
+  let mergedMealIds: Set<String>?
+}
+
+private func readMealCandidate(_ input: JSONValue) throws -> JSONValue {
+  let value = try input.read(MealCaseInput.self)
+  let items = value.items.map(\.projected)
+  let result = mealCandidate(
+    capture: value.capture, items: items, band: value.band ?? false,
+    mergedMealIDs: value.mergedMealIds ?? [])
+  #expect(
+    mealCandidate(
+      capture: value.capture, items: items.reversed(), band: value.band ?? false,
+      mergedMealIDs: value.mergedMealIds ?? []) == result)
+  return try .write(result)
+}
+
+private func readLatestMealItem(_ input: JSONValue) throws -> JSONValue {
+  let value = try input.read(MealCaseInput.self)
+  let items = value.items.map(\.projected)
+  let anchors = items.map(\.anchor)
+  let id = latestMealItem(anchors)?.id
+  #expect(latestMealItem(anchors.reversed())?.id == id)
+  return try .write([
+    "itemId": id,
+    "bandMealId": mealCandidate(capture: value.capture, items: items, band: true),
+    "cameraMealId": mealCandidate(capture: value.capture, items: items),
+  ])
+}
+
+private func readFirstRecordedItem(_ input: JSONValue) throws -> JSONValue {
+  let items = try input.read([RecordedItemOrder].self)
+  let id = firstRecordedItem(items, order: { $0 })?.id
+  #expect(firstRecordedItem(items.reversed(), order: { $0 })?.id == id)
+  return try .write(id)
+}
+
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
@@ -213,23 +279,10 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
     let items = value.items.map { (itemId: $0.itemId, atMs: $0.atMs) }
     return try .write(addedItemIdTimestamp(nowMs: value.nowMs, atMs: value.atMs, items: items))
   },
-  "mealCandidate": { input in
-    struct Input: Decodable {
-      let capture: RecordCapture
-      let items: [MealItem]
-      let band: Bool
-      let mergedMealIds: Set<String>?
-    }
-    let value = try input.read(Input.self)
-    let result = mealCandidate(
-      capture: value.capture, items: value.items, band: value.band,
-      mergedMealIDs: value.mergedMealIds ?? [])
-    #expect(
-      mealCandidate(
-        capture: value.capture, items: value.items.reversed(), band: value.band,
-        mergedMealIDs: value.mergedMealIds ?? []) == result)
-    return try .write(result)
-  },
+  "firstRecordedItem": readFirstRecordedItem,
+  "latestMealItem": readLatestMealItem,
+  "mealCandidate": readMealCandidate,
+  "mealCandidateRule4": readMealCandidate,
   "winningPlace": { input in
     struct Input: Decodable {
       let mealId: String

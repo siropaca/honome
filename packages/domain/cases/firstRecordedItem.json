@@ -1,0 +1,136 @@
+{
+  "function": "firstRecordedItem",
+  "cases": [
+    {
+      "name": "No dishes",
+      "input": [],
+      "expected": null
+    },
+    {
+      "name": "Save time wins over capture time",
+      "input": [
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "b",
+          "savedAtMs": 1798199999999,
+          "atMs": 1798199400001,
+          "originalSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "expected": "b"
+    },
+    {
+      "name": "One save uses capture time before the digest",
+      "input": [
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400001,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "b",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "expected": "b"
+    },
+    {
+      "name": "In one save the original digest orders simultaneous photos before IDs",
+      "input": [
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        {
+          "id": "z",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "expected": "z"
+    },
+    {
+      "name": "After conversion and ID assignment the original digest still puts the same photo first",
+      "input": [
+        {
+          "id": "saved-2",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "saved-1",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "expected": "saved-2"
+    },
+    {
+      "name": "An identical capture and digest fall back to the item ID",
+      "input": [
+        {
+          "id": "b",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "expected": "a"
+    },
+    {
+      "name": "An item created without a photo precedes a simultaneous photo",
+      "input": [
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "written",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": null
+        }
+      ],
+      "expected": "written"
+    },
+    {
+      "name": "Attaching a photo leaves the creation digest absent",
+      "input": [
+        {
+          "id": "written",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": null
+        },
+        {
+          "id": "a",
+          "savedAtMs": 1798200000000,
+          "atMs": 1798199400000,
+          "originalSha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "expected": "written"
+    }
+  ]
+}

@@ -103,7 +103,10 @@ public struct RecordItemView: Equatable, Sendable {
   public let locating: Bool
   public let editFields: CurrentItemFields
   let nameOp: String?
-  let clockSource: String
+  let countsAsLatest: Bool
+  let savedAtMs: Int64
+  let originalSha256: String?
+  let membershipBasis: String?
 
   public var clock: RecordDayClock? {
     recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)
@@ -198,13 +201,20 @@ extension RecordStorage {
 extension RecordStore {
   /// Reads visible items in reverse capture order with their originals and photo links.
   func recordItems(_ db: Database, meal: String, lead: String? = nil) throws -> [RecordItemView] {
+    // Later attachments must not change the dish's creation order.
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source, l.state, m.pair_op,
+        SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source, i.saved_at,
+          original.sha256 AS original_sha256, saved.basis, l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           \(Self.itemEditColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
+        LEFT JOIN memberships saved USING (account_id, item_id, save_id)
+        LEFT JOIN item_photos created ON created.account_id = i.account_id
+          AND created.item_id = i.item_id AND created.save_id = i.save_id AND created.ordinal = 0
+        LEFT JOIN photos original ON original.account_id = created.account_id
+          AND original.photo_id = created.photo_id
         \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? \(lead == nil ? "" : "AND m.item_id = ?")
@@ -227,14 +237,19 @@ extension RecordStore {
         dish.flatMap { UUID(uuidString: $0.editItemId) }
         ?? group.photos.first?.itemID ?? id
       let position = try positionFromRow(row)
-      return .init(
+      let clockSource: String = row["clock_source"]
+      let savedAtMs: Int64 = row["saved_at"]
+      let originalSha256: String? = row["original_sha256"]
+      let basis: String? = row["basis"]
+      return RecordItemView(
         id: id, members: group.members, photos: group.photos,
         editItemID: editItemID,
         pairOp: (row["pair_op"] as String?).flatMap(UUID.init(uuidString:)), atMs: row["at"],
         offsetMinutes: row["offset_min"], wallTime: row["wall_time"], position: position,
         locating: (row["state"] as String?) == "pending",
         editFields: dish?.fields ?? Self.itemEditFields(row),
-        nameOp: nameOp, clockSource: row["clock_source"])
+        nameOp: nameOp, countsAsLatest: countsAsLatestFromClockSource(clockSource),
+        savedAtMs: savedAtMs, originalSha256: originalSha256, membershipBasis: basis)
     }
   }
 
@@ -360,7 +375,7 @@ extension RecordStore {
     try latestMealAnchor(db, through: atMs)?.mealId
   }
 
-  func latestMealAnchor(_ db: Database, through atMs: Int64) throws -> MealItem? {
+  func latestMealAnchor(_ db: Database, through atMs: Int64) throws -> MealAnchor? {
     let rows = try Row.fetchCursor(
       db,
       sql: """
@@ -372,12 +387,12 @@ extension RecordStore {
         """, arguments: [owner, atMs])
     return try latestMealItem {
       try rows.next().map { row in
-        MealItem(
+        MealAnchor(
           id: row["item_id"], mealId: row["meal_id"],
           capture: .init(
             atMs: row["at"], offsetMinutes: row["offset_min"], position: nil,
             wallTime: row["wall_time"]),
-          removed: false, clockSource: row["clock_source"])
+          countsAsLatest: countsAsLatestFromClockSource(row["clock_source"]))
       }
     }
   }
@@ -549,8 +564,9 @@ extension RecordStore {
         id: $0.id.recordKey, mealId: meal,
         capture: .init(
           atMs: $0.atMs, offsetMinutes: $0.offsetMinutes,
-          position: $0.position?.point, wallTime: $0.wallTime), removed: false,
-        clockSource: $0.clockSource)
+          position: $0.position?.point, wallTime: $0.wallTime),
+        savedAtMs: $0.savedAtMs, originalSha256: $0.originalSha256, removed: false,
+        countsAsLatest: $0.countsAsLatest, basis: $0.membershipBasis)
     }
   }
 
@@ -562,11 +578,10 @@ extension RecordStore {
   }
 
   /// Resolves whether the selected meal is current, including when its anchor is in the future.
-  func currentBandMeal(_ anchor: MealItem?, nowMs: Int64, offset: Int?) -> String? {
-    guard let anchor else { return nil }
-    return mealCandidate(
-      capture: .init(atMs: nowMs, offsetMinutes: offset, position: nil),
-      items: [anchor], band: true)
+  func currentBandMeal(_ anchor: MealAnchor?, nowMs: Int64, offset: Int?) -> String? {
+    let now = RecordCapture(atMs: nowMs, offsetMinutes: offset, position: nil)
+    guard let anchor, acceptsMealTime(now, after: anchor) else { return nil }
+    return anchor.mealId
   }
 
   /// Produces one coherent band, preview and sheet projection.
@@ -614,7 +629,7 @@ extension RecordStore {
   private func refreshBoundary(
     _ request: RecordReadRequest, latestAt: Int64?, pendingScopes: [Int64]
   ) -> Int64? {
-    var candidates = [latestAt, latestAt.map { $0 + 10_800_001 }]
+    var candidates = [latestAt, latestAt.map(mealBandExpiry)]
     if request.online { candidates += pendingScopes.map { $0 + 8000 } }
     candidates.append(recordDayEnd(atMs: request.nowMs, offsetMinutes: request.offsetMinutes))
     return candidates.compactMap { $0 }.filter { $0 > request.nowMs }.min()

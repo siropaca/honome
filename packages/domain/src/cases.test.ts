@@ -50,9 +50,14 @@ import {
   resolveRecordArrangements,
 } from './recordArrangements.ts'
 import {
+  countsAsLatestFromClockSource,
+  firstRecordedItem,
   isRecordable,
+  latestMealItem,
+  type MealItem,
   mealCandidate,
   offeredShops,
+  type RecordedItemOrder,
   shopName,
   showsUnsent,
   unsentItems,
@@ -131,6 +136,63 @@ function readPhotoOffsets(
   const records = [...value.records].reverse()
   assert.deepEqual(inferPhotoOffsets({ ...value, photos }), result)
   assert.deepEqual(inferPhotoOffsets({ ...value, records }), result)
+  return result
+}
+
+type MealCaseItem = Omit<
+  MealItem,
+  'savedAtMs' | 'originalSha256' | 'countsAsLatest'
+> & {
+  savedAtMs?: number
+  originalSha256?: string | null
+  countsAsLatest?: boolean
+  clockSource?: string
+}
+
+/** Supplies the inputs absent from the original version of the camera cases. */
+function mealCaseItem(item: MealCaseItem): MealItem {
+  const { clockSource, ...fields } = item
+  return {
+    ...fields,
+    savedAtMs: item.savedAtMs ?? item.atMs,
+    originalSha256: item.originalSha256 ?? null,
+    countsAsLatest:
+      item.countsAsLatest ?? countsAsLatestFromClockSource(clockSource),
+  }
+}
+
+/** Runs the camera rule on both versions of the shared inputs. */
+function readMealCandidate(input: unknown): string | null {
+  const { items, ...value } = input as Omit<
+    Parameters<typeof mealCandidate>[0],
+    'items'
+  > & {
+    items: readonly MealCaseItem[]
+  }
+  const projected = items.map(mealCaseItem)
+  const result = mealCandidate({ ...value, items: projected })
+  assert.equal(mealCandidate({ ...value, items: projected.reverse() }), result)
+  return result
+}
+
+/** Checks the latest anchor and its effect on both the camera and the band. */
+function readLatestMealItem(input: unknown) {
+  const value = input as Parameters<typeof mealCandidate>[0]
+  const { items, capture } = value
+  const itemId = latestMealItem(items)?.id ?? null
+  assert.equal(latestMealItem([...items].reverse())?.id ?? null, itemId)
+  return {
+    itemId,
+    bandMealId: mealCandidate({ items, capture, band: true }),
+    cameraMealId: mealCandidate({ items, capture }),
+  }
+}
+
+/** Checks stable creation order when operation arrival order changes. */
+function readFirstRecordedItem(input: unknown): string | null {
+  const items = input as readonly RecordedItemOrder[]
+  const result = firstRecordedItem(items)?.id ?? null
+  assert.equal(firstRecordedItem([...items].reverse())?.id ?? null, result)
   return result
 }
 
@@ -288,15 +350,10 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     isRecordable(input as Parameters<typeof isRecordable>[0]),
   addedItemIdTimestamp: (input) =>
     addedItemIdTimestamp(input as Parameters<typeof addedItemIdTimestamp>[0]),
-  mealCandidate: (input) => {
-    const value = input as Parameters<typeof mealCandidate>[0]
-    const result = mealCandidate(value)
-    assert.equal(
-      mealCandidate({ ...value, items: [...value.items].reverse() }),
-      result,
-    )
-    return result
-  },
+  firstRecordedItem: readFirstRecordedItem,
+  latestMealItem: readLatestMealItem,
+  mealCandidate: readMealCandidate,
+  mealCandidateRule4: readMealCandidate,
   winningPlace: (input) =>
     winningPlace(input as Parameters<typeof winningPlace>[0]),
   unsentItems: (input) =>

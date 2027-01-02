@@ -273,7 +273,7 @@ extension RecordStore {
       after: recordDate(nowMs), matching: DateComponents(hour: dayStartHour, minute: 0, second: 0),
       matchingPolicy: .nextTime
     ).map(recordMilliseconds)
-    let band = latest.map { $0.atMs + 10_800_001 }.flatMap { $0 > nowMs ? $0 : nil }
+    let band = latest.map { mealBandExpiry(atMs: $0.atMs) }.flatMap { $0 > nowMs ? $0 : nil }
     let members = try Row.fetchAll(
       db,
       sql: """

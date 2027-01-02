@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { routes } from '@honome/api'
+import { countsAsLatestFromClockSource, latestMealItem } from '@honome/domain'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import type { Db } from '../src/deps.ts'
 import { arrangeMove } from './arrange-cases.ts'
@@ -126,9 +127,8 @@ export async function writtenItemCases(t: TestContext, db: Db) {
   await t.test(
     'a written addition keeps the shown place and needs no location row or photo',
     async () => {
-      const {
-        membership: { mealId },
-      } = await seedMeal()
+      const camera = await seedMeal()
+      const { mealId } = camera.membership
       const saved = writtenItem(owner, mealId)
       const shown = place(owner, mealId)
       const shop = {
@@ -190,6 +190,26 @@ export async function writtenItemCases(t: TestContext, db: Db) {
           },
         ],
       )
+      const members = await db.query<{
+        item_id: string
+        clock_source: string
+        at_ms: number | string
+      }>(
+        `select i.item_id, i.clock_source, (extract(epoch from i.at) * 1000)::bigint as at_ms
+         from items i
+         join memberships m using (account_id,item_id,save_id)
+         where i.account_id=$1 and m.meal_id=$2`,
+        [owner, mealId],
+      )
+      const latest = latestMealItem(
+        members.map(({ item_id, clock_source, at_ms }) => ({
+          id: item_id,
+          mealId,
+          atMs: Number(at_ms),
+          countsAsLatest: countsAsLatestFromClockSource(clock_source),
+        })),
+      )
+      assert.equal(latest?.id, camera.item.itemId)
     },
   )
 

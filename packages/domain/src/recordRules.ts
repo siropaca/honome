@@ -1,7 +1,9 @@
 import { dayId, recordDayClock } from './dates.ts'
 
 /** Version persisted with the displayed membership. */
-export const mealRule = 3
+export const mealRule = 4
+
+const mealGapMs = 3 * 60 * 60 * 1000
 
 /** Position and uncertainty in meters. */
 export interface RecordPosition {
@@ -18,14 +20,24 @@ export interface RecordCapture {
   readonly position: RecordPosition | null
 }
 
-/** A record projected from its current membership. */
-export interface MealItem extends RecordCapture {
+/** Stable ordering fields from the operation that created a dish. */
+export interface RecordedItemOrder {
   readonly id: string
+  readonly atMs: number
+  readonly savedAtMs: number
+  readonly originalSha256: string | null
+}
+
+/** A record projected from its current membership. */
+export interface MealItem extends RecordCapture, RecordedItemOrder {
   readonly mealId: string
   readonly leadId?: string
   readonly removed: boolean
-  readonly clockSource?: string
+  readonly countsAsLatest: boolean
+  readonly basis?: string
 }
+
+type MealAnchor = Pick<MealItem, 'id' | 'atMs' | 'mealId' | 'countsAsLatest'>
 
 /** Compares strings by UTF-16 code units. */
 function compareText(a: string, b: string): number {
@@ -33,8 +45,37 @@ function compareText(a: string, b: string): number {
 }
 
 /** Compares capture instants and then canonical item IDs. */
-function compareItems(a: MealItem, b: MealItem): number {
+function compareItems(a: MealAnchor, b: MealAnchor): number {
   return a.atMs - b.atMs || compareText(a.id, b.id)
+}
+
+/** Orders dishes by their creation operation, with photo-free dishes first for tied times. */
+export function firstRecordedItem<T extends RecordedItemOrder>(
+  items: readonly T[],
+): T | null {
+  let first: T | null = null
+  for (const item of items) {
+    if (!first || compareRecordedItems(item, first) < 0) first = item
+  }
+  return first
+}
+
+/** Breaks ties using the original bytes before using the item ID. */
+function compareRecordedItems(
+  a: RecordedItemOrder,
+  b: RecordedItemOrder,
+): number {
+  return (
+    a.savedAtMs - b.savedAtMs ||
+    a.atMs - b.atMs ||
+    compareText(a.originalSha256 ?? '', b.originalSha256 ?? '') ||
+    compareText(a.id, b.id)
+  )
+}
+
+/** Derives the membership flag when projecting a record that predates the flag. */
+export function countsAsLatestFromClockSource(clockSource?: string): boolean {
+  return clockSource !== 'meal'
 }
 
 /** Checks whether a dish can be saved with its photo links or canonical name. */
@@ -46,21 +87,21 @@ export function isRecordable(input: {
 }
 
 /** Compares meals by their latest ordinary item, falling back to additions in each meal. */
-export function latestMealItem(items: readonly MealItem[]): MealItem | null {
-  const latestByMeal = new Map<string, MealItem>()
+export function latestMealItem<T extends MealAnchor>(
+  items: readonly T[],
+): T | null {
+  const latestByMeal = new Map<string, T>()
   for (const item of items) {
     const latest = latestByMeal.get(item.mealId)
-    const addition = item.clockSource === 'meal'
-    const latestIsAddition = latest?.clockSource === 'meal'
     if (
       !latest ||
-      (addition === latestIsAddition
+      (item.countsAsLatest === latest.countsAsLatest
         ? compareItems(item, latest) > 0
-        : latestIsAddition)
+        : item.countsAsLatest)
     )
       latestByMeal.set(item.mealId, item)
   }
-  let latest: MealItem | null = null
+  let latest: T | null = null
   for (const item of latestByMeal.values()) {
     if (!latest || compareItems(item, latest) > 0) latest = item
   }
@@ -85,61 +126,77 @@ export function mealCandidate(input: {
   readonly mergedMealIds?: readonly string[]
 }): string | null {
   const { items, capture, band } = input
-  const day = recordDayClock(
-    capture.atMs,
-    capture.offsetMinutes,
-    capture.wallTime,
-  )?.day
-  if (!day) return null
-  const eligible = items.filter(
-    (item) =>
-      !item.removed &&
-      (item.leadId ?? item.id) === item.id &&
-      (band || item.atMs <= capture.atMs),
+  const displayed = items.filter(
+    (item) => !item.removed && (item.leadId ?? item.id) === item.id,
   )
-  const latest = latestMealItem(eligible)
+  const latest = latestMealItem(
+    band ? displayed : displayed.filter((item) => item.atMs <= capture.atMs),
+  )
   if (
     !latest ||
     latest.atMs > capture.atMs ||
-    capture.atMs - latest.atMs > 10800000
+    !withinMealTime(capture.atMs, latest.atMs) ||
+    !sameMealDay(capture, latest)
   )
     return null
-  const latestDay = recordDayClock(
-    latest.atMs,
-    latest.offsetMinutes,
-    latest.wallTime,
-  )?.day
-  if (!latestDay || dayId(day) !== dayId(latestDay)) return null
-  if (band || !capture.position) return latest.mealId
 
   const meal = latest.mealId
-  const members = eligible.filter((item) => item.mealId === meal)
-  const position = capture.position
-  if (input.mergedMealIds?.includes(meal)) {
-    const known = members.flatMap((item) =>
-      item.position ? [item.position] : [],
+  return band ||
+    matchesMealDistance(
+      capture.position,
+      displayed.filter((item) => item.mealId === meal),
+      input.mergedMealIds?.includes(meal) ?? false,
     )
-    return !known.length ||
-      known.some((point) => withinMealDistance(position, point))
-      ? meal
-      : null
-  }
-
-  const first = members.reduce(
-    (earliest, item) => (compareItems(item, earliest) < 0 ? item : earliest),
-    latest,
-  )
-  return !first.position || withinMealDistance(position, first.position)
     ? meal
     : null
 }
 
-/** Uses the same uncertainty-adjusted distance for either kind of meal. */
+/** Compares each record's own local day, including the 5 AM boundary. */
+function sameMealDay(a: RecordCapture, b: RecordCapture): boolean {
+  const aDay = recordDayClock(a.atMs, a.offsetMinutes, a.wallTime)?.day
+  const bDay = recordDayClock(b.atMs, b.offsetMinutes, b.wallTime)?.day
+  return !!aDay && !!bDay && dayId(aDay) === dayId(bDay)
+}
+
+/** Accepts either direction so a photo can also precede an existing dish. */
+function withinMealTime(aMs: number, bMs: number): boolean {
+  return Math.abs(aMs - bMs) <= mealGapMs
+}
+
+/** A chosen destination is not evidence of where the meal was eaten. */
+function mealDistancePosition(item: MealItem): RecordPosition | null {
+  return item.basis === 'chosen' ? null : item.position
+}
+
+/** Uses the first recorded dish, or any known position in a manually merged meal. */
+function matchesMealDistance(
+  position: RecordPosition | null,
+  members: readonly MealItem[],
+  merged: boolean,
+): boolean {
+  if (!position) return true
+  if (merged) {
+    const known = members
+      .map(mealDistancePosition)
+      .filter((point) => point !== null)
+    return (
+      !known.length ||
+      known.some((point) => withinMealDistance(position, point))
+    )
+  }
+  const first = firstRecordedItem(members)
+  const origin = first && mealDistancePosition(first)
+  return !origin || withinMealDistance(position, origin)
+}
+
+/** Allows the full radius for a pair whose uncertainty cannot be computed. */
 function withinMealDistance(a: RecordPosition, b: RecordPosition): boolean {
-  if (a.accuracyM === null || b.accuracyM === null) return false
-  const limit = Math.round(
-    Math.max(75, Math.min(250, a.accuracyM + b.accuracyM)) * 1000,
-  )
+  const maximumRadius = 250
+  const radius =
+    a.accuracyM === null || b.accuracyM === null
+      ? maximumRadius
+      : Math.max(75, Math.min(maximumRadius, a.accuracyM + b.accuracyM))
+  const limit = Math.round(radius * 1000)
   return distanceMm(a, b) <= limit
 }
 

@@ -1,0 +1,179 @@
+{
+  "function": "mealCandidateRule4",
+  "cases": [
+    {
+      "name": "known position without accuracy",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": null
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": "m",
+      "previousExpected": null
+    },
+    {
+      "name": "An unknown capture accuracy allows exactly 250 m",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "mealId": "m",
+            "removed": false,
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.002248304014796826,
+            "accuracyM": null
+          }
+        }
+      },
+      "expected": "m",
+      "previousExpected": null
+    },
+    {
+      "name": "The later capture was saved first and is the distance origin",
+      "input": {
+        "items": [
+          {
+            "id": "early-capture",
+            "mealId": "m",
+            "removed": false,
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798199490000
+          },
+          {
+            "id": "early-save",
+            "mealId": "m",
+            "removed": false,
+            "atMs": 1798199430000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798199440000
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        }
+      },
+      "expected": "m",
+      "previousExpected": null
+    },
+    {
+      "name": "A wall clock before five supplies the previous recording day without an offset",
+      "input": {
+        "items": [
+          {
+            "id": "picked",
+            "mealId": "m",
+            "removed": false,
+            "atMs": 1798865999999,
+            "offsetMinutes": null,
+            "position": null,
+            "wallTime": "2027-01-02T04:59:59.999"
+          }
+        ],
+        "capture": {
+          "atMs": 1798866000000,
+          "offsetMinutes": -60,
+          "position": null
+        }
+      },
+      "expected": "m",
+      "previousExpected": null
+    },
+    {
+      "name": "A manually added photo cannot supply the nearby position for a merged meal",
+      "input": {
+        "items": [
+          {
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "id": "a",
+            "mealId": "m",
+            "removed": false
+          },
+          {
+            "atMs": 1798199999999,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "id": "b",
+            "mealId": "m",
+            "removed": false,
+            "basis": "chosen",
+            "countsAsLatest": false
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false,
+        "mergedMealIds": ["m"]
+      },
+      "expected": null,
+      "previousExpected": "m"
+    }
+  ]
+}

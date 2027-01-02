@@ -26,7 +26,7 @@ import Testing
     _ = try await storage.save(capture: capture, shown: shown, atMs: fixtureTime + 11_000)
     let body = try await saveBody(storage, capture)
     #expect(body.membership.mealId == retained.recordKey)
-    #expect(body.membership.rule == 3)
+    #expect(body.membership.rule == 4)
     #expect(body.shownDecision?.kind == .home)
     #expect(try await storage.recordSnapshot(req(capture.atMs)).meal?.items.count == 3)
   }
@@ -42,6 +42,38 @@ import Testing
     let saved = try await take(storage, cap(fixtureTime + 2_000))
     #expect(saved.mealID == meal)
     #expect(saved.count == 2)
+  }
+
+  @Test func cameraMeasuresDistanceFromTheFirstSaveEvenWhenAnEarlierCaptureArrives() async throws {
+    let storage = try openStorage()
+    let later = fixtureTime + 1_000
+    let near = CapturePosition(
+      point: .init(lat: 0, lon: 0, accuracyM: 25), measuredAtMs: later,
+      source: .device, reduced: false)
+    let far = CapturePosition(
+      point: .init(lat: 0, lon: 0.001, accuracyM: 25), measuredAtMs: fixtureTime,
+      source: .device, reduced: false)
+    let first = try cap(later, position: near)
+    let meal = try await take(storage, first).mealID
+    let earlier = try cap(position: far)
+    _ = try await storage.protect(
+      jpeg(), capture: earlier, intent: .init(mode: .join, shownJoinMealID: meal))
+    let shown = try #require(
+      try await storage.recordSnapshot(
+        req(earlier.atMs, preview: .init(capture: earlier, newMealID: rid()))
+      ).preview)
+    _ = try await storage.save(capture: earlier, shown: shown, atMs: later + 1_000)
+
+    let putInMeal = try await review(storage, meal)
+    let firstSave = try await saveBody(storage, first)
+    #expect(putInMeal.items.map(\.id) == [earlier.itemID, first.itemID])
+    #expect(putInMeal.items.first?.position?.point == far.point)
+    #expect(putInMeal.items.last?.originalSha256 == firstSave.photo.sha256)
+    let capture = try cap(later + 2_000, position: near)
+    let request = try RecordPreviewRequest(
+      capture: capture, newMealID: rid(), cameraIntent: .init())
+    let finder = try await storage.recordSnapshot(req(capture.atMs, preview: request))
+    #expect(finder.joinOption?.mealID == meal)
   }
 
   @Test func aDrawnAdditionKeepsItsMealWhenConcurrentPartialMovesEmptyIt() async throws {

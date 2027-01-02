@@ -1,7 +1,14 @@
 import Foundation
 
 /// Version persisted with the displayed membership.
-public let mealRule = 3
+public let mealRule = 4
+
+private let mealGapMs: Int64 = 3 * 60 * 60 * 1000
+
+/// Returns the first millisecond after a meal's inclusive time window.
+package func mealBandExpiry(atMs: Int64) -> Int64 {
+  atMs + mealGapMs + 1
+}
 
 /// Position and uncertainty in meters.
 public struct RecordPosition: Codable, Sendable, Equatable {
@@ -34,39 +41,95 @@ public struct RecordCapture: Codable, Sendable, Equatable {
   }
 }
 
+/// Stable ordering fields from the operation that created a dish.
+public struct RecordedItemOrder: Codable, Sendable {
+  public let id: String
+  public let atMs: Int64
+  public let savedAtMs: Int64
+  public let originalSha256: String?
+
+  public init(id: String, atMs: Int64, savedAtMs: Int64, originalSha256: String?) {
+    self.id = id
+    self.atMs = atMs
+    self.savedAtMs = savedAtMs
+    self.originalSha256 = originalSha256
+  }
+
+  fileprivate func precedes(_ other: Self) -> Bool {
+    (savedAtMs, atMs, originalSha256 ?? "", id)
+      < (other.savedAtMs, other.atMs, other.originalSha256 ?? "", other.id)
+  }
+}
+
+/// Returns the dish whose creation operation comes first.
+public func firstRecordedItem<Item>(
+  _ items: some Sequence<Item>, order: (Item) -> RecordedItemOrder
+) -> Item? {
+  items.min { order($0).precedes(order($1)) }
+}
+
+/// The fields needed to select the band's meal without loading its photos.
+package struct MealAnchor: Sendable {
+  package let id: String
+  package let mealId: String
+  package let capture: RecordCapture
+  package let countsAsLatest: Bool
+  package var atMs: Int64 { capture.atMs }
+
+  package init(id: String, mealId: String, capture: RecordCapture, countsAsLatest: Bool) {
+    self.id = id
+    self.mealId = mealId
+    self.capture = capture
+    self.countsAsLatest = countsAsLatest
+  }
+
+  fileprivate func precedes(_ other: Self) -> Bool {
+    (atMs, id) < (other.atMs, other.id)
+  }
+}
+
 /// A record projected from its current membership.
-public struct MealItem: Codable, Sendable {
+public struct MealItem: Sendable {
   public let id: String
   public let mealId: String
   public let leadId: String?
-  public let atMs: Int64
-  public let offsetMinutes: Int?
-  public let wallTime: String?
-  public let position: RecordPosition?
+  public let capture: RecordCapture
+  public let savedAtMs: Int64
+  public let originalSha256: String?
   public let removed: Bool
-  public let clockSource: String?
+  public let countsAsLatest: Bool
+  public let basis: String?
 
   /// Creates a projection from a persisted record.
   public init(
-    id: String, mealId: String, capture: RecordCapture, removed: Bool, leadId: String? = nil,
-    clockSource: String? = nil
+    id: String, mealId: String, capture: RecordCapture, savedAtMs: Int64, originalSha256: String?,
+    removed: Bool, countsAsLatest: Bool, leadId: String? = nil, basis: String? = nil
   ) {
     self.id = id
     self.mealId = mealId
     self.leadId = leadId
-    self.atMs = capture.atMs
-    self.offsetMinutes = capture.offsetMinutes
-    self.wallTime = capture.wallTime
-    self.position = capture.position
+    self.capture = capture
+    self.savedAtMs = savedAtMs
+    self.originalSha256 = originalSha256
     self.removed = removed
-    self.clockSource = clockSource
+    self.countsAsLatest = countsAsLatest
+    self.basis = basis
   }
 
-  /// Orders captures by timestamp and then canonical item ID.
-  fileprivate func precedes(_ other: Self) -> Bool {
-    if atMs != other.atMs { return atMs < other.atMs }
-    return id < other.id
+  public var atMs: Int64 { capture.atMs }
+
+  package var anchor: MealAnchor {
+    .init(id: id, mealId: mealId, capture: capture, countsAsLatest: countsAsLatest)
   }
+
+  fileprivate var recordedOrder: RecordedItemOrder {
+    .init(id: id, atMs: atMs, savedAtMs: savedAtMs, originalSha256: originalSha256)
+  }
+}
+
+/// Derives the membership flag when projecting a record that predates the flag.
+package func countsAsLatestFromClockSource(_ clockSource: String?) -> Bool {
+  clockSource != "meal"
 }
 
 /// Checks whether a dish can be saved with its photo links or canonical name.
@@ -74,12 +137,18 @@ public func isRecordable(photoCount: Int, name: String?) -> Bool {
   photoCount > 0 || name.map { !recordTrim($0).isEmpty } == true
 }
 
+/// Selects the latest meal from eligible items supplied in any order.
+package func latestMealItem(_ items: [MealAnchor]) -> MealAnchor? {
+  var newestFirst = items.sorted { $1.precedes($0) }.makeIterator()
+  return latestMealItem(next: { newestFirst.next() })
+}
+
 /// Reads eligible items in descending capture order, falling back to additions per meal.
-package func latestMealItem(next: () throws -> MealItem?) rethrows -> MealItem? {
-  var latest: MealItem?
-  var additions: [String: MealItem] = [:]
+package func latestMealItem(next: () throws -> MealAnchor?) rethrows -> MealAnchor? {
+  var latest: MealAnchor?
+  var additions: [String: MealAnchor] = [:]
   while let item = try next() {
-    if item.clockSource == "meal" {
+    if !item.countsAsLatest {
       if latest == nil && additions[item.mealId] == nil { additions[item.mealId] = item }
     } else {
       additions.removeValue(forKey: item.mealId)
@@ -114,35 +183,69 @@ public func distanceMm(_ a: RecordPosition, _ b: RecordPosition) -> Int {
 public func mealCandidate(
   capture: RecordCapture, items: [MealItem], band: Bool = false, mergedMealIDs: Set<String> = []
 ) -> String? {
-  let eligible = items.filter {
-    !$0.removed && ($0.leadId ?? $0.id) == $0.id && (band || $0.atMs <= capture.atMs)
-  }
-  var newestFirst = eligible.sorted { $1.precedes($0) }.makeIterator()
+  let displayed = items.filter { !$0.removed && ($0.leadId ?? $0.id) == $0.id }
+  let eligible = band ? displayed : displayed.filter { $0.atMs <= capture.atMs }
   guard
-    let day = recordDayClock(
-      atMs: capture.atMs, offsetMinutes: capture.offsetMinutes, wallTime: capture.wallTime)?.day,
-    let latest = latestMealItem(next: { newestFirst.next() }),
-    latest.atMs <= capture.atMs,
-    capture.atMs - latest.atMs <= 10_800_000,
-    day
-      == recordDayClock(
-        atMs: latest.atMs, offsetMinutes: latest.offsetMinutes, wallTime: latest.wallTime)?.day
+    let latest = latestMealItem(eligible.map(\.anchor)), acceptsMealTime(capture, after: latest)
   else { return nil }
   let meal = latest.mealId
-  guard !band, let position = capture.position else { return meal }
-  let members = eligible.lazy.filter { $0.mealId == meal }
-  if mergedMealIDs.contains(meal) {
-    let known = members.compactMap(\.position)
-    return known.isEmpty || known.contains { withinMealDistance(position, $0) } ? meal : nil
-  }
-  guard let origin = members.min(by: { $0.precedes($1) })?.position else { return meal }
-  return withinMealDistance(position, origin) ? meal : nil
+  return band
+    || matchesMealDistance(
+      capture.position, members: displayed.filter { $0.mealId == meal },
+      merged: mergedMealIDs.contains(meal))
+    ? meal : nil
 }
 
-/// Uses the same uncertainty-adjusted distance for either kind of meal.
+/// The camera and band only accept a previous anchor on the same recording day.
+package func acceptsMealTime(_ capture: RecordCapture, after anchor: MealAnchor) -> Bool {
+  anchor.atMs <= capture.atMs && withinMealTime(capture.atMs, anchor.atMs)
+    && sameMealDay(capture, anchor.capture)
+}
+
+/// Compares each record's own local day, including the 5 AM boundary.
+private func sameMealDay(_ a: RecordCapture, _ b: RecordCapture) -> Bool {
+  guard
+    let aDay = recordDayClock(atMs: a.atMs, offsetMinutes: a.offsetMinutes, wallTime: a.wallTime)?
+      .day
+  else { return false }
+  return aDay
+    == recordDayClock(atMs: b.atMs, offsetMinutes: b.offsetMinutes, wallTime: b.wallTime)?.day
+}
+
+/// Accepts either direction so a photo can also precede an existing dish.
+private func withinMealTime(_ aMs: Int64, _ bMs: Int64) -> Bool {
+  let (gap, overflow) = max(aMs, bMs).subtractingReportingOverflow(min(aMs, bMs))
+  return !overflow && gap <= mealGapMs
+}
+
+/// A chosen destination is not evidence of where the meal was eaten.
+private func mealDistancePosition(_ item: MealItem) -> RecordPosition? {
+  item.basis == "chosen" ? nil : item.capture.position
+}
+
+/// Uses the first recorded dish, or any known position in a manually merged meal.
+private func matchesMealDistance(
+  _ position: RecordPosition?, members: [MealItem], merged: Bool
+) -> Bool {
+  guard let position else { return true }
+  if merged {
+    let known = members.compactMap(mealDistancePosition)
+    return known.isEmpty || known.contains { withinMealDistance(position, $0) }
+  }
+  guard let first = firstRecordedItem(members, order: \.recordedOrder),
+    let origin = mealDistancePosition(first)
+  else { return true }
+  return withinMealDistance(position, origin)
+}
+
+/// Allows the full radius for a pair whose uncertainty cannot be computed.
 private func withinMealDistance(_ a: RecordPosition, _ b: RecordPosition) -> Bool {
-  guard let aM = a.accuracyM, let bM = b.accuracyM else { return false }
-  let limit = Int((max(75, min(250, aM + bM)) * 1000).rounded())
+  let maximumRadius = 250.0
+  let radius =
+    if let aM = a.accuracyM, let bM = b.accuracyM { max(75, min(maximumRadius, aM + bM)) } else {
+      maximumRadius
+    }
+  let limit = Int((radius * 1000).rounded())
   return distanceMm(a, b) <= limit
 }
 

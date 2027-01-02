@@ -1,0 +1,149 @@
+{
+  "function": "latestMealItem",
+  "cases": [
+    {
+      "name": "A picked addition with its own capture time cannot take the band",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": true
+          },
+          {
+            "id": "c",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880460000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": false,
+            "wallTime": "2027-01-02T09:01:00"
+          },
+          {
+            "id": "b",
+            "mealId": "latest",
+            "removed": false,
+            "atMs": 1798880400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798880460000,
+          "offsetMinutes": 0,
+          "position": null
+        }
+      },
+      "expected": {
+        "itemId": "b",
+        "bandMealId": "latest",
+        "cameraMealId": "latest"
+      }
+    },
+    {
+      "name": "Exactly three hours from the last counted dish is current",
+      "input": {
+        "items": [
+          {
+            "id": "c",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880460000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": false,
+            "wallTime": "2027-01-02T09:01:00"
+          },
+          {
+            "id": "a",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798891200000,
+          "offsetMinutes": 0,
+          "position": null
+        }
+      },
+      "expected": {
+        "itemId": "a",
+        "bandMealId": "previous",
+        "cameraMealId": "previous"
+      }
+    },
+    {
+      "name": "One millisecond later the addition cannot extend the meal",
+      "input": {
+        "items": [
+          {
+            "id": "c",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880460000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": false,
+            "wallTime": "2027-01-02T09:01:00"
+          },
+          {
+            "id": "a",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880400000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798891200001,
+          "offsetMinutes": 0,
+          "position": null
+        }
+      },
+      "expected": {
+        "itemId": "a",
+        "bandMealId": null,
+        "cameraMealId": null
+      }
+    },
+    {
+      "name": "An addition is the anchor once no ordinary dish survives",
+      "input": {
+        "items": [
+          {
+            "id": "c",
+            "mealId": "previous",
+            "removed": false,
+            "atMs": 1798880460000,
+            "offsetMinutes": 0,
+            "position": null,
+            "countsAsLatest": false,
+            "wallTime": "2027-01-02T09:01:00"
+          }
+        ],
+        "capture": {
+          "atMs": 1798891260000,
+          "offsetMinutes": 0,
+          "position": null
+        }
+      },
+      "expected": {
+        "itemId": "c",
+        "bandMealId": "previous",
+        "cameraMealId": "previous"
+      }
+    }
+  ]
+}

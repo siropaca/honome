@@ -53,6 +53,28 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     #expect(photo.mealID == completed.mealID)
   }
 
+  @Test func attachingAPhotoDoesNotChangeTheWrittenItemsCreationDigest() async throws {
+    let storage = try openStorage()
+    let (revision, _) = try await prepare(storage)
+    let written = try await storage.completeWriteDraft(
+      expectedRevision: revision, atMs: fixtureTime + 1)
+    let capture = try cap(fixtureTime + 2)
+    _ = try await take(storage, capture, .init(mode: .new))
+    let attachment = try rid(fixtureTime + 3).recordKey
+    try await storage.write { db, owner in
+      // An attachment owns its link under a different operation from the item creation.
+      try db.execute(
+        sql: """
+          INSERT INTO item_photos (account_id, item_id, photo_id, ordinal, save_id)
+          VALUES (?, ?, ?, 0, ?)
+          """,
+        arguments: [owner, written.itemID.recordKey, capture.photoID.recordKey, attachment])
+    }
+    let item = try #require(try await storage.mealSnapshot(id: written.mealID)?.items.first)
+    #expect(item.photoID == capture.photoID)
+    #expect(item.originalSha256 == nil)
+  }
+
   @Test(arguments: [false, true])
   func measurementAndSaveUseTheSameItem(fixFirst: Bool) async throws {
     let storage = try openStorage()

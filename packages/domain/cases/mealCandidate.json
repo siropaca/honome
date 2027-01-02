@@ -274,36 +274,6 @@
       "expected": "m"
     },
     {
-      "name": "known position without accuracy",
-      "input": {
-        "items": [
-          {
-            "atMs": 1798199400000,
-            "offsetMinutes": 0,
-            "position": {
-              "lat": 0,
-              "lon": 0.0,
-              "accuracyM": null
-            },
-            "id": "a",
-            "mealId": "m",
-            "removed": false
-          }
-        ],
-        "capture": {
-          "atMs": 1798200000000,
-          "offsetMinutes": 0,
-          "position": {
-            "lat": 0,
-            "lon": 0.0,
-            "accuracyM": 25
-          }
-        },
-        "band": false
-      },
-      "expected": null
-    },
-    {
       "name": "distance uses first surviving item even when latest is close",
       "input": {
         "items": [
@@ -1143,6 +1113,40 @@
         "band": true
       },
       "expected": null
+    },
+    {
+      "name": "A camera capture follows a previously picked photo",
+      "input": {
+        "items": [
+          {
+            "id": "picked",
+            "mealId": "m",
+            "removed": false,
+            "atMs": 1798199400000,
+            "offsetMinutes": 0,
+            "position": {
+              "lat": 0,
+              "lon": 0.0006834844204982352,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798199400050,
+            "wallTime": "2026-12-25T11:50:00",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "countsAsLatest": true
+          }
+        ],
+        "capture": {
+          "atMs": 1798200000000,
+          "offsetMinutes": 0,
+          "position": {
+            "lat": 0,
+            "lon": 0.0006834844204982352,
+            "accuracyM": 25
+          }
+        },
+        "band": false
+      },
+      "expected": "m"
     }
   ]
 }
