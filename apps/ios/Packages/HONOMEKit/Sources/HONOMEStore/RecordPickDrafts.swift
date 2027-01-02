@@ -57,35 +57,42 @@ extension RecordStorage {
   ) throws -> Int64 {
     guard !payload.photos.isEmpty, payload.isValid else { throw RecordEditError.invalidEdit }
     let bytes = try JSONEncoder().encode(StoredPickDraft(payload: payload))
-    return try access { store in
+    let (revision, removedCopies) = try access { store in
       try store.write { db, _ in
         let row = try store.pickDraftRow(db)
         let current = try checkedDraftRevision(row, expected: expectedRevision)
         let next = try nextDraftCounter(current)
+        var removedCopies = false
         if let row, (row["payload"] as Data?) != nil {
           if let existing = try? StoredPickDraft.read(row) {
             guard existing.payload.entry == payload.entry else { throw RecordStoreError.draftBusy }
+            let remaining = Set(payload.photos.map(\.copyID))
+            removedCopies = existing.payload.photos.contains { !remaining.contains($0.copyID) }
           } else {
             try store.archiveUnreadablePickDraft(db, row: row)
           }
         }
         let order = try store.nextDraftUpdate(db, atMs: updatedAt)
         try store.setPickDraft(db, bytes: bytes, revision: next, updatedAt: order)
-        return next
+        return (next, removedCopies)
       }
     }
+    if removedCopies { try? pruneUnreferencedPickedPhotos() }
+    return revision
   }
 
   /// Retires the expected revision so a late checkpoint cannot bring the draft back.
   @discardableResult
   public func discardPickDraft(expectedRevision: Int64) throws -> Int64 {
-    try access { store in
+    let revision = try access { store in
       try store.write { db, _ in
         let row = try store.pickDraftRow(db)
         _ = try checkedDraftRevision(row, expected: expectedRevision)
         return try store.retirePickDraft(db, row: row, atMs: recordMilliseconds(.now))
       }
     }
+    try? pruneUnreferencedPickedPhotos()
+    return revision
   }
 }
 

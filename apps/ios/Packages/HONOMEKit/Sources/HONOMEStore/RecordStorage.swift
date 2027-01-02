@@ -106,6 +106,7 @@ public actor RecordStorage {
     }
     recoveredPickDraft = true
     let recovery = try access { try $0.recoverOnLaunch() }
+    try? pruneUnreferencedPickedPhotos()
     requestPreviewBackfill()
     requestOriginalRetention()
     return recovery

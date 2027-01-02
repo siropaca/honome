@@ -176,19 +176,21 @@ extension RecordStorage {
     _ payload: RecordEditDraftPayload, expectedRevision: Int64, updatedAt: Int64, keep: Bool
   ) throws -> Int64 {
     let bytes = keep ? try JSONEncoder().encode(StoredItemEditDraft(payload: payload)) : nil
-    return try access { store in
+    let (revision, removedCopy) = try access { store in
       try store.write { db, owner in
         let item = payload.start.itemID.recordKey
+        let row = try RecordStore.itemEditDraftRow(db, owner: owner, item: item)
+        let current = try checkedDraftRevision(row, expected: expectedRevision)
+        let active = row.flatMap { ($0["payload"] as Data?) == nil ? nil : $0 }
         guard let bytes else {
-          let row = try RecordStore.itemEditDraftRow(db, owner: owner, item: item)
-          let revision = try checkedDraftRevision(row, expected: expectedRevision)
-          guard (row?["payload"] as Data?) != nil else { return revision }
-          let next = try nextDraftCounter(revision)
+          guard let active else { return (current, false) }
+          let next = try nextDraftCounter(current)
+          let previous = try? StoredItemEditDraft.read(active)
           try store.invalidateItemEditDraft(db, item: item, revision: next, atMs: updatedAt)
-          return next
+          return (next, previous?.payload.photo != nil)
         }
-        let revision = try store.nextItemEditDraftRevision(
-          db, item: item, expected: expectedRevision)
+        let previous = try active.map(StoredItemEditDraft.read)
+        let next = try nextDraftCounter(current)
         guard
           try Bool.fetchOne(
             db,
@@ -198,10 +200,13 @@ extension RecordStorage {
               """, arguments: [owner, item, owner, item]) == true
         else { throw RecordEditError.itemGone }
         try store.storeItemEditDraft(
-          db, payload: payload, bytes: bytes, revision: revision, atMs: updatedAt)
-        return revision
+          db, payload: payload, bytes: bytes, revision: next, atMs: updatedAt)
+        let removed = previous?.payload.photo.map { $0.copyID != payload.photo?.copyID } ?? false
+        return (next, removed)
       }
     }
+    if removedCopy { try? pruneUnreferencedPickedPhotos() }
+    return revision
   }
 
   /// Invalidates the current edit slot, even when there is no payload or it cannot be decoded.
@@ -219,6 +224,7 @@ extension RecordStorage {
           db, item: itemKey, revision: revision, atMs: recordMilliseconds(.now))
       }
     }
+    try? pruneUnreferencedPickedPhotos()
   }
 }
 

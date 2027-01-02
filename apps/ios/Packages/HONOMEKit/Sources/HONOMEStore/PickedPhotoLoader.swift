@@ -23,6 +23,7 @@ public actor PickedPhotoLoader {
     let request: UUID
     let source: PickedPhotoSource
     let result: AsyncThrowingStream<PickedPhoto, any Error>.Continuation
+    let lease: PickedPhotoFileLease
     var allowance = idleLimit
     var attempt: Attempt?
   }
@@ -65,6 +66,7 @@ public actor PickedPhotoLoader {
   private let clock: PickedPhotoClock
   private let copy: PickedPhotoFiles.Copy
   private var jobs: [UUID: Job] = [:]
+  private var deliveredLeases: [UUID: PickedPhotoFileLease] = [:]
   private var waiting: [UUID] = []
   private var deferred: [UUID] = []
   private var receipts: [UUID: Receipt] = [:]
@@ -97,7 +99,7 @@ public actor PickedPhotoLoader {
       Task { await self?.cancel(id, request: request) }
     }
     invalidate(id)
-    jobs[id] = Job(request: request, source: source, result: result)
+    jobs[id] = Job(request: request, source: source, result: result, lease: files.lease(id))
     waiting.append(id)
     pump()
     return Task {
@@ -110,12 +112,15 @@ public actor PickedPhotoLoader {
   /// Stops work for a removed selection. Published files can still be held by a draft.
   public func remove(_ id: UUID) {
     invalidate(id)
+    deliveredLeases[id] = nil
     pump()
   }
 
+  /// Releases the loader's leases after the caller checkpoints or discards its selection.
   public func close() {
     closed = true
     for id in Array(jobs.keys) { invalidate(id) }
+    deliveredLeases.removeAll()
     pump()
   }
 
@@ -291,7 +296,12 @@ public actor PickedPhotoLoader {
     do {
       let photo = try result.get()
       try files.publish(work.staging, for: id)
-      if case .terminated = job.result.yield(photo) { files.discardUnclaimed(id) }
+      // A result can be delivered before the caller checkpoints it.
+      deliveredLeases[id] = job.lease
+      if case .terminated = job.result.yield(photo) {
+        files.discardUnclaimed(id)
+        deliveredLeases[id] = nil
+      }
       job.result.finish()
     } catch let failure as PickedPhotoFailure {
       job.result.finish(throwing: failure)

@@ -29,27 +29,70 @@ public struct PickedPhoto: Sendable {
 struct PickedPhotoFiles: Sendable {
   typealias Copy = @Sendable (URL, URL, () throws -> Void) throws -> Void
 
+  enum Entry: String {
+    case original
+    case thumbnail = "jpg"
+    case pending
+
+    func name(_ id: UUID) -> String {
+      let prefix = self == .pending ? "." : ""
+      return "\(prefix)\(id.recordKey).\(rawValue)"
+    }
+
+    static func identify(_ url: URL) -> (kind: Self, id: UUID)? {
+      guard let kind = Self(rawValue: url.pathExtension) else { return nil }
+      let stem = url.deletingPathExtension().lastPathComponent
+      guard let id = UUID(uuidString: String(stem.dropFirst(kind == .pending ? 1 : 0))),
+        kind.name(id) == url.lastPathComponent
+      else { return nil }
+      return (kind, id)
+    }
+  }
+
+  private static let folder = "picked"
   private let root: URL
+  private let leaseDirectory: URL
   let directory: URL
+
+  static func directory(in root: URL) -> URL {
+    root.appending(path: folder, directoryHint: .isDirectory)
+  }
+
+  static func relativeDirectory(for owner: String) -> String {
+    folder + "/" + owner + "/"
+  }
 
   init(root: URL, owner: UUID) {
     self.root = root
-    directory = root.appending(path: "picked", directoryHint: .isDirectory)
+    directory = Self.directory(in: root)
+      .appending(path: owner.recordKey, directoryHint: .isDirectory)
+    // Directory enumeration can return a different spelling, and the leaf may not exist yet.
+    let accountFolder = root.deletingLastPathComponent().resolvingSymlinksInPath()
+    let canonicalRoot = accountFolder.appending(
+      path: root.lastPathComponent, directoryHint: .isDirectory)
+    leaseDirectory = Self.directory(in: canonicalRoot)
       .appending(path: owner.recordKey, directoryHint: .isDirectory)
   }
 
   func original(_ id: UUID) -> URL {
-    directory.appending(path: id.recordKey + ".original")
+    directory.appending(path: Entry.original.name(id))
   }
 
   func thumbnail(_ id: UUID) -> URL {
-    directory.appending(path: id.recordKey + ".jpg")
+    directory.appending(path: Entry.thumbnail.name(id))
+  }
+
+  func lease(_ id: UUID) -> PickedPhotoFileLease {
+    .init([leaseKey(for: original(id)), leaseKey(for: thumbnail(id))])
+  }
+
+  func leaseKey(for url: URL) -> String {
+    leaseDirectory.appending(path: url.lastPathComponent).path
   }
 
   func stage() -> Staging {
-    .init(
-      directory: directory.appending(
-        path: ".\(UUID().recordKey).pending", directoryHint: .isDirectory))
+    let pending = directory.appending(path: Entry.pending.name(UUID()), directoryHint: .isDirectory)
+    return .init(directory: pending, lease: .init([leaseKey(for: pending)]))
   }
 
   func receive(
@@ -121,8 +164,14 @@ struct PickedPhotoFiles: Sendable {
 
   struct Staging: Sendable {
     let directory: URL
+    private let lease: PickedPhotoFileLease
     var original: URL { directory.appending(path: "image.original") }
     var thumbnail: URL { directory.appending(path: "thumbnail.jpg") }
+
+    fileprivate init(directory: URL, lease: PickedPhotoFileLease) {
+      self.directory = directory
+      self.lease = lease
+    }
 
     func discard() {
       PickedPhotoFiles.discard(directory)
