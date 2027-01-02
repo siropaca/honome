@@ -21,10 +21,12 @@ struct RecordWriteNameInput: UIViewRepresentable {
     let field = DishNameField()
     field.configure(
       placeholder: .writeAsk, returnKey: .done, freezesCaret: freezesMotion, wrapsPlaceholder: true)
+    field.showsFixtureEndCaret = freezesMotion
     field.text = name
     field.updateStyle(at: textSize)
     field.sharedUndo = context.coordinator.undo
     field.delegate = context.coordinator
+    field.pasteDelegate = context.coordinator
     field.isScrollEnabled = true
     field.enablesReturnKeyAutomatically = false
     field.accessibilityIdentifier = "write.name"
@@ -41,6 +43,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
 
   static func dismantleUIView(_ field: DishNameField, coordinator: Coordinator) {
     field.delegate = nil
+    field.pasteDelegate = nil
     coordinator.cancel()
   }
 
@@ -56,7 +59,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
   }
 
   @MainActor
-  final class Coordinator: NSObject, UITextViewDelegate {
+  final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate {
     var input: RecordWriteNameInput
     let undo = UndoManager()
     private var pendingFocus: Task<Void, Never>?
@@ -102,8 +105,17 @@ struct RecordWriteNameInput: UIViewRepresentable {
         } else {
           field.resignFirstResponder()
         }
-        showFixtureCaret(field)
+        if input.freezesMotion { field.setNeedsLayout() }
       }
+    }
+
+    /// Folds pasted lines before UIKit inserts them and places the cursor after them.
+    func textPasteConfigurationSupporting(
+      _ textPasteConfigurationSupporting: any UITextPasteConfigurationSupporting,
+      combineItemAttributedStrings itemStrings: [NSAttributedString], for textRange: UITextRange
+    ) -> NSAttributedString {
+      let words = itemStrings.map(\.string).joined(separator: "\n")
+      return NSAttributedString(string: singleLineItemName(words))
     }
 
     func textView(
@@ -159,7 +171,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
         if pendingFocus == nil, input.focused != field.isFirstResponder {
           input.focusChanged(field.isFirstResponder)
         }
-        showFixtureCaret(field)
+        if input.freezesMotion { field.setNeedsLayout() }
       }
     }
 
@@ -184,13 +196,5 @@ struct RecordWriteNameInput: UIViewRepresentable {
       field.refreshHint()
     }
 
-    private func showFixtureCaret(_ field: DishNameField) {
-      guard input.freezesMotion else { return }
-      field.fixtureCaret.isHidden = true
-      if field.isFirstResponder, let selection = field.selectedTextRange, selection.isEmpty {
-        field.fixtureCaret.frame = field.caretRect(for: selection.start)
-        field.fixtureCaret.isHidden = false
-      }
-    }
   }
 }

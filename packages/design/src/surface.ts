@@ -100,6 +100,8 @@ export const photoOverlay = {
   watermarkMinimumSide: 48,
   /** Small squares use only the paper of the name slip. */
   slipPaperOnlySide: 60,
+  /** The named square beside a dish in a spread’s left-page list. */
+  slipSummarySide: 72,
   slipNameShare: 0.15,
   slipNameMinimum: 9,
   slipMinimumShare: 0.082,

@@ -36,6 +36,13 @@
           copyFailed: dismissAlert, closeAfterFailure: clearName),
         freezesMotion: LaunchOptions.freezesPatternMotion
       )
+      #if targetEnvironment(simulator)
+        .overlay(alignment: .topLeading) {
+          if ProcessInfo.processInfo.arguments.contains("-write-test-input") {
+            WriteInputTestControls()
+          }
+        }
+      #endif
       .marksPatternShown(when: true)
     }
 

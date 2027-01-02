@@ -98,6 +98,7 @@ public enum Tokens {
     public static let watermarkShare: CGFloat = 0.4
     public static let watermarkMinimumSide: CGFloat = 48
     public static let slipPaperOnlySide: CGFloat = 60
+    public static let slipSummarySide: CGFloat = 72
     public static let slipNameShare: CGFloat = 0.15
     public static let slipNameMinimum: CGFloat = 9
     public static let slipMinimumShare: CGFloat = 0.082

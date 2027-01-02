@@ -168,16 +168,7 @@ struct AccountSettings: View {
     }
     .overlay(alignment: .trailing) {
       if selected == target {
-        GeometryReader { geometry in
-          let rowHeight = geometry.size.height - Tokens.Line.hairline
-          SelectionRibbon()
-            .fill(.ink)
-            .frame(width: 3, height: rowHeight + 14)
-            .position(
-              x: geometry.size.width + Tokens.Layout.screenMargin - 7 - 1.5,
-              y: (rowHeight + 14) / 2 - 4)
-        }
-        .allowsHitTesting(false)
+        SelectionRibbon.rowMarker(bindingInset: Tokens.Layout.screenMargin)
       }
     }
   }
@@ -267,20 +258,6 @@ struct AccountSettingsAlerts: ViewModifier {
         )
     } else {
       content
-    }
-  }
-}
-
-private nonisolated struct SelectionRibbon: Shape {
-  /// Draws the fold-side marker of the selected row.
-  func path(in rect: CGRect) -> Path {
-    Path { path in
-      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - 3))
-      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-      path.closeSubpath()
     }
   }
 }

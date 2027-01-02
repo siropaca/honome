@@ -10,6 +10,7 @@ class PaperTextView: UITextView {
   var emptyBackspace: () -> Bool = { false }
   private(set) var pasting = false
   let fixtureCaret = UIView()
+  var showsFixtureEndCaret = false
   private var lastSelection: NSRange?
   private(set) var followedOffset: Int?
   override var undoManager: UndoManager? { sharedUndo }
@@ -94,6 +95,18 @@ class PaperTextView: UITextView {
   override func layoutSubviews() {
     super.layoutSubviews()
     hint.frame = CGRect(x: 0, y: 0, width: bounds.width, height: placeholderHeight(bounds.width))
+    if showsFixtureEndCaret { layoutFixtureEndCaret() }
+  }
+
+  /// Measures the frozen cursor after TextKit has the displayed width, not a sizing proposal.
+  private func layoutFixtureEndCaret() {
+    fixtureCaret.isHidden = !isFirstResponder || bounds.width <= 0
+    guard !fixtureCaret.isHidden else { return }
+    if textContainer.size.width != bounds.width {
+      textContainer.size.width = bounds.width
+    }
+    if let layout = textLayoutManager { layout.ensureLayout(for: layout.documentRange) }
+    fixtureCaret.frame = caretRect(for: endOfDocument)
   }
 
   private func placeholderHeight(_ width: CGFloat) -> CGFloat {

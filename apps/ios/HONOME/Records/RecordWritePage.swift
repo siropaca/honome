@@ -47,7 +47,7 @@ struct RecordWritePage: View {
                   .padding(.top, top + Tokens.FloatingControl.topInset)
                 VStack(alignment: .leading, spacing: Tokens.Space.space5) {
                   placeLine
-                  spreadSummary
+                  spreadSummary(bindingInset: margin)
                 }
                 .padding(.top, Tokens.Space.space4)
                 .padding(.horizontal, margin)
@@ -172,13 +172,13 @@ struct RecordWritePage: View {
     }
   }
 
-  private var spreadSummary: some View {
+  private func spreadSummary(bindingInset: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: Tokens.Space.space3) {
       Button {
         actions.focusName(true)
       } label: {
         HStack(spacing: Tokens.Space.space3) {
-          slot(width: Tokens.Touch.buttonHeight)
+          slot(width: Tokens.PhotoOverlay.slipSummarySide)
           RecordStripName(
             text: Text(verbatim: state.previewName ?? String(localized: .dishUnnamed)),
             muted: state.previewName == nil)
@@ -189,6 +189,7 @@ struct RecordWritePage: View {
       .buttonStyle(.plain)
       PaperRule()
     }
+    .overlay { SelectionRibbon.rowMarker(bindingInset: bindingInset) }
   }
 
   private func dishEntry(book: Bool, width: CGFloat, height: CGFloat) -> some View {
