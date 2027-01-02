@@ -109,6 +109,19 @@ struct RecordSyncStatusTests: RecordReviewFixture {
     #expect(try await !storage.syncStatus().canRecommendDeviceChange(read: finished))
     try await storage.finishSyncMissingPhotoCheck(nextCheck, epoch: epoch)
     #expect(try await storage.syncStatus().canRecommendDeviceChange(read: finished))
+
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE items SET install_id = (SELECT install_id FROM install WHERE id = 1)
+          WHERE account_id = ?;
+          UPDATE local_photos SET path = NULL, state = 'awaiting', first_upload = 'pending'
+          WHERE account_id = ?
+          """, arguments: [owner, owner])
+    }
+    let waiting = try await storage.syncStatus()
+    #expect(waiting.otherPhonePhotoCount == 0)
+    #expect(!waiting.canRecommendDeviceChange(read: finished))
   }
 
   @Test func unreadableAndQuietPhotoCountsUseOnlyConfirmedIdentities() async throws {
@@ -123,7 +136,7 @@ struct RecordSyncStatusTests: RecordReviewFixture {
       try db.execute(
         sql: """
           UPDATE outbox SET accepted_seq = 1 WHERE account_id = ?;
-          UPDATE local_photos SET needs_upload = 0, state = 'awaiting', first_upload = 'pending'
+          UPDATE local_photos SET path = NULL, needs_upload = 0, state = 'awaiting', first_upload = 'pending'
           WHERE account_id = ?;
           UPDATE local_photos SET first_upload = 'quiet' WHERE account_id = ? AND photo_id = ?
           """, arguments: [owner, owner, owner, first.photoID.recordKey])

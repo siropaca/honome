@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import HONOMEAPI
 
 #if os(iOS)
   import UIKit
@@ -60,13 +61,15 @@ extension RecordStorage {
       return (version, try store.syncOriginalPaths(work.photo))
     }
     guard let (version, paths) = inspection, !paths.isEmpty else { return }
-    let bytes = work.photo.original
+    let photo = work.photo
     let unrecoverable = await Task.detached {
       paths.allSatisfy { path in
         do {
-          let data = try Data(contentsOf: path)
-          guard let image = try? CaptureImage(data, decode: true) else { return true }
-          return image.photo.sha256 != bytes.sha256
+          let data = try Data(contentsOf: path, options: .mappedIfSafe)
+          guard OriginalPhoto.digest(data) == photo.original.sha256,
+            let image = RecordImageFile(data)
+          else { return true }
+          return !image.isReadable(photo.isCameraCapture ? .camera : .selectedPhoto)
         } catch CocoaError.fileReadNoSuchFile {
           return true
         } catch CocoaError.fileNoSuchFile {
@@ -107,17 +110,32 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  fileprivate static let liveOriginalSQL = """
+  static let liveOriginalSQL = """
     FROM local_photos l JOIN item_photos p USING (account_id, photo_id)
     JOIN items i USING (account_id, item_id) JOIN memberships m USING (account_id, item_id)
+    LEFT JOIN photo_sources s ON s.account_id = p.account_id AND s.photo_id = p.photo_id
     JOIN install n ON n.id = 1
     WHERE l.account_id = :owner
       AND NOT EXISTS (SELECT 1 FROM removed_items r
         WHERE r.account_id = p.account_id AND r.item_id = p.item_id)
     """
 
-  fileprivate static let waitsForOtherInstallationSQL = """
-    nullif(l.path, '') IS NULL AND i.install_id <> n.install_id
+  // Legacy camera saves carry the installation on the item.
+  private static let photoInstallationSQL = """
+    coalesce(s.install_id, CASE WHEN i.method = 'camera' AND p.save_id = i.save_id THEN i.install_id END)
+    """
+
+  static let waitsForOtherInstallationSQL = """
+    nullif(l.path, '') IS NULL AND \(photoInstallationSQL) <> n.install_id
+    """
+
+  private static let authoredPendingOriginalSQL = """
+    \(photoInstallationSQL) = n.install_id AND l.needs_upload = 1 AND nullif(l.path, '') IS NOT NULL
+    """
+
+  private static let pendingOriginalRepairSQL = """
+    EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = p.account_id
+      AND o.op = p.save_id AND o.repair = 1 AND o.receipt_epoch IS NULL)
     """
 
   func firstUploadPhotos(_ db: Database) throws -> RecordFirstUploadPhotos {
@@ -126,13 +144,11 @@ extension RecordStore {
       sql: """
         SELECT l.photo_id, l.first_upload,
           (\(Self.waitsForOtherInstallationSQL)) AS elsewhere,
-          (i.install_id = n.install_id AND l.needs_upload = 1
+          (\(Self.authoredPendingOriginalSQL)
             AND l.state = 'corrupt' AND l.hash_checked_at IS NULL
-            AND nullif(l.path, '') IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM transfers t
               WHERE t.account_id = l.account_id AND t.photo_id = l.photo_id AND t.direction = 'upload')
-            AND EXISTS (SELECT 1 FROM outbox o
-              WHERE o.account_id = i.account_id AND o.op = i.save_id AND o.repair = 1)
+            AND \(Self.pendingOriginalRepairSQL)
           ) AS lost
         \(Self.liveOriginalSQL) AND l.first_upload IS NOT NULL
         """, arguments: ["owner": owner])
@@ -154,28 +170,48 @@ extension RecordStore {
     return .init(waitingElsewhere: elsewhere, quietElsewhere: quiet, lostHere: lost)
   }
 
-  /// Keeps provenance off device backups because the DB's installation ID is restorable.
   func rememberPendingCapture(_ capture: CaptureContext) throws {
-    guard let installID = capture.installID else { return }
-    let original = try read { db, _ -> URL? in
-      guard
-        try Bool.fetchOne(
-          db,
-          sql: """
-            SELECT EXISTS (SELECT 1 FROM local_photos l JOIN install n ON n.id = 1
-              WHERE l.account_id = ? AND l.photo_id = ? AND l.needs_upload = 1 AND n.install_id = ?)
-            """, arguments: [owner, capture.photoID.recordKey, installID.recordKey]) == true
-      else { return nil }
-      return try localOriginalURL(db, photo: capture.photoID.recordKey)
+    guard capture.installID != nil else { return }
+    try rememberPendingPhotoUploads([capture.photoID])
+  }
+
+  /// Call after commit under the same records lock. At launch, scan all pending local originals.
+  func rememberPendingPhotoUploads(_ photos: [UUID]? = nil) throws {
+    var arguments: StatementArguments = ["owner": owner]
+    var selection = ""
+    if let photos {
+      guard !photos.isEmpty else { return }
+      let keys = String(decoding: try JSONEncoder().encode(photos.map(\.recordKey)), as: UTF8.self)
+      arguments += ["photos": keys]
+      selection = "AND l.photo_id IN (SELECT value FROM json_each(:photos))"
     }
-    guard let original,
-      try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-    else { return }
-    let proof = captureUploadProof(capture.photoID.recordKey)
-    let folder = proof.deletingLastPathComponent()
+    let proofs = try read { db, _ in
+      try String.fetchAll(
+        db,
+        sql: """
+          SELECT DISTINCT l.photo_id \(Self.liveOriginalSQL)
+          AND \(Self.authoredPendingOriginalSQL) \(selection)
+          """, arguments: arguments
+      ).compactMap { photo -> URL? in
+        guard UUID(uuidString: photo) != nil else { return nil }
+        let proof = captureUploadProof(photo)
+        guard !FileManager.default.fileExists(atPath: proof.path) else { return nil }
+        do {
+          guard let original = try localOriginalURL(db, photo: photo),
+            (try? original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+          else { return nil }
+          return proof
+        } catch RecordStoreError.invalidOriginal {
+          return nil
+        }
+      }
+    }
+    guard !proofs.isEmpty else { return }
+    let folder = captureUploadProofDirectory
     try DurableRecordFiles.directory(folder)
+    // The DB's installation ID can be restored from a backup.
     try DurableRecordFiles.excludeSyncBackup(folder, excluded: true)
-    try Data().write(to: proof, options: .atomic)
+    for proof in proofs { try Data().write(to: proof, options: .atomic) }
   }
 
   func captureUploadProof(_ photo: String) -> URL {
@@ -216,9 +252,7 @@ extension RecordStore {
       sql: """
         SELECT l.publication_version \(Self.liveOriginalSQL)
         AND l.photo_id = :photo AND i.item_id = :item AND p.save_id = :save
-        AND i.install_id = n.install_id AND l.needs_upload = 1
-        AND EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = i.account_id
-          AND o.op = i.save_id AND o.repair = 1 AND o.receipt_epoch IS NULL)
+        AND \(Self.authoredPendingOriginalSQL) AND \(Self.pendingOriginalRepairSQL)
         """,
       arguments: [
         "owner": owner, "photo": work.photo.id, "item": work.photo.itemID,

@@ -40,6 +40,8 @@ public struct RecordSyncStatus: Equatable, Sendable {
   public let unreadableItemCount: Int
   public let hasDraft: Bool
   public let timing: RecordSyncTiming
+  // An unresolved first upload can lack enough provenance for an other-phone notice.
+  fileprivate let hasUnresolvedFirstUpload: Bool
   fileprivate let checkedEpoch: String?
   fileprivate let cursor: Int
   fileprivate let highestReceipt: Int
@@ -55,7 +57,7 @@ public struct RecordSyncStatus: Equatable, Sendable {
   /// A missing or stale list proof cannot authorize a device change.
   public func canRecommendDeviceChange(read: RecordSyncReadProgress?) -> Bool {
     guard isUpToDate, totalCount > 0, !hasDraft, timing.expiredAt == nil,
-      otherPhonePhotoCount == 0, unreadableItemCount == 0, !comparing,
+      otherPhonePhotoCount == 0, !hasUnresolvedFirstUpload, unreadableItemCount == 0, !comparing,
       let read, let checkedEpoch, read.epoch == checkedEpoch,
       let completed = read.completedThrough, let checked = read.missingCheckedThrough,
       read.highestKnownSequence >= 0
@@ -184,6 +186,7 @@ extension RecordStore {
       removedPendingCount: counts.removedCount, otherPhonePhotoCount: photos?["photo_count"] ?? 0,
       visibleOtherPhonePhotoCount: photos?["visible_count"] ?? 0, unreadableItemCount: unreadable,
       hasDraft: try counts.hasHeldMemo || Self.hasSyncDraft(db, owner: owner), timing: timing,
+      hasUnresolvedFirstUpload: photos?["unresolved"] ?? false,
       checkedEpoch: checkedEpoch == epoch && missingCheck == nil ? checkedEpoch : nil,
       cursor: cursor, highestReceipt: highestReceipt)
   }

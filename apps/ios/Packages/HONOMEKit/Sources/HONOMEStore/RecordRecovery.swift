@@ -36,6 +36,8 @@ extension RecordStore {
           }
         }
       }
+      try? rememberPendingPhotoUploads()
+      try? pruneCaptureUploadProofs()
       return result
     }
   }

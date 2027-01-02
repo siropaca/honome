@@ -484,6 +484,169 @@ struct RecordPickReceiveTests: RecordReviewFixture {
     #expect(final.photoID?.recordKey == attach.photo.photoId)
   }
 
+  @Test func oneOfTwoAttachmentsArrivesWhileTheItemAuthorEditsItsName() async throws {
+    let storage = try openStorage()
+    let localInstall = try #require(try await storage.recordInstallID())
+    let written = try written(source: localInstall.recordKey)
+    let item = try uuid(written.item.itemId)
+    let meal = try uuid(written.membership.mealId)
+    let fixture = try PickedPhotoFixture()
+    defer { fixture.discard() }
+    let png = try fixture.encoded(.png, width: 8, height: 6)
+    let first = try attachment(to: item.recordKey)
+    let second = try attachment(to: item.recordKey, bytes: png)
+    let firstID = try uuid(first.photo.photoId)
+    let secondID = try uuid(second.photo.photoId)
+
+    try await begin(storage, high: 3)
+    try await receive(
+      storage, [entry(written, op: written.op, kind: written.kind, seq: 1)], high: 3)
+    #expect(try await storage.firstUploadPhotos().waitingElsewhere.isEmpty)
+    var draft = RecordEditDraftPayload(start: try await storage.itemEditContext(item))
+    draft.name = "Name in progress"
+    draft.focus = .name
+    let revision = try await storage.writeItemEditDraft(
+      draft, expectedRevision: 0, updatedAt: fixtureTime)
+
+    try await receive(
+      storage,
+      [
+        entry(first, op: first.op, kind: first.kind, seq: 2),
+        entry(second, op: second.op, kind: second.kind, seq: 3),
+      ], high: 3)
+    let waiting = try await storage.beginSyncMissingPhotoCheck()
+    try await storage.finishSyncMissingPhotoCheck(
+      waiting, epoch: epoch, pending: [first.photo.photoId, second.photo.photoId])
+    #expect(try await storage.firstUploadPhotos().waitingElsewhere == [firstID, secondID])
+    #expect(try await storage.syncStatus().otherPhonePhotoCount == 2)
+    try await storage.quietFirstUploadPhotos([firstID])
+    #expect(try await storage.syncStatus().visibleOtherPhonePhotoCount == 1)
+
+    let arrived = try await storage.beginSyncMissingPhotoCheck()
+    try await storage.finishSyncMissingPhotoCheck(
+      arrived, epoch: epoch, pending: [first.photo.photoId])
+    let candidate = try #require(try await storage.syncDownloadCandidates().first)
+    #expect(candidate.id == second.photo.photoId && candidate.saveID == second.op)
+    let work = try #require(
+      try await storage.beginSyncDownload(candidate, epoch: epoch, atMs: fixtureTime))
+    try await storage.finishSyncDownload(
+      work,
+      photo: .init(
+        owner: ticket.accountId, epoch: epoch, photoID: candidate.id, saveID: second.op,
+        mediaType: candidate.original.mediaType, byteCount: png.count, bytes: png))
+    let states = try await storage.firstUploadPhotos()
+    #expect(states.waitingElsewhere == [firstID] && states.quietElsewhere == [firstID])
+    #expect(states.lostHere.isEmpty)
+    let status = try await storage.syncStatus()
+    #expect(status.otherPhonePhotoCount == 1 && status.visibleOtherPhonePhotoCount == 0)
+    #expect(try await storage.itemEditDraft(item)?.payload == draft)
+    #expect(
+      try await storage.completeItemEdit(
+        draft, expectedRevision: revision, unnamedLabel: "Unnamed", atMs: fixtureTime + 1,
+        offsetMinutes: 0) == .saved)
+    let displayed = try #require(try await storage.mealSnapshot(id: meal)?.items.first)
+    #expect(displayed.name == draft.name)
+    #expect(displayed.photos.map(\.photoID) == [firstID, secondID])
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func attachmentAuthorCanProveLossAfterCommitOrRestart(restart: Bool, missing: Bool) async throws {
+    let database = try openDatabase()
+    let build = RecordBuild(version: "1", number: 1178)
+    let before = database.recordStorage(ticket: ticket, build: build)
+    let localInstall = try #require(try await before.recordInstallID())
+    let written = try written()
+    let item = written.item.itemId
+    let fixture = try PickedPhotoFixture()
+    defer { fixture.discard() }
+    let png = try fixture.encoded(.png, width: 8, height: 6)
+    let local = try attachment(to: item, source: localInstall.recordKey, bytes: png)
+    let remote = try attachment(to: item)
+    let localID = try uuid(local.photo.photoId)
+    let remoteID = try uuid(remote.photo.photoId)
+    let first = try entry(local, op: local.op, kind: local.kind, seq: 2)
+    let second = try entry(remote, op: remote.op, kind: remote.kind, seq: 3)
+    let raw = try #require(first.body)
+    try await begin(before, high: 3)
+    try await receive(before, [entry(written, op: written.op, kind: written.kind, seq: 1)], high: 3)
+    let (original, proof, remoteProof) = try await before.access { store in
+      let files = PickedPhotoFiles(root: store.root, owner: store.ownerID)
+      let original = files.original(localID)
+      try DurableRecordFiles.directory(original.deletingLastPathComponent())
+      try png.write(to: original)
+      try store.write { db, owner in
+        try store.receiveSyncAttach(db, local, seq: nil)
+        try store.enqueue(
+          db, bytes: Data(raw.utf8), op: local.op, kind: local.kind, save: local.op,
+          meal: written.membership.mealId, atMs: fixtureTime, items: [item])
+        try db.execute(
+          sql: """
+            UPDATE local_photos SET path = ?, needs_upload = 1, state = 'available'
+            WHERE account_id = ? AND photo_id = ?
+            """,
+          arguments: [
+            store.originalRelativePath(original, in: store.root), owner, local.photo.photoId,
+          ])
+      }
+      let proof = store.captureUploadProof(local.photo.photoId)
+      #expect(!FileManager.default.fileExists(atPath: proof.path))
+      if !restart { try store.rememberPendingPhotoUploads([localID]) }
+      return (original, proof, store.captureUploadProof(remote.photo.photoId))
+    }
+    let storage: RecordStorage
+    if restart {
+      let stale = proof.deletingLastPathComponent().appending(path: UUID().recordKey)
+      try DurableRecordFiles.directory(stale.deletingLastPathComponent())
+      try Data().write(to: stale)
+      await before.stopPreviewWork()
+      let root = try #require(database.recordsFolder).deletingLastPathComponent()
+      try database.queue.close()
+      let files = SQLiteAccountFiles(folder: root)
+      guard case .ready(let reopened) = try files.openExisting(),
+        let reopened = reopened as? SQLiteAccountDatabase
+      else { throw RecordStoreError.unavailable }
+      storage = reopened.recordStorage(ticket: ticket, build: build)
+      _ = try await storage.recoverOnLaunch()
+      #expect(!FileManager.default.fileExists(atPath: stale.path))
+    } else {
+      storage = before
+    }
+    #expect(FileManager.default.fileExists(atPath: proof.path))
+    #expect(FileManager.default.fileExists(atPath: original.path))
+    try await receive(storage, [first, second], high: 3)
+    let check = try await storage.beginSyncMissingPhotoCheck()
+    try await storage.finishSyncMissingPhotoCheck(
+      check, epoch: epoch, pending: [local.photo.photoId, remote.photo.photoId])
+    #expect(try await storage.firstUploadPhotos().waitingElsewhere == [remoteID])
+    #expect(try await storage.syncStatus().otherPhonePhotoCount == 1)
+    #expect(!FileManager.default.fileExists(atPath: remoteProof.path))
+
+    if missing {
+      try FileManager.default.removeItem(at: original)
+    } else {
+      // A metadata mismatch blocks upload but does not prove the PNG was lost.
+      try await storage.write { db, owner in
+        try db.execute(
+          sql: "UPDATE photos SET pixel_w = pixel_w + 1 WHERE account_id = ? AND photo_id = ?",
+          arguments: [owner, local.photo.photoId])
+      }
+    }
+    #expect(try await storage.firstUploadPhotos().lostHere.isEmpty)
+    let outbound = try await storage.syncOutbound(atMs: fixtureTime, excluding: [])
+    let prepare = try #require(outbound.compactMap(\.prepare).first)
+    #expect(prepare.photoId == local.photo.photoId && prepare.saveId == local.op)
+    let (work, file) = try #require(try await storage.beginSyncUpload(prepare, atMs: fixtureTime))
+    #expect(file == nil)
+    try await storage.noteUnrecoverableSyncUpload(work)
+    #expect(try await storage.firstUploadPhotos().lostHere.isEmpty)
+    try await storage.endSyncPhotoWork(work)
+    let result = try await storage.firstUploadPhotos()
+    #expect(result.waitingElsewhere == [remoteID] && result.lostHere == (missing ? [localID] : []))
+    #expect(
+      try await storage.mealSnapshot(id: uuid(written.membership.mealId))?.items.first?.name
+        == written.name?.value)
+  }
+
   @Test func epochChangeRequeuesPhotosHeldByAnOlderDecoderWithoutTheirOriginals() async throws {
     let storage = try openStorage()
     let pick = try picked()
@@ -672,7 +835,7 @@ struct RecordPickReceiveTests: RecordReviewFixture {
         decidedAt: time, countsAsLatest: !chosen))
   }
 
-  private func written() throws -> WriteRecordBody {
+  private func written(source: String? = nil) throws -> WriteRecordBody {
     let op = try rid().recordKey
     let meal = try rid().recordKey
     let item = try rid().recordKey
@@ -680,7 +843,7 @@ struct RecordPickReceiveTests: RecordReviewFixture {
       owner: ticket.accountId, op: op, changedAt: time, saveId: op,
       item: .init(
         at: time, offsetMin: 0, zone: nil, clockSource: .opened, wallTime: nil, itemId: item,
-        saveId: op, savedAt: time, appVersion: "1", build: 1177, installId: sourceInstall),
+        saveId: op, savedAt: time, appVersion: "1", build: 1177, installId: source ?? sourceInstall),
       name: .init(value: "Written dish"),
       membership: .init(
         itemId: item, op: op, mealId: meal, saveId: op, action: .new, basis: .automatic,
@@ -692,14 +855,16 @@ struct RecordPickReceiveTests: RecordReviewFixture {
   }
 
   private func attachment(
-    to item: String, source: String? = nil, localID: String? = nil
+    to item: String, source: String? = nil, localID: String? = nil, bytes: Data? = nil
   ) throws -> AttachRecordBody {
     let op = try rid().recordKey
     return try .init(
       owner: ticket.accountId, op: op, changedAt: time, itemId: item,
       photo: .init(
         at: nil, offsetMin: nil, zone: nil, clockSource: .unknown, wallTime: nil,
-        photoId: rid().recordKey, sha256: String(repeating: "c", count: 64), byteCount: 16,
+        photoId: rid().recordKey,
+        sha256: bytes.map(OriginalPhoto.digest) ?? String(repeating: "c", count: 64),
+        byteCount: bytes?.count ?? 16,
         mediaType: .imagePng, pixelW: 8, pixelH: 6, orientation: 1, saveId: op),
       source: .init(installId: source ?? sourceInstall, localId: localID),
       photoLocation: .init(

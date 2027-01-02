@@ -153,11 +153,14 @@ extension RecordStore {
     """
 
   static let syncOtherPhoneCountsSQL = """
-    SELECT count(*) AS photo_count, count(CASE WHEN l.first_upload = 'pending' THEN 1 END) AS visible_count
-    FROM local_photos l WHERE l.account_id = :owner AND l.first_upload IN ('pending', 'quiet')
-      AND l.needs_upload = 0 AND l.state NOT IN ('available', 'cleanup')
-      AND EXISTS (
-        SELECT 1 FROM item_photos p WHERE p.account_id = l.account_id AND p.photo_id = l.photo_id
-          AND \(liveSyncItemSQL(key: "p.item_id")))
+    WITH first_uploads AS (
+      SELECT l.photo_id, l.first_upload, l.state, l.needs_upload,
+        (\(waitsForOtherInstallationSQL)) AS elsewhere
+      \(liveOriginalSQL) AND l.first_upload IS NOT NULL
+    )
+    SELECT count(DISTINCT CASE WHEN elsewhere THEN photo_id END) AS photo_count,
+      count(DISTINCT CASE WHEN elsewhere AND first_upload = 'pending' THEN photo_id END) AS visible_count,
+      coalesce(max(needs_upload = 0 AND state NOT IN ('available', 'cleanup')), 0) AS unresolved
+    FROM first_uploads
     """
 }
