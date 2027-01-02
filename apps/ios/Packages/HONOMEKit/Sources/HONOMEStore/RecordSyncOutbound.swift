@@ -262,8 +262,6 @@ extension RecordStore {
     ]
   }
 
-  static let itemCreationKindsSQL = "('save', 'write')"
-
   /// Selects one root, keeping write and its dependents queued until write can be received.
   private func nextSyncOutboundRow(
     _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
@@ -292,7 +290,7 @@ extension RecordStore {
           OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
-            AND s.kind IN \(Self.itemCreationKindsSQL) AND s.repair = 0 AND s.receipt_epoch IS NULL
+            AND s.kind IN (\(Self.itemCreationKindsSQL)) AND s.repair = 0 AND s.receipt_epoch IS NULL
         ))
         AND (q.kind <> 'place' OR (
           \(Self.syncArrangementReceivedSQL)
@@ -304,7 +302,7 @@ extension RecordStore {
             OR EXISTS (SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
               WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id AND NOT EXISTS (
                 SELECT 1 FROM outbox s WHERE s.account_id = i.account_id AND s.op = i.save_id
-                  AND s.kind IN \(Self.itemCreationKindsSQL) AND s.repair = 0 AND s.receipt_epoch IS NULL)))))
+                  AND s.kind IN (\(Self.itemCreationKindsSQL)) AND s.repair = 0 AND s.receipt_epoch IS NULL)))))
         AND (q.repair = 1 OR q.paired_place_id IS NULL OR NOT EXISTS (
           SELECT 1 FROM outbox p WHERE p.account_id = q.account_id AND p.op = q.paired_place_id
             AND p.receipt_epoch IS NULL AND (p.next_at > :at OR p.op IN ignored)
