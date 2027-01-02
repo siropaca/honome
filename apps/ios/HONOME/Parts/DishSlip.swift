@@ -6,6 +6,7 @@ struct DishSlip: View {
   let name: String?
   let width: CGFloat
   var fullWidth = false
+  var symbol: CustomSymbol = .noGroupMark
   @Environment(\.dynamicTypeSize) private var textSize
 
   private var words: String {
@@ -26,11 +27,16 @@ struct DishSlip: View {
         .foregroundStyle(.ink)
         .background(.surface)
     } else {
-      let tiny = width <= Tokens.PhotoOverlay.slipPaperOnlySide
+      let tiny = width <= Tokens.PhotoOverlay.slipSymbolSide
       let shape = RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto)
       shape.fill(tiny ? Color.paper : .surface)
         .overlay {
-          if !tiny { squareName }
+          if tiny {
+            HonomeIcon(symbol: symbol, size: .points(width * Tokens.PhotoOverlay.slipSymbolShare))
+              .foregroundStyle(.ink.opacity(Tokens.PhotoOverlay.slipSymbolOpacity))
+          } else {
+            squareName
+          }
         }
         .overlay {
           shape.strokeBorder(tiny ? .inkPlaceholder : .rule, lineWidth: Tokens.Line.hairline)

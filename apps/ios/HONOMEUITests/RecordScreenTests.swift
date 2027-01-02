@@ -935,6 +935,36 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertFalse(decline.exists)
     }
 
+    func testLiveSyncWrittenDishInQuestionBandAndSettings() throws {
+      continueAfterFailure = false
+      let base = try syncFixtureBase()
+      let app = launchSync(
+        base, installation: UUID(), subject: syncSubject(), earlierWrittenDish: true)
+      signIn(app)
+
+      let strip = app.buttons["record.meal.open"]
+      XCTAssertTrue(
+        waitFor(timeout: 25) {
+          strip.exists && strip.label.contains(String(localized: .dishFeelingAsk))
+        })
+      attachWrittenSurface(strip.screenshot(), name: "Written item in the question band")
+
+      let settings = app.buttons["settings.open"]
+      XCTAssertTrue(settings.waitForExistence(timeout: 8))
+      settings.tap()
+      let pending = app.descendants(matching: .any)["sync.settings.pending"].firstMatch
+      XCTAssertTrue(pending.waitForExistence(timeout: 15))
+      XCTAssertTrue(pending.staticTexts["Soup"].exists || app.staticTexts["Soup"].exists)
+      attachWrittenSurface(app.screenshot(), name: "Written item pending in sync settings")
+    }
+
+    private func attachWrittenSurface(_ screenshot: XCUIScreenshot, name: String) {
+      let attachment = XCTAttachment(screenshot: screenshot)
+      attachment.name = name
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
+
     private func publishEarlierSingleDish(_ base: URL, subject: String, rated: Bool = false)
       async throws
     {
@@ -2292,7 +2322,8 @@ final class RecordScreenTests: XCTestCase {
     /// Starts an isolated installation with normal app navigation and fixed simulator pixels.
     private func launchSync(
       _ base: URL, installation: UUID, subject: String, baseline: Bool = false,
-      zeroBudget: Bool = false, multipleWindows: Bool = false, closesWindow: Bool = false
+      zeroBudget: Bool = false, multipleWindows: Bool = false, closesWindow: Bool = false,
+      earlierWrittenDish: Bool = false
     ) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments =
@@ -2303,6 +2334,7 @@ final class RecordScreenTests: XCTestCase {
         + (zeroBudget ? ["-record-sync-zero-budget"] : [])
         + (multipleWindows ? ["-record-sync-windows"] : [])
         + (closesWindow ? ["-record-sync-close-window"] : [])
+        + (earlierWrittenDish ? ["-record-sync-earlier-written-dish"] : [])
       app.launch()
       return app
     }

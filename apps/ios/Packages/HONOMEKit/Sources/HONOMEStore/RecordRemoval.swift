@@ -68,12 +68,25 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
   public var writtenWithoutPhotoCount: Int { items.reduce(0) { $0 + $1.writtenWithoutPhotoCount } }
   public var isWrittenOnly: Bool { writtenWithoutPhotoCount == memberCount }
 
-  /// All confirmed photos, ordered by their own capture times across dishes.
-  public var photos: [Photo] {
-    items.flatMap(\.photos).sorted {
-      ($0.atMs, $0.itemID.recordKey) > ($1.atMs, $1.itemID.recordKey)
+  public struct Preview: Sendable {
+    public let item: Item
+    public let photo: Photo?
+
+    fileprivate var order: (Int64, String) {
+      (photo?.atMs ?? item.atMs, (photo?.itemID ?? item.id).recordKey)
     }
   }
+
+  /// Previews in capture order, interleaving the photos of grouped dishes with the other dishes.
+  public var previews: [Preview] {
+    items.flatMap { item in
+      item.photos.isEmpty
+        ? [Preview(item: item, photo: nil)]
+        : item.photos.map { Preview(item: item, photo: $0) }
+    }.sorted { $0.order < $1.order }
+  }
+
+  public var photos: [Photo] { previews.compactMap(\.photo) }
 
   public var clearsMealMemo: Bool {
     if case .meal = target { return true }
@@ -321,13 +334,13 @@ extension RecordStore {
         FROM json_each(?) originals
         CROSS JOIN item_photos p ON p.account_id = ? AND p.item_id = originals.value
         JOIN items i USING (account_id, item_id)
-        ORDER BY i.at DESC, p.item_id DESC, p.ordinal
+        ORDER BY p.ordinal
         """, arguments: [keys, owner]
     )
     let photosByItem = Dictionary(grouping: photos, by: { $0["item_id"] as String })
     return selected.map { view in
       let originals = view.arrangementOriginals
-      let linked = originals.reversed().flatMap { original in
+      let linked = originals.flatMap { original in
         (photosByItem[original.recordKey] ?? []).compactMap {
           row -> RecordRemovalConfirmation.Photo? in
           guard let id = UUID(uuidString: row["photo_id"]) else { return nil }

@@ -47,7 +47,7 @@ struct RecordRemovalTests: RecordReviewFixture {
     #expect(shown.clearsMealMemo)
     #expect(shown.items.first?.name == firstName)
     #expect(shown.photoCount == 2)
-    #expect(shown.photos.map(\.id) == [second.photoID, first.photoID])
+    #expect(shown.photos.map(\.id) == [first.photoID, second.photoID])
     guard
       case .removed(let result) = try await storage.remove(shown, request: offline(fixtureTime + 4))
     else {
@@ -109,7 +109,7 @@ struct RecordRemovalTests: RecordReviewFixture {
     }
     let shown = try #require(try await storage.removalConfirmation(for: .meal(meal)))
     #expect(shown.items.count == 2)
-    #expect(shown.photos.map(\.id) == [third.photoID, second.photoID, first.photoID])
+    #expect(shown.photos.map(\.id) == [first.photoID, second.photoID, third.photoID])
 
     let changed = "New version of the absorbed memo"  // check-literals: allow test input
     try await storage.write { db, owner in

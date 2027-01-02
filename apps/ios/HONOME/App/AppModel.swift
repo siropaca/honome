@@ -166,6 +166,17 @@ final class AppModel {
     let storage = await connectedService?.manager.recordLocalStorage(
       version: Self.recordVersion, expected: ticket)
     guard recordTicket == ticket, !Task.isCancelled else { return nil }
+    #if INTERNAL && targetEnvironment(simulator)
+      if let storage, let fixture = RecordSyncUITestFixture.current, fixture.earlierWrittenDish {
+        do {
+          try await fixture.seedEarlierWrittenDish(in: storage)
+        } catch {
+          assertionFailure("Could not seed the earlier written dish: \(error)")
+          return nil
+        }
+        guard recordTicket == ticket, !Task.isCancelled else { return nil }
+      }
+    #endif
     if let storage { syncScreen.bind(storage) }
     return storage
   }

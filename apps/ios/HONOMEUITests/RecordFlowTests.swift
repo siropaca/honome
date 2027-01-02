@@ -1571,7 +1571,7 @@ final class RecordFlowTests: XCTestCase {
     }
     let sheet = try await mealSheet(flow)
     let meal = RecordArrangementMeal(id: sheet.id, items: sheet.meal.items, place: sheet.meal.place)
-    let order = try meal.items.reversed().map { try XCTUnwrap($0.photoID) }
+    let order = try meal.items.map { try XCTUnwrap($0.photoID) }
     let storage = flow.band.storage
     let outcome = try await storage.commitArrangement(
       from: meal,
@@ -1582,7 +1582,7 @@ final class RecordFlowTests: XCTestCase {
     let shown = try XCTUnwrap(sheet.removal.confirmation)
     XCTAssertEqual(shown.value.items.count, 2)
     XCTAssertEqual(shown.value.photoCount, 3)
-    XCTAssertEqual(shown.orderedPhotos.map(\.photo.id), order)
+    XCTAssertEqual(shown.value.photos.map(\.id), order)
 
     let groupedRead = try await storage.mealSnapshot(id: sheet.id)
     let grouped = try XCTUnwrap(groupedRead)

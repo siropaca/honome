@@ -69,6 +69,7 @@ async function runUI(
     'SaveTiming',
     'SettingsRetriesUnknownFailure',
     'SingleDishQuestionOpensTheFeelingPickerOnce',
+    'WrittenDishInQuestionBandAndSettings',
   ]
   const child = spawn(
     'xcodebuild',

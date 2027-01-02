@@ -33,19 +33,24 @@ struct HonomeIcon: View {
     }
   }
 
-  let name: HonomeIconName
+  private let artwork: HonomeIconName.Artwork
   let size: Size
   @Environment(\.dynamicTypeSize) private var textSize
 
   /// Selects an icon by its name in the shared library and the role it plays here.
   init(_ name: HonomeIconName, size: Size) {
-    self.name = name
+    artwork = name.artwork
+    self.size = size
+  }
+
+  init(symbol: CustomSymbol, size: Size) {
+    artwork = .customSymbol(symbol.rawValue)
     self.size = size
   }
 
   var body: some View {
     let points = size.points(at: textSize)
-    switch name.artwork {
+    switch artwork {
     case .template(let resource, _):
       Image(resource)
         .renderingMode(.template)

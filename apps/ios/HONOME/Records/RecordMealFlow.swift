@@ -247,17 +247,6 @@ final class RecordRemovalFlow {
       self.value = value
     }
 
-    var orderedPhotos:
-      [(item: RecordRemovalConfirmation.Item, photo: RecordRemovalConfirmation.Photo)]
-    {
-      let owners = Dictionary(
-        value.items.flatMap { item in item.photos.map { ($0.itemID, item) } },
-        uniquingKeysWith: { first, _ in first })
-      return value.photos.compactMap { photo in
-        owners[photo.itemID].map { ($0, photo) }
-      }
-    }
-
     var note: String {
       let item = value.items.first
       return RecordItemRemovalConfirmation(

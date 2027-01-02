@@ -98,8 +98,10 @@ export const photoOverlay = {
   stripPrintSeam: 1.5,
   watermarkShare: 0.4,
   watermarkMinimumSide: 48,
-  /** Small squares use only the paper of the name slip. */
-  slipPaperOnlySide: 60,
+  /** Beneath this size the slip uses its symbol in place of the name. */
+  slipSymbolSide: 60,
+  slipSymbolShare: 0.52,
+  slipSymbolOpacity: 0.82,
   /** The named square beside a dish in a spread’s left-page list. */
   slipSummarySide: 72,
   slipNameShare: 0.15,

@@ -72,7 +72,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   let draftWrites = RecordDraftWriteQueue<DishCardDraft>()
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
-  private var fadesTravel: Bool { appearance.reduced || (book && request.mealMemo != nil) }
+  private var isWrittenCard: Bool { request.mealMemo == nil && selectedPrint?.photoAbsent == true }
+  private var fadesTravel: Bool {
+    appearance.reduced || isWrittenCard || (book && request.mealMemo != nil)
+  }
   private var typingFields: Bool { name.isFirstResponder || memo.isFirstResponder }
   var isClosing: Bool { travel.isClosing }
   var acceptsCardInput: Bool { !finishing && !isClosing }
@@ -200,14 +203,18 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     travel.shown = true
     if !request.staticFixture {
       placeBeforeEntrance()
-      UIView.animate(
-        .easeOut(
-          duration: fadesTravel
-            ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.openMs / 1000)
-      ) {
-        self.moving.transform = .identity
-        self.moving.alpha = 1
-        self.updateScrollAppearance()
+      if isWrittenCard {
+        animateWrittenCard(opening: true)
+      } else {
+        UIView.animate(
+          .easeOut(
+            duration: fadesTravel
+              ? SurfaceMotion.fadeSeconds : Tokens.Motion.DishCardMotion.openMs / 1000)
+        ) {
+          self.moving.transform = .identity
+          self.moving.alpha = 1
+          self.updateScrollAppearance()
+        }
       }
     }
     if let field = request.initial.focus {
@@ -230,6 +237,28 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     moving.transform =
       fadesTravel ? .identity : CGAffineTransform(translationX: 0, y: view.bounds.height)
     moving.alpha = fadesTravel ? 0 : 1
+    if isWrittenCard { setWrittenCardContentAlpha(0) }
+  }
+
+  private func setWrittenCardContentAlpha(_ alpha: CGFloat) {
+    paper.alpha = alpha
+    stamps.view.alpha = stamps.view.superview === moving ? alpha : 1
+  }
+
+  /// Covers the original slip with paper before revealing the editable name.
+  private func animateWrittenCard(
+    opening: Bool, completion: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    UIView.animateKeyframes(withDuration: SurfaceMotion.fadeSeconds, delay: 0) {
+      UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.5) {
+        if opening { self.moving.alpha = 1 } else { self.setWrittenCardContentAlpha(0) }
+      }
+      UIView.addKeyframe(withRelativeStartTime: 0.5, relativeDuration: 0.5) {
+        if opening { self.setWrittenCardContentAlpha(1) } else { self.moving.alpha = 0 }
+      }
+    } completion: { _ in
+      Task { @MainActor in completion?() }
+    }
   }
 
   /// Re-reads environment inputs while the text and the first responder remain in UIKit.
@@ -300,8 +329,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let hasBand = isBook || posture == .outer
     let division = regions.divisions.first
     let spread = RecordEditorSpread(size: size, regions: regions, book: isBook, rail: hasBand)
-    let pageX = spread.rightStart
-    let pageWidth = max(1, spread.rightEdge - pageX)
+    let splitsWrittenCard = isBook && isWrittenCard
+    let pageX = splitsWrittenCard ? 0 : spread.rightStart
+    let pageWidth = max(1, splitsWrittenCard ? spread.leftWidth : spread.rightEdge - pageX)
     let photographWidth = spread.leftWidth
     let top = max(safe.top, hasBand ? RailPlace.pageTop : 0)
     navigationBottom = top + Tokens.Touch.buttonHeight
@@ -330,7 +360,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let memoLine = memoLineHeight()
     let bodyScale = Tokens.Typography.body.scale(at: appearance.textSize)
     let memoLines: CGFloat =
-      writing ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3) : (isBook ? 3 : 2)
+      writing ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3) : (isBook || isWrittenCard ? 3 : 2)
     let memoFloor = memoLine * memoLines
     let nameHeight = name.measuredHeight(width: column, lineHeight: nameLine)
     let memoHeight = max(memoFloor, memo.measuredHeight(width: column, lineHeight: memoLine))
@@ -341,13 +371,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let extra = nameHeight - nameLine + memoHeight - memoFloor
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
-    let foot = stampHeight + max(safe.bottom, Tokens.Space.space2) + Tokens.Space.space2
+    let foot =
+      (splitsWrittenCard ? 0 : stampHeight)
+      + max(safe.bottom, Tokens.Space.space2) + Tokens.Space.space2
     let fold =
       posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
-    let hidesWrittenPrint = selectedPrint?.photoAbsent == true && writing && !isBook
     let visiblePhoto: CGFloat
-    if hidesWrittenPrint {
+    if isWrittenCard {
       visiblePhoto = 0
     } else if isBook {
       visiblePhoto = size.height
@@ -358,9 +389,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     photoFrame = CGRect(x: 0, y: 0, width: photographWidth, height: visiblePhoto)
     photo.view.bounds = CGRect(origin: .zero, size: photoFrame.size)
     photo.view.center = CGPoint(x: photoFrame.midX, y: photoFrame.midY)
-    photo.view.isHidden = hidesWrittenPrint
+    photo.view.isHidden = isWrittenCard
 
-    let start = isBook ? top : hidesWrittenPrint ? navigationBottom : visiblePhoto
+    let start: CGFloat
+    if isWrittenCard {
+      start = band ? top : navigationBottom
+    } else {
+      start = isBook ? top : visiblePhoto
+    }
     var y = start + overName
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     y += nameHeight + ruleTop
@@ -371,8 +407,19 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     y += memoHeight
     y += overFeeling
     if memoHeight - memoFloor > memoLine * 2.5 { y += Tokens.Space.space4 }
-    stamps.view.frame = CGRect(
-      x: inset, y: y, width: column, height: stampHeight + hairline)
+    if splitsWrittenCard {
+      if stamps.view.superview !== moving {
+        moving.insertSubview(stamps.view, belowSubview: cancelButton.view)
+      }
+      let width = max(1, spread.rightEdge - spread.rightStart)
+      let controls = min(Tokens.Layout.controlMaxWidth, max(1, width - 2 * margin))
+      stamps.view.frame = CGRect(
+        x: spread.rightStart + (width - controls) / 2, y: top + overName,
+        width: controls, height: stampHeight + hairline)
+    } else {
+      if stamps.view.superview !== words { words.addSubview(stamps.view) }
+      stamps.view.frame = CGRect(x: inset, y: y, width: column, height: stampHeight + hairline)
+    }
     let paperHeight = max(bottom, y + foot)
     words.frame = CGRect(x: 0, y: 0, width: pageWidth, height: paperHeight)
     paperCover.frame = CGRect(x: 0, y: start, width: pageWidth, height: paperHeight - start)
@@ -485,6 +532,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         ).frame(maxWidth: .infinity, alignment: .leading))
     } else if request.itemGone {
       photo.rootView = appearance.apply(Color.surface)
+    } else if isWrittenCard {
+      photo.rootView = AnyView(EmptyView())
     } else if let print = selectedPrint {
       let shown = selectedPhotoID ?? photos.first?.id
       thumbnails.rootView = appearance.apply(
@@ -909,7 +958,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     travel.isClosing = true
     setFinishing(true)
     view.endEditing(true)
-    let completed = { [self] in
+    let completed: @MainActor @Sendable () -> Void = { [self] in
       dismissed = true
       request.closed(request.id, keepsDraft)
       onDismiss(request.id)
@@ -917,7 +966,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       dismissalWaiters.removeAll()
       for waiter in waiters { waiter.resume() }
     }
-    let finish = { [self] in
+    let finish: @MainActor @Sendable () -> Void = { [self] in
       if let alert = presentedViewController {
         alert.dismiss(animated: false) {
           self.dismiss(animated: false, completion: completed)
@@ -928,6 +977,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     guard !request.staticFixture, viewIfLoaded?.window != nil else {
       finish()
+      return
+    }
+    if isWrittenCard {
+      animateWrittenCard(opening: false, completion: finish)
       return
     }
     UIView.animate(

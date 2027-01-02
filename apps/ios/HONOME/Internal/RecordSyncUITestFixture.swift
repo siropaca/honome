@@ -2,6 +2,7 @@
   import CoreFoundation
   import Foundation
   import HONOMEAccount
+  import HONOMEStore
 
   /// A separately named, loopback-only installation of the real record and account flow.
   nonisolated struct RecordSyncUITestFixture: Sendable {
@@ -11,6 +12,7 @@
     let offline: Bool
     let baseline: Bool
     let zeroOriginalBudget: Bool
+    let earlierWrittenDish: Bool
 
     /// Lets the two-window fixture choose another loopback identity without relaunching the app.
     @MainActor static var alternateIdentity: UUID?
@@ -29,7 +31,25 @@
         base: base, installation: installation, subject: args[start + 3],
         offline: args.contains("-record-sync-offline"),
         baseline: args.contains("-record-sync-baseline"),
-        zeroOriginalBudget: args.contains("-record-sync-zero-budget"))
+        zeroOriginalBudget: args.contains("-record-sync-zero-budget"),
+        earlierWrittenDish: args.contains("-record-sync-earlier-written-dish"))
+    }
+
+    /// Records a real dish before the band captures its first foreground snapshot.
+    func seedEarlierWrittenDish(in storage: RecordStorage) async throws {
+      let now = RecordClock.milliseconds()
+      let offset = TimeZone.current.secondsFromGMT() / 60
+      let snapshot = try await storage.recordSnapshot(
+        .init(nowMs: now, offsetMinutes: offset, online: false))
+      guard snapshot.meal == nil else { return }
+      let time = now - 4 * 60 * 60 * 1000
+      let opened = try await storage.openWriteDraft()
+      let payload = RecordWriteDraftPayload(
+        openedAt: time, offsetMinutes: offset, entry: .plus(currentMeal: nil),
+        items: [.init(name: "Soup")], selectedPlace: .home, mealChoice: .new)
+      let revision = try await storage.updateWriteDraft(
+        payload, expectedRevision: opened.revision, updatedAt: time)
+      _ = try await storage.completeWriteDraft(expectedRevision: revision, atMs: time)
     }
 
     var folder: URL {

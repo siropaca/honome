@@ -7,32 +7,21 @@ import SwiftUI
 extension RecordRemovalFlow {
   /// Builds the photo and text-only previews for the exact removal confirmation.
   func prints(_ shown: Confirmation) -> [RecordRemoveMealSheet.Print] {
-    typealias Entry = (time: Int64, itemID: UUID, print: RecordRemoveMealSheet.Print)
-    let photos: [Entry] = shown.orderedPhotos.map { item, photo in
-      (
-        photo.atMs, photo.itemID,
-        .init(
+    shown.value.previews.map { entry in
+      let item = entry.item
+      if let photo = entry.photo {
+        return .init(
           photo: .init(
             itemID: item.id, photoID: photo.id, band: band, name: item.name ?? "",
-            printID: photo.id,
-            sourceItemID: photo.itemID),
+            printID: photo.id, sourceItemID: photo.itemID),
           inRoll: photo.isInCameraRoll, sourceItemID: photo.itemID)
-      )
+      }
+      return .init(
+        photo: .init(
+          id: item.id, photoAbsent: item.isWrittenWithoutPhoto,
+          photoWait: item.isWrittenWithoutPhoto ? nil : .waiting, name: item.name ?? ""),
+        inRoll: false, hasPhotoLink: false)
     }
-    let withoutLinks: [Entry] = shown.value.items.filter(\.photos.isEmpty).map { item in
-      (
-        item.atMs, item.id,
-        .init(
-          photo: .init(
-            id: item.id, photoAbsent: item.isWrittenWithoutPhoto,
-            photoWait: item.isWrittenWithoutPhoto ? nil : .waiting, name: item.name ?? ""),
-          inRoll: false, hasPhotoLink: false)
-      )
-    }
-    guard !withoutLinks.isEmpty else { return photos.map(\.print) }
-    return (photos + withoutLinks).sorted {
-      ($0.time, $0.itemID.uuidString) < ($1.time, $1.itemID.uuidString)
-    }.map(\.print)
   }
 }
 

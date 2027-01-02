@@ -97,7 +97,9 @@ public enum Tokens {
     public static let stripPrintSeam: CGFloat = 1.5
     public static let watermarkShare: CGFloat = 0.4
     public static let watermarkMinimumSide: CGFloat = 48
-    public static let slipPaperOnlySide: CGFloat = 60
+    public static let slipSymbolSide: CGFloat = 60
+    public static let slipSymbolShare: CGFloat = 0.52
+    public static let slipSymbolOpacity: CGFloat = 0.82
     public static let slipSummarySide: CGFloat = 72
     public static let slipNameShare: CGFloat = 0.15
     public static let slipNameMinimum: CGFloat = 9
