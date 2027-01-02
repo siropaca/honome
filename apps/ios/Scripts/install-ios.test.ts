@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -31,6 +32,7 @@ import {
   leftBehind,
   lockOwner,
   parseArgs,
+  renewalMargin,
   signingMargin,
   signingOf,
   signingProblem,
@@ -417,6 +419,8 @@ function installFixture(
     readonly localProfiles?: readonly LocalProfileFixture[]
     readonly archiveDevices?: readonly (readonly string[])[]
     readonly archiveExpiresIn?: number
+    /** Xcode cannot reach the portal, so a provisioning build fails. */
+    readonly offline?: boolean
     readonly omitFilm?: boolean
     readonly dictionary?: 'missing' | 'changed'
   } = {},
@@ -555,6 +559,7 @@ function installFixture(
       print({ result: first ? { properties: { hardware } } : { hardwareProperties: hardware } })
     } else if (command === 'xcodebuild' && args[0] === 'build' &&
                args.includes('-allowProvisioningUpdates') && args.includes('-allowProvisioningDeviceRegistration')) {
+      if (${JSON.stringify(options.offline ?? false)}) process.exit(1)
       const udid = after('-destination').split('=')[1]
       writeFileSync(registered, JSON.stringify([...devices, udid]))
     } else if (command === 'xcodebuild' && args[0] === 'archive') {
@@ -617,7 +622,7 @@ function installFixture(
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as string[])
-    return { ...result, calls, film }
+    return { ...result, calls, film, profiles: readdirSync(profiles) }
   }
 }
 
@@ -791,6 +796,7 @@ const excludedProfiles = [
   ['a wildcard App ID', { appId: 'T.example.*' }],
   ['get-task-allow is false', { getTaskAllow: false }],
   ['an expired profile', { expiresIn: -signingMargin }],
+  ['a profile that ends soon', { expiresIn: renewalMargin - 60_000 }],
 ] as const
 for (const [label, overrides] of excludedProfiles) {
   test(`local provisioning does not reuse a profile with ${label}`, (t) => {
@@ -806,8 +812,22 @@ for (const [label, overrides] of excludedProfiles) {
       ['build', 'archive'],
     )
     assert.ok(builds[0]?.includes(`id=${firstUdid}`))
+    // Xcode keeps signing with a local profile of this app until it ends.
+    assert.equal(result.profiles.length, 'expiresIn' in overrides ? 0 : 1)
   })
 }
+
+test('a profile that ends soon is put back and used when a new one cannot be made', (t) => {
+  const result = installFixture(t, {
+    offline: true,
+    registered: [firstUdid],
+    localProfiles: [{ devices: [firstUdid], expiresIn: signingMargin * 2 }],
+  })('First iPhone')
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stderr, /could not make a new provisioning profile/i)
+  assert.equal(result.profiles.length, 1)
+  assert.equal(result.calls.filter((call) => call[3] === 'install').length, 1)
+})
 
 test('account settings select the build destination', () => {
   const settings = [

@@ -116,6 +116,12 @@ export type Platform = 'iphoneos' | 'iphonesimulator'
 /** How long a kept build's signing must still last for it to be installed again. */
 export const signingMargin = 24 * 60 * 60 * 1000
 
+/**
+ * How long a local profile must still last for a new build to be signed with it. A free team's
+ * profile lasts seven days, and the app stops opening when it ends.
+ */
+export const renewalMargin = 3 * signingMargin
+
 /** What the command line asks for. */
 export interface Request {
   readonly kind: Kind
@@ -834,26 +840,29 @@ async function missingProfileDevices(
  * Looks for a local development profile to avoid unnecessary provisioning builds.
  * @param wanted - The build asked for, including its signing settings.
  * @param udids - The requested hardware UDIDs.
- * @returns The UDIDs without coverage in the best matching local profile.
+ * @returns The UDIDs without coverage in the best matching local profile, and the profiles of this
+ *   app that end soon.
  * @throws {Error} When the profile directory cannot be read or the tool is interrupted.
  */
 async function devicesToProvision(
   wanted: Wanted,
   udids: readonly string[],
-): Promise<readonly string[]> {
+): Promise<{ missing: readonly string[]; ending: readonly string[] }> {
   const profiles = join(
     homedir(),
     'Library/Developer/Xcode/UserData/Provisioning Profiles',
   )
-  if (!existsSync(profiles)) return udids
+  const ending: string[] = []
+  if (!existsSync(profiles)) return { missing: udids, ending }
   const bundleId = `${wanted.signing.bundleIdPrefix}${kinds[wanted.kind].bundleIdSuffix}`
   const appId = `${wanted.signing.team}.${bundleId}`
   let missing = udids
   for (const file of readdirSync(profiles).filter((name) =>
     name.endsWith('.mobileprovision'),
   )) {
+    const path = join(profiles, file)
     try {
-      const profile = await readProfile(join(profiles, file))
+      const profile = await readProfile(path)
       if (
         (await profileValue(profile, 'TeamIdentifier.0')) !==
         wanted.signing.team
@@ -868,17 +877,20 @@ async function devicesToProvision(
         (await profileValue(profile, 'Entitlements.get-task-allow')) !== 'true'
       )
         continue
-      const expires = Date.parse(await profileValue(profile, 'ExpirationDate'))
-      if (!(expires > Date.now())) continue
+      const ends = await profileValue(profile, 'ExpirationDate')
+      if (!(Date.parse(ends) - Date.now() > renewalMargin)) {
+        ending.push(path)
+        continue
+      }
       // Look for one profile that covers all devices; separate profiles cannot sign one app.
       const uncovered = await missingProfileDevices(profile, udids)
-      if (uncovered.length === 0) return uncovered
+      if (uncovered.length === 0) return { missing: uncovered, ending: [] }
       if (uncovered.length < missing.length) missing = uncovered
     } catch (error) {
       if (!(error instanceof CommandFailed)) throw error
     }
   }
-  return missing
+  return { missing, ending }
 }
 
 /**
@@ -976,8 +988,35 @@ async function makeBuild(
         ])
       }
     }
-    if (onDevice)
-      await provisionDevices(await devicesToProvision(wanted, udids))
+    /**
+     * Has Xcode make a new profile in place of those that end soon, which it would go on signing
+     * with until they end. They are put back when it cannot, such as without a connection.
+     * @param ending - The local profiles that end soon.
+     */
+    const renewProfile = async (ending: readonly string[]): Promise<void> => {
+      console.log('making a new provisioning profile: the local one ends soon')
+      const aside = join(work, 'profiles')
+      mkdirSync(aside)
+      for (const path of ending) {
+        copyFileSync(path, join(aside, basename(path)))
+        rmSync(path)
+      }
+      try {
+        await provisionDevices(udids)
+      } catch (error) {
+        if (!(error instanceof CommandFailed)) throw error
+        for (const path of ending)
+          copyFileSync(join(aside, basename(path)), path)
+        console.warn(
+          'Could not make a new provisioning profile. Signing with the one that ends soon.',
+        )
+      }
+    }
+    if (onDevice) {
+      const { missing, ending } = await devicesToProvision(wanted, udids)
+      if (ending.length) await renewProfile(ending)
+      else await provisionDevices(missing)
+    }
     const archiveArgs = [
       'archive',
       onDevice ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator',
