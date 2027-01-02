@@ -220,6 +220,13 @@ public struct RecordPickDraftPayload: Codable, Equatable, Sendable {
       guard let editedName, !editedName.utf8.elementsEqual(selectedName.utf8) else { return nil }
       return editedName
     }
+
+    func sourceOfSelectedName(in members: [UUID], value: String, names: [UUID: String]) -> UUID? {
+      if let id = nameSourceCopyID, members.contains(id), sameItemText(names[id], value) {
+        return id
+      }
+      return members.first { sameItemText(names[$0], value) }
+    }
   }
 
   public enum Position: Codable, Equatable, Sendable {
@@ -260,14 +267,30 @@ public struct RecordPickDraftPayload: Codable, Equatable, Sendable {
       }
   }
 
-  /// Carries an explicitly edited group name to the first photo when separating a dish.
+  /// Carries the group name to the first remaining photo when its original cannot supply it.
   public mutating func dissolveGroup(containing copyID: UUID) {
     guard let index = groups.firstIndex(where: { $0.copyIDs.contains(copyID) }) else { return }
     let group = groups.remove(at: index)
-    guard let name = group.replacementName, let first = group.copyIDs.first,
-      let photo = photos.firstIndex(where: { $0.copyID == first })
-    else { return }
-    photos[photo].name = name
+    let ready = Dictionary(
+      uniqueKeysWithValues: photos.indices.filter { photos[$0].isReady }.map {
+        (photos[$0].copyID, $0)
+      })
+    let remaining = group.copyIDs.compactMap { ready[$0] }
+    guard let first = remaining.first else { return }
+    if let name = group.replacementName {
+      photos[first].name = name
+    } else if let selected = try? normalizeItemName(
+      group.selectedName, unnamedLabel: recordUnnamedLabel)
+    {
+      let members = remaining.map { photos[$0].copyID }
+      let names = remaining.reduce(into: [UUID: String]()) { names, index in
+        let photo = photos[index]
+        names[photo.copyID] = try? normalizeItemName(photo.name, unnamedLabel: recordUnnamedLabel)
+      }
+      if group.sourceOfSelectedName(in: members, value: selected, names: names) == nil {
+        photos[first].name = group.selectedName
+      }
+    }
   }
 
   var isValid: Bool {

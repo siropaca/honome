@@ -58,11 +58,30 @@ struct PickSaveItem {
 }
 
 struct PickSaveMeal {
+  enum Place {
+    case kept
+    case opening(RecordWriteMealSnapshot)
+    case automatic(RecordPlace?)
+    case inherited(RecordPlace)
+    case selected(RecordPlace)
+
+    init(_ meal: RecordPickDraftPayload.Meal) {
+      if let selected = meal.selectedPlace {
+        self = .selected(selected)
+      } else {
+        switch meal.defaultPlace {
+        case .automatic(let place): self = .automatic(place)
+        case .inherited(let place): self = .inherited(place)
+        }
+      }
+    }
+  }
+
   let id: String
   let existingStart: Int64?
   let replacedRemovedMeal: Bool
   var items: [PickSaveItem]
-  let openingPlace: RecordWriteMealSnapshot?
+  let place: Place
   let countsAsLatest: Bool
 
   var firstAt: Int64 { min(existingStart ?? .max, items.map(\.clock.atMs).min() ?? .max) }
@@ -70,6 +89,58 @@ struct PickSaveMeal {
   var orderedItems: [PickSaveItem] {
     let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.photo.id, $0) })
     return orderPickedMealItems(existing: [], added: items.map(\.order)).compactMap { byID[$0] }
+  }
+}
+
+struct PickSaveNames {
+  struct Dish {
+    let members: [UUID]
+    let nameSource: UUID?
+    let replacement: ItemEditValue<String>?
+  }
+
+  private(set) var originals: [UUID: String] = [:]
+  private(set) var dishes: [String: [Dish]] = [:]
+
+  init(meals: [PickSaveMeal], groups: [RecordPickDraftPayload.Group]) throws {
+    let order = Dictionary(
+      uniqueKeysWithValues: meals.map { meal in
+        (meal.id, meal.orderedItems.map(\.photo.selection.copyID))
+      })
+    for item in meals.flatMap(\.items) {
+      let photo = item.photo.selection
+      originals[photo.copyID] = try normalizeItemName(photo.name, unnamedLabel: recordUnnamedLabel)
+    }
+    for group in groups {
+      let copies = Set(group.copyIDs)
+      let partitions = order.mapValues { $0.filter(copies.contains) }.filter { !$0.value.isEmpty }
+      let survivors = Set(partitions.values.joined())
+      guard let firstSurvivor = group.copyIDs.first(where: survivors.contains) else { continue }
+      let selected = try normalizeItemName(group.selectedName, unnamedLabel: recordUnnamedLabel)
+      let edited = try group.replacementName.map {
+        ItemEditValue(value: try normalizeItemName($0, unnamedLabel: recordUnnamedLabel))
+      }
+      for (meal, members) in partitions {
+        guard let lead = members.first else { continue }
+        let source = selected.flatMap {
+          group.sourceOfSelectedName(in: members, value: $0, names: originals)
+        }
+        let replacement = members.contains(firstSurvivor) ? edited : nil
+        if members.count > 1 {
+          // When a selected name's photo disappears, keep the name shown on the remaining dish.
+          let kept =
+            partitions.count == 1 && source == nil
+            ? selected.map { ItemEditValue(value: $0) } : nil
+          dishes[meal, default: []].append(
+            .init(
+              members: members, nameSource: source, replacement: replacement ?? kept))
+        } else if let replacement {
+          originals[lead] = replacement.value
+        } else if partitions.count == 1, let selected {
+          originals[lead] = selected
+        }
+      }
+    }
   }
 }
 
@@ -144,7 +215,7 @@ extension RecordStore {
         planned.append(
           .init(
             id: try UUID.recordID(atMs: timing.nowMs).recordKey, existingStart: nil,
-            replacedRemovedMeal: false, items: items, openingPlace: nil, countsAsLatest: true))
+            replacedRemovedMeal: false, items: items, place: .init(meal), countsAsLatest: true))
       case .recorded(let snapshot):
         let target = links.target(snapshot.mealID.recordKey)
         guard try writeMealItemsKnown(db, mealID: snapshot.mealID) else {
@@ -168,7 +239,7 @@ extension RecordStore {
           planned.append(
             .init(
               id: target, existingStart: window.first.atMs, replacedRemovedMeal: false,
-              items: items, openingPlace: nil,
+              items: items, place: .kept,
               countsAsLatest: true))
         }
       }
@@ -185,7 +256,7 @@ extension RecordStore {
         .init(
           id: try UUID.recordID(atMs: timing.nowMs).recordKey, existingStart: nil,
           replacedRemovedMeal: true,
-          items: items.map { PickSaveItem($0, basis: .automatic) }, openingPlace: nil,
+          items: items.map { PickSaveItem($0, basis: .automatic) }, place: .automatic(nil),
           countsAsLatest: true))
     }
     return planned
@@ -219,7 +290,7 @@ extension RecordStore {
     return .init(
       id: window == nil ? snapshot.mealID.recordKey : target, existingStart: window?.first.atMs,
       replacedRemovedMeal: window == nil, items: items,
-      openingPlace: window == nil ? snapshot : nil, countsAsLatest: snapshot.wasCurrent)
+      place: window == nil ? .opening(snapshot) : .kept, countsAsLatest: snapshot.wasCurrent)
   }
 }
 

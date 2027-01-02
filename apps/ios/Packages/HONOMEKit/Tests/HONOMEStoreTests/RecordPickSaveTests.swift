@@ -17,17 +17,25 @@ struct RecordPickSaveTests: RecordReviewFixture {
     let database = try openDatabase()
     let storage = storage(database)
     let capture = try await localCapture(storage)
-    let meal = try await take(storage, capture)
+    let meal = try await take(storage, capture, .init(mode: .new, selectedPlace: .home))
     let opened = fixtureTime + 60_000
-    let snapshot = mealSnapshot(meal.mealID, current: current)
+    let shown = try #require(
+      try await storage.recordSnapshot(req(fixtureTime, sheet: meal.mealID)).sheet)
+    guard case .decided(let decision, _) = shown.place else {
+      Issue.record("Expected the original place")
+      return
+    }
+    let snapshot = mealSnapshot(meal.mealID, current: current, decision: decision)
     let files = try files(database)
-    let previous = try photo(1, atMs: fixtureTime - Self.day, in: files, withPosition: true)
+    var previous = try photo(1, atMs: fixtureTime - Self.day, in: files, withPosition: true)
+    previous.name = "Previous dish"
     let within = try photo(2, atMs: fixtureTime, in: files)
     let undated = try photo(3, in: files)
     let draft = RecordPickDraftPayload(
       openedAt: opened, offsetMinutes: 540, entry: .add(to: snapshot),
       photos: [undated, within, previous])
     let revision = try await checkpoint(storage, draft)
+    _ = try await storage.changeMealPlace(shown: shown, place: .noPlace, atMs: opened + 1)
     let completion = try await save(storage, revision: revision, atMs: opened + Self.day)
     let operations = try await picks(storage)
     #expect(
@@ -42,6 +50,9 @@ struct RecordPickSaveTests: RecordReviewFixture {
     #expect(old.item.at == recordDate(current ? opened : fixtureTime))
     #expect(old.item.clockSource == (current ? .opened : .meal))
     #expect(old.location.position?.source == "photo")
+    #expect(old.name?.value == previous.name)
+    #expect(completion.places[meal.mealID]?.selection == RecordPlace.noPlace)
+    #expect(try pageWires(database, completion).map(\.kind) == ["pick", "pick", "pick"])
     let recent = try #require(bodyFor[within.libraryID])
     #expect(recent.item.clockSource == .exif && recent.item.at == recent.photo.at)
     let unknown = try #require(bodyFor[undated.libraryID])
@@ -54,6 +65,183 @@ struct RecordPickSaveTests: RecordReviewFixture {
         == (current
           ? [within.copyID, previous.copyID, undated.copyID]
           : [previous.copyID, within.copyID, undated.copyID]))
+  }
+
+  @Test func aNewMealUsesTheRegionOfTheFirstLocatedPhoto() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let name = "Fixture region"
+    let region = SaveRecordBodyLocationRegion(
+      datasetYear: 2000, areaCode: "00000", level: .municipality,
+      originalName: name, label: name, dictionaryVersion: "fixture")
+    let unlocated = try photo(1, atMs: fixtureTime - 2_000, in: files)
+    let located = try photo(
+      2, atMs: fixtureTime - 1_000, in: files, withPosition: true, region: region)
+    let later = try photo(3, atMs: fixtureTime, in: files, withPosition: true)
+    let result = try await save(
+      storage, revision: checkpoint(storage, plus([later, unlocated, located])))
+    let wires = try pageWires(database, result)
+    guard case .pick(let pick) = wires[1].body, case .place(let place) = wires.last?.body else {
+      Issue.record("Expected the photo's region and its paired pick")
+      return
+    }
+    #expect(pick.source.localId == located.libraryID)
+    #expect(pick.membership.choice == .automatic && pick.pairedPlaceId == place.op)
+    #expect(place.saveId == pick.op && place.decision.origin == .auto)
+    #expect(place.decision.region?.label == region.label)
+  }
+
+  @Test(arguments: [nil, "Renamed dish", ""] as [String?])
+  func groupNamesMatchSeparatingBeforeSave(editedName: String?) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let draft = try namedPage(database, editedName: editedName)
+    var separated = draft
+    separated.dissolveGroup(containing: draft.photos[1].copyID)
+    let expectedNames = try separated.photos.map {
+      try normalizeItemName($0.name, unnamedLabel: recordUnnamedLabel)
+    }
+
+    let result = try await save(storage, revision: checkpoint(storage, draft))
+    let lead = try #require(result.items.first)
+    let meal = try #require(try await storage.mealSnapshot(id: lead.mealID))
+    let dish = try #require(meal.items.first)
+    #expect(meal.items.count == 1)
+    #expect(dish.members.map(\.id) == result.items.map(\.itemID))
+    #expect(dish.name == (editedName == "" ? nil : editedName ?? draft.photos[1].name))
+
+    let wires = try pageWires(database, result)
+    #expect(
+      wires.map(\.kind) == ["pick", "pick", "place", "arrange"]
+        + (editedName == nil ? [] : ["edit"]))
+    let picks = wires.compactMap { wire -> PickRecordBody? in
+      if case .pick(let body) = wire.body { body } else { nil }
+    }
+    #expect(picks.compactMap { $0.name?.value } == draft.photos.map { recordTrim($0.name) })
+    guard case .arrange(let pair, _) = wires[3].body,
+      case .pair(let members, let nameOp, _) = pair.action
+    else {
+      Issue.record("Expected a pair operation")
+      return
+    }
+    #expect(members == result.items.map { $0.itemID.recordKey })
+    #expect(pair.from == lead.mealID.recordKey && nameOp == picks.last?.op)
+    if let editedName, case .edit(let edit) = wires.last?.body {
+      #expect(edit.pairOp == pair.op && edit.itemId == lead.itemID.recordKey)
+      #expect(edit.name?.value == (editedName.isEmpty ? nil : editedName))
+    }
+    let apart = try await storage.commitArrangement(
+      from: .init(meal), action: .apart(itemID: dish.id), atMs: fixtureTime + 10)
+    guard case .saved = apart else {
+      Issue.record("Expected to separate the dish, got \(apart)")
+      return
+    }
+    let restored = try #require(try await storage.mealSnapshot(id: lead.mealID))
+    #expect(restored.items.map(\.id) == result.items.map(\.itemID))
+    #expect(restored.items.map(\.name) == expectedNames)
+  }
+
+  @Test(arguments: [true, false])
+  func aGroupKeepsItsVisibleNameAfterLosingOnePhoto(firstMissing: Bool) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    var draft = try namedPage(database, editedName: firstMissing ? "Renamed dish" : nil)
+    var third = try photo(3, atMs: fixtureTime, in: files(database))
+    third.name = "Third dish"
+    draft.photos.append(third)
+    draft.meals[0].assignments.append(.init(copyID: third.copyID))
+    draft.groups[0].copyIDs.append(third.copyID)
+    draft.photos[firstMissing ? 0 : 1].isExcluded = true
+    var separated = draft
+    separated.dissolveGroup(containing: third.copyID)
+    let expected: [String?] = separated.photos.filter(\.isReady).map { $0.name }
+
+    let saved = try await save(storage, revision: checkpoint(storage, draft))
+    let first = try #require(saved.items.first)
+    let meal = try #require(try await storage.mealSnapshot(id: first.mealID))
+    let dish = try #require(meal.items.first)
+    #expect(dish.name == draft.groups[0].name)
+    #expect(dish.members.count == 2)
+    _ = try await storage.commitArrangement(
+      from: .init(meal), action: .apart(itemID: dish.id), atMs: fixtureTime + 10)
+    #expect(try await storage.mealSnapshot(id: first.mealID)?.items.map(\.name) == expected)
+  }
+
+  @Test(arguments: [true, false])
+  func splitMealInheritsTheShopWithoutUsingItsPhotoPosition(splitFirst: Bool) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let shop = try rid()
+    let unlocated = try photo(1, atMs: fixtureTime - 2_000, in: files)
+    let selected = try photo(
+      2, atMs: fixtureTime, in: files, withPosition: true, latitude: 10)
+    let extra = try photo(3, atMs: fixtureTime + 1_000, in: files, withPosition: true, latitude: 20)
+    let inherited = try photo(
+      4, atMs: fixtureTime + (splitFirst ? -3_000 : 2_000), in: files,
+      withPosition: true, latitude: 30)
+    let place = RecordPlace.newShop(id: shop, name: "Fixture shop")
+    var original = newMeal([extra, unlocated, selected])
+    original.selectedPlace = place
+    var split = newMeal([inherited])
+    split.defaultPlace = .inherited(place)
+    split.assignments[0].placement = .manual(automaticDestination: original.destination.id)
+    split.assignments[0].manualBasis = .split
+    let draft = RecordPickDraftPayload(
+      openedAt: fixtureTime, offsetMinutes: 540, entry: .plus,
+      photos: [unlocated, selected, extra, inherited], meals: [original, split])
+    let result = try await save(storage, revision: checkpoint(storage, draft))
+    let wires = try pageWires(database, result)
+    let picks = wires.compactMap { wire -> PickRecordBody? in
+      if case .pick(let body) = wire.body { body } else { nil }
+    }
+    let places = wires.compactMap { wire -> PlaceRecordBody? in
+      if case .place(let body) = wire.body { body } else { nil }
+    }
+    let paired = try #require(picks.first { $0.pairedPlaceId != nil })
+    let selection = try #require(places.first { $0.saveId != nil })
+    let inheritedPlace = try #require(places.first { $0.saveId == nil })
+    let splitPick = try #require(picks.first { $0.membership.basis == .split })
+    #expect(paired.source.localId == selected.libraryID)
+    #expect(paired.pairedPlaceId == selection.op && paired.op == selection.saveId)
+    #expect(selection.decision.mealId == paired.membership.mealId)
+    #expect(inheritedPlace.decision.saveId == nil && splitPick.pairedPlaceId == nil)
+    #expect(inheritedPlace.decision.mealId == splitPick.membership.mealId)
+    #expect(selection.shop == inheritedPlace.shop)
+    #expect(selection.shop?.position?.lat == 10)
+    #expect(splitPick.location.position?.lat == 30)
+    #expect(wires.allSatisfy { $0.kind != "arrange" })
+    try await storage.access { store in
+      try store.read { db, _ in
+        let catalog = try store.shopCatalog(db, search: .sheet(result.items[0].mealID))
+        let projection = try #require(catalog.projections.first)
+        #expect((projection.registered ?? projection.lastPosition)?.lat == 10)
+        #expect(projection.lastPosition?.lat == 10)
+      }
+    }
+  }
+
+  @Test(arguments: [RecordPlace.home, .noPlace])
+  func selectedPlacePairsWithEarliestPhotoWhenNoneHasPosition(place: RecordPlace) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let first = try photo(1, atMs: fixtureTime - 1_000, in: files)
+    let later = try photo(2, atMs: fixtureTime, in: files)
+    var draft = plus([later, first])
+    draft.meals[0].selectedPlace = place
+    let result = try await save(storage, revision: checkpoint(storage, draft))
+    let wires = try pageWires(database, result)
+    guard case .pick(let anchor) = wires[0].body, case .pick(let other) = wires[1].body,
+      case .place(let decision) = wires[2].body
+    else {
+      Issue.record("Expected two picks and a place")
+      return
+    }
+    #expect(anchor.source.localId == first.libraryID && anchor.op == decision.saveId)
+    #expect(anchor.pairedPlaceId == decision.op && other.pairedPlaceId == nil)
+    #expect(result.places.values.first?.selection == place)
   }
 
   @Test func travelPageWithOneHundredPhotosKeepsShownMealsAndOriginalPaths() async throws {
@@ -184,12 +372,21 @@ struct RecordPickSaveTests: RecordReviewFixture {
     let snapshot = mealSnapshot(shown.mealID, current: false, decision: place)
     let files = try files(database)
     let pickedAt = fixtureTime - Self.day
-    let selected = try photo(1, atMs: pickedAt, in: files)
+    var selected = try photo(1, atMs: pickedAt, in: files)
+    selected.name = "First dish"
+    var other = try photo(2, atMs: pickedAt, in: files)
+    other.name = "Second dish"
     let proposed = RecordPickDraftPayload.Meal(
-      destination: .recorded(snapshot), assignments: [.init(copyID: selected.copyID)])
+      destination: .recorded(snapshot),
+      assignments: [selected, other].map { .init(copyID: $0.copyID) })
     let draft = RecordPickDraftPayload(
       openedAt: fixtureTime, offsetMinutes: 540, entry: adding ? .add(to: snapshot) : .plus,
-      photos: [selected], meals: [proposed])
+      photos: [selected, other], meals: [proposed],
+      groups: [
+        .init(
+          copyIDs: [selected.copyID, other.copyID], nameSourceCopyID: other.copyID,
+          selectedName: other.name, editedName: "Renamed dish")
+      ])
     let revision = try await checkpoint(storage, draft)
     _ = try await storage.removeItem(old.itemID, request: req(fixtureTime + 1, sheet: shown.mealID))
     let result = try await save(storage, revision: revision, atMs: fixtureTime + 2)
@@ -200,8 +397,14 @@ struct RecordPickSaveTests: RecordReviewFixture {
     #expect(body.photo.at == recordDate(pickedAt))
     #expect(body.item.at == recordDate(adding ? fixtureTime : pickedAt))
     #expect(body.membership.action == .new)
+    #expect(try await storage.mealSnapshot(id: item.mealID)?.items.first?.name == "Renamed dish")
     #expect(try await storage.mealSnapshot(id: item.mealID)?.items.map(\.id) == [item.itemID])
     #expect(result.places[item.mealID]?.selection == (adding ? .home : nil))
+    let places = try pageWires(database, result).compactMap { wire -> PlaceRecordBody? in
+      if case .place(let body) = wire.body { body } else { nil }
+    }
+    #expect(places.count == (adding ? 1 : 0))
+    #expect(places.allSatisfy { $0.decision.mealId == item.mealID.recordKey && $0.saveId == nil })
   }
 
   @Test func followsMergedMealButKeepsTheMealThatWasShownInTheResult() async throws {
@@ -240,8 +443,14 @@ struct RecordPickSaveTests: RecordReviewFixture {
     let files = try files(database)
     let ready = try photo(1, in: files)
     var unread = try photo(2, in: files)
+    unread.name = "Selected dish name"
     unread.state = .unread
-    let draft = plus([ready, unread])
+    var draft = plus([ready, unread])
+    draft.groups = [
+      .init(
+        copyIDs: [ready.copyID, unread.copyID], nameSourceCopyID: unread.copyID,
+        selectedName: unread.name)
+    ]
     let revision = try await checkpoint(storage, draft)
     await #expect(throws: RecordEditError.staleDraftRevision) {
       try await storage.completePickDraft(
@@ -264,6 +473,7 @@ struct RecordPickSaveTests: RecordReviewFixture {
       return
     }
     #expect(result.items.map(\.copyID) == [ready.copyID])
+    #expect(try await picks(storage).first?.name?.value == unread.name)
     #expect(!FileManager.default.fileExists(atPath: files.original(unread.copyID).path))
   }
 
@@ -291,24 +501,26 @@ struct RecordPickSaveTests: RecordReviewFixture {
   @Test(arguments: [
     "meals", "items", "photos", "item_photos", "memberships", "item_locations",
     "photo_sources", "local_photos", "outbox", "outbox_items", "pick_drafts",
-    "local_photos.save_group", "outbox.save_group",
+    "local_photos.save_group", "outbox.save_group", "shops", "place_decisions", "item_edits",
+    "item_edits.pair_op", "arrangements", "arranged_items", "sync_state.wait_since",
   ])
   func errorAtEveryWriteRollsBackTheWholeDraft(table: String) async throws {
     let database = try openDatabase()
     let storage = storage(database)
-    let files = try files(database)
-    let draft = plus([try photo(1, in: files), try photo(2, in: files)])
+    let draft = try namedPage(database)
     let revision = try await checkpoint(storage, draft)
     try await storage.updateUsageConsent(
       recorder: "fixture", revision: 1, granted: true, discard: false)
     let usage = RecordEditUsageConsent(
       recorder: "fixture", revision: 1, wall: fixtureTime, uptimeMs: nil)
     let target = table.split(separator: ".", maxSplits: 1)
-    let write = target.count == 2 ? "UPDATE OF \(target[1])" : "INSERT"
+    let write =
+      target.count == 2 && table != "item_edits.pair_op" ? "UPDATE OF \(target[1])" : "INSERT"
+    let condition = table == "item_edits.pair_op" ? "WHEN NEW.pair_op IS NOT NULL" : ""
     try await storage.write { db, _ in
       try db.execute(
         sql: """
-          CREATE TRIGGER fail_pick BEFORE \(write) ON \(target[0]) BEGIN
+          CREATE TRIGGER fail_pick BEFORE \(write) ON \(target[0]) \(condition) BEGIN
             SELECT RAISE(ABORT, 'fixture');
           END;
           """)
@@ -326,35 +538,36 @@ struct RecordPickSaveTests: RecordReviewFixture {
     }
   }
 
-  @Test func usageFailureDoesNotBlockTheSave() async throws {
+  @Test(arguments: ["ABORT", "ROLLBACK"])
+  func usageFailureDoesNotBlockTheSave(action: String) async throws {
     let database = try openDatabase()
     let storage = storage(database)
-    let files = try files(database)
-    let revision = try await checkpoint(storage, plus([try photo(1, in: files)]))
+    let revision = try await checkpoint(storage, namedPage(database))
     try await storage.updateUsageConsent(
       recorder: "fixture", revision: 1, granted: true, discard: false)
     try await storage.write { db, _ in
       try db.execute(
         sql: """
           CREATE TRIGGER fail_usage BEFORE INSERT ON usage_events BEGIN
-            SELECT RAISE(ABORT, 'fixture');
+            SELECT RAISE(\(action), 'fixture');
           END;
           """)
     }
-    _ = try await save(
+    let saved = try await save(
       storage, revision: revision,
       usage: .init(recorder: "fixture", revision: 1, wall: fixtureTime, uptimeMs: nil))
     try await storage.read { (db, _) throws -> Void in
-      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM items") == 1)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM items") == 2)
       #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events") == 0)
     }
+    #expect(
+      try pageWires(database, saved).map(\.kind) == ["pick", "pick", "place", "arrange", "edit"])
   }
 
   @Test func fileFailureAndFailureAfterPublishingKeepTheDraft() async throws {
     let database = try openDatabase()
     let storage = storage(database)
-    let files = try files(database)
-    let draft = plus([try photo(1, in: files), try photo(2, in: files)])
+    let draft = try namedPage(database)
     let revision = try await checkpoint(storage, draft)
     let directory = try manifests(database).directory
     try DurableRecordFiles.directory(directory.deletingLastPathComponent())
@@ -526,7 +739,7 @@ struct RecordPickSaveTests: RecordReviewFixture {
 
   private func photo(
     _ number: Int, atMs: Int64? = nil, offset: Int = 540, in files: PickedPhotoFiles,
-    withPosition: Bool = false
+    withPosition: Bool = false, latitude: Double = 1, region: SaveRecordBodyLocationRegion? = nil
   ) throws -> RecordPickedPhoto {
     let copy = UUID()
     let bytes = Self.bytes + Data(String(number).utf8)
@@ -539,7 +752,7 @@ struct RecordPickSaveTests: RecordReviewFixture {
     let position: CapturePosition? =
       withPosition
       ? .init(
-        point: .init(lat: 1, lon: 2, accuracyM: nil), measuredAtMs: nil, source: .photo,
+        point: .init(lat: latitude, lon: 2, accuracyM: nil), measuredAtMs: nil, source: .photo,
         reduced: false)
       : nil
     return .init(
@@ -551,7 +764,52 @@ struct RecordPickSaveTests: RecordReviewFixture {
             sha256: digest, byteCount: bytes.count, mediaType: "image/jpeg", pixelWidth: 8,
             pixelHeight: 6, orientation: 1),
           originalSHA256: digest, originalType: "image/jpeg", atMs: atMs,
-          offsetMinutes: atMs == nil ? nil : offset, wallTime: wall, position: position)))
+          offsetMinutes: atMs == nil ? nil : offset, wallTime: wall, position: position,
+          region: region)))
+  }
+
+  private func namedPage(_ database: SQLiteAccountDatabase, editedName: String? = "Renamed dish")
+    throws -> RecordPickDraftPayload
+  {
+    let files = try files(database)
+    var first = try photo(1, atMs: fixtureTime, in: files)
+    first.name = " First dish "
+    var second = try photo(2, atMs: fixtureTime, in: files, withPosition: true)
+    second.name = "Second dish"
+    var draft = plus([first, second])
+    draft.meals[0].selectedPlace = .newShop(id: try rid(), name: "Fixture shop")
+    draft.groups = [
+      .init(
+        copyIDs: [first.copyID, second.copyID], nameSourceCopyID: second.copyID,
+        selectedName: second.name, editedName: editedName)
+    ]
+    return draft
+  }
+
+  private struct PageWire {
+    let kind: String
+    let body: SyncRecordBody
+  }
+
+  private func pageWires(_ database: SQLiteAccountDatabase, _ result: RecordPickCompletion)
+    throws -> [PageWire]
+  {
+    let group = result.saveGroup.recordKey
+    let manifest = try manifests(database).read(group)
+    #expect(Set(manifest.photos.map(\.photoID)) == Set(result.items.map(\.photoID)))
+    return try database.queue.read { db in
+      let rows = try Row.fetchAll(
+        db,
+        sql: "SELECT kind, op, body FROM outbox WHERE save_group = ? ORDER BY enqueued_at, rowid",
+        arguments: [group])
+      #expect(manifest.operations == rows.map { $0["body"] as Data })
+      return try rows.map { row in
+        PageWire(
+          kind: row["kind"],
+          body: try SyncRecordBody(
+            kind: row["kind"], op: row["op"], body: row["body"], owner: owner.recordKey))
+      }
+    }
   }
 
   private func newMeal(_ photos: [RecordPickedPhoto]) -> RecordPickDraftPayload.Meal {
@@ -611,6 +869,7 @@ struct RecordPickSaveTests: RecordReviewFixture {
       for table in [
         "meals", "items", "photos", "item_photos", "memberships", "item_locations",
         "photo_sources", "local_photos", "outbox", "outbox_items", "usage_events",
+        "shops", "place_decisions", "item_edits", "arrangements", "arranged_items",
       ] {
         #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") == 0)
       }

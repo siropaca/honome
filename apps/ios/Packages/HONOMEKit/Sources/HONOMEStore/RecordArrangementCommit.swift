@@ -273,15 +273,7 @@ extension RecordStore {
       count = linked.count
     }
 
-    let bytes = try APICodec.encoder().encode(body)
-    try projectArrangement(db, operation: body.validateArrangement(), raw: bytes, madeHere: true)
-    do {
-      try enqueue(
-        db, bytes: bytes, op: op, kind: "arrange", save: nil, meal: mealID.recordKey,
-        atMs: atMs, items: linked, timingAtMs: atMs)
-    } catch RecordStoreError.invalidSave where bytes.count > RecordLimits.operationBytes {
-      throw RecordEditError.operationTooLarge
-    }
+    try writeArrangement(db, body: body, meal: mealID.recordKey, items: linked, atMs: atMs)
 
     try additionalWrites(
       db,
@@ -297,6 +289,21 @@ extension RecordStore {
       resultItem = itemID
     }
     return .saved(.init(mealID: mealID, itemID: resultItem, itemCount: count))
+  }
+
+  func writeArrangement(
+    _ db: Database, body: ArrangeRecordBody, meal: String, items: [String], atMs: Int64,
+    saveGroup: String? = nil
+  ) throws {
+    let bytes = try APICodec.encoder().encode(body)
+    guard bytes.count <= RecordLimits.operationBytes else {
+      throw RecordEditError.operationTooLarge
+    }
+    let operation = try body.validateArrangement()
+    try projectArrangement(db, operation: operation, raw: bytes, madeHere: true)
+    try enqueue(
+      db, bytes: bytes, op: operation.op, kind: "arrange", save: nil, meal: meal,
+      atMs: atMs, items: items, timingAtMs: atMs, saveGroup: saveGroup)
   }
 
   private func arrangementMeal(_ db: Database, id: UUID) throws -> RecordArrangementMeal {

@@ -154,13 +154,13 @@ extension RecordStore {
   /// Writes the immutable UTF-8 body and its local projection using the same field values.
   func writeItemEdit(
     _ db: Database, item: String, edit: ItemEdit, atMs: Int64, offsetMinutes: Int,
-    pairOp: String? = nil
+    pairOp: String? = nil, saveGroup: String? = nil
   ) throws {
     let encoded = try encodeItemEdit(
       db, item: item, edit: edit, offsetMinutes: offsetMinutes, pairOp: pairOp)
     try enqueue(
       db, bytes: encoded.bytes, op: edit.op, kind: encoded.body.kind, save: nil, meal: nil,
-      atMs: atMs, items: [item])
+      atMs: atMs, items: [item], saveGroup: saveGroup)
     try projectItemEdit(db, encoded.body, local: true)
   }
 
@@ -420,7 +420,7 @@ extension RecordStore {
 }
 
 /// Swift's string equality folds canonical equivalents. The stored text preserves code points.
-private func sameItemText(_ lhs: String?, _ rhs: String?) -> Bool {
+func sameItemText(_ lhs: String?, _ rhs: String?) -> Bool {
   guard let lhs, let rhs else { return lhs == nil && rhs == nil }
   return lhs.utf8.elementsEqual(rhs.utf8)
 }

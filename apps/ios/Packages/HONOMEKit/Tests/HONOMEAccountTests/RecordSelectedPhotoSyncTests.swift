@@ -9,6 +9,94 @@
   @testable import HONOMEStore
 
   extension RecordSyncLocalTests {
+    @Test func pickedPageRoundTripsGroupNamesAndPlace() async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-" + UUID().recordKey
+      let left = try await device(root: root.appending(path: "left"), subject: subject, api: client)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client)
+      let originals = try [41, 53].map { try selectedPNG(tone: $0) }
+      let at = recordMilliseconds(.now)
+      let names = ["First dish", "Second dish"]
+      let photos = try await left.storage.access { store in
+        let files = PickedPhotoFiles(root: store.root, owner: store.ownerID)
+        try DurableRecordFiles.directory(files.directory)
+        return try originals.enumerated().map { index, bytes in
+          let copy = UUID()
+          let image = try #require(RecordImageFile(bytes))
+          try bytes.write(to: files.original(copy))
+          let hash = OriginalPhoto.digest(bytes)
+          return RecordPickedPhoto(
+            copyID: copy, libraryID: nil, selectionNumber: index, selectedTimeZone: "GMT",
+            name: names[index],
+            state: .ready(
+              .init(
+                original: .init(
+                  sha256: hash, byteCount: bytes.count, mediaType: "image/png",
+                  pixelWidth: image.pixelWidth, pixelHeight: image.pixelHeight,
+                  orientation: image.orientation),
+                originalSHA256: hash, originalType: "image/png", atMs: nil, offsetMinutes: nil,
+                wallTime: nil, position: nil)))
+        }
+      }
+      let copies = photos.map(\.copyID)
+      let draft = RecordPickDraftPayload(
+        openedAt: at, offsetMinutes: 0, entry: .plus, photos: photos,
+        meals: [
+          .init(
+            destination: .new(draftID: UUID()), assignments: copies.map { .init(copyID: $0) },
+            selectedPlace: .home)
+        ],
+        groups: [
+          .init(
+            copyIDs: copies, nameSourceCopyID: copies[1], selectedName: names[1],
+            editedName: "Renamed dish")
+        ])
+      let revision = try await left.storage.updatePickDraft(
+        draft, expectedRevision: 0, updatedAt: at)
+      let result = try await left.storage.completePickDraft(
+        expectedRevision: revision, atMs: at, offsetMinutes: 0)
+      guard case .saved(let saved) = result, let lead = saved.items.first else {
+        Issue.record("Expected to save the selected page")
+        return
+      }
+      let wires = try await left.storage.access { store in
+        try RecordSaveFiles(root: store.root, owner: store.owner).read(saved.saveGroup.recordKey)
+          .operations
+      }
+      #expect(wires.count == 5)
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      let received = try await right.storage.read { db, owner in
+        try Data.fetchAll(db, sql: "SELECT raw FROM inbox WHERE account_id = ?", arguments: [owner])
+      }
+      #expect(Set(wires).isSubset(of: Set(received)))
+      #expect(try await left.storage.syncStatus().unsentCount == 0)
+      let meal = try #require(try await right.storage.mealSnapshot(id: lead.mealID))
+      #expect(meal.place.selection == .home)
+      #expect(meal.items.count == 1)
+      let dish = try #require(meal.items.first)
+      #expect(dish.name == "Renamed dish")
+      #expect(dish.photos.map(\.photoID) == saved.items.map(\.photoID))
+      for (photo, bytes) in zip(dish.photos, originals) {
+        let file = try await right.storage.syncOriginalURL(photoID: photo.photoID)
+        #expect(try Data(contentsOf: file) == bytes)
+      }
+      let apart = try await right.storage.commitArrangement(
+        from: .init(meal), action: .apart(itemID: dish.id), atMs: recordMilliseconds(.now))
+      guard case .saved = apart else {
+        Issue.record("Expected to separate the received dish, got \(apart)")
+        return
+      }
+      try await right.sync.settleFixtureUploads()
+      try await left.sync.settleFixtureUploads()
+      let separated = try #require(try await left.storage.mealSnapshot(id: meal.id))
+      #expect(separated.items.map(\.id) == saved.items.map(\.itemID))
+      #expect(separated.items.map(\.name) == ["Renamed dish", names[1]])
+    }
+
     private enum SelectedKind: CaseIterable {
       case pick, attach
     }
