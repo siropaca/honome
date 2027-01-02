@@ -47,7 +47,7 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
   public struct Photo: Hashable, Sendable {
     public let id: UUID
     public let itemID: UUID
-    public let atMs: Int64
+    public let itemAtMs: Int64
     public let isInCameraRoll: Bool
   }
 
@@ -73,11 +73,11 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
     public let photo: Photo?
 
     fileprivate var order: (Int64, String) {
-      (photo?.atMs ?? item.atMs, (photo?.itemID ?? item.id).recordKey)
+      (photo?.itemAtMs ?? item.atMs, (photo?.itemID ?? item.id).recordKey)
     }
   }
 
-  /// Previews in capture order, interleaving the photos of grouped dishes with the other dishes.
+  /// Previews in item order, interleaving the photos of grouped dishes with the other dishes.
   public var previews: [Preview] {
     items.flatMap { item in
       item.photos.isEmpty
@@ -261,7 +261,7 @@ extension RecordStore {
         """, arguments: [originals, owner])
     return .init(
       target: target, mealID: mealID,
-      items: try removalItems(db, selected: selected, keys: originals),
+      items: removalItems(selected),
       allItemsKnown: try allMealItemsKnown(db, meals: sources),
       mealItemIDs: Set(views.map(\.id)), sourceMeals: sources,
       mealMemos: Dictionary(uniqueKeysWithValues: sourceMemos),
@@ -318,36 +318,16 @@ extension RecordStore {
         """, arguments: [owner, meal, owner, meal, !hasEpoch, owner, meal]) == true
   }
 
-  private func removalItems(_ db: Database, selected: [RecordItemView], keys: String) throws
-    -> [RecordRemovalConfirmation.Item]
-  {
-    let photos = try Row.fetchAll(
-      db,
-      sql: """
-        SELECT p.item_id, p.photo_id, i.at, EXISTS (
-          SELECT 1 FROM roll_jobs j WHERE j.account_id = p.account_id AND j.photo_id = p.photo_id
-            AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written'
-            AND j.local_id <> '' AND j.uncertain = 0
-        ) AS in_camera_roll
-        FROM json_each(?) originals
-        CROSS JOIN item_photos p ON p.account_id = ? AND p.item_id = originals.value
-        JOIN items i USING (account_id, item_id)
-        ORDER BY p.ordinal
-        """, arguments: [keys, owner]
-    )
-    let photosByItem = Dictionary(grouping: photos, by: { $0["item_id"] as String })
-    return selected.map { view in
-      let originals = view.arrangementOriginals
-      let linked = originals.flatMap { original in
-        (photosByItem[original.recordKey] ?? []).compactMap {
-          row -> RecordRemovalConfirmation.Photo? in
-          guard let id = UUID(uuidString: row["photo_id"]) else { return nil }
-          return .init(
-            id: id, itemID: original, atMs: row["at"], isInCameraRoll: row["in_camera_roll"])
-        }
+  private func removalItems(_ selected: [RecordItemView]) -> [RecordRemovalConfirmation.Item] {
+    selected.map { view in
+      let linked = view.photos.map {
+        RecordRemovalConfirmation.Photo(
+          id: $0.photoID, itemID: $0.itemID, itemAtMs: $0.itemAtMs,
+          isInCameraRoll: $0.isInCameraRoll)
       }
       return .init(
-        id: view.id, name: view.name, atMs: view.atMs, photos: linked, memberIDs: originals,
+        id: view.id, name: view.name, atMs: view.atMs, photos: linked,
+        memberIDs: view.arrangementOriginals,
         writtenWithoutPhotoCount: view.writtenMembersWithoutPhoto.count, pairOp: view.pairOp,
         writtenMemberNames: view.writtenMemberNames)
     }
@@ -429,9 +409,10 @@ extension RecordStore {
     }
     let op = try UUID.recordID(atMs: atMs).recordKey
     let now = recordDate(atMs)
+    let creationPhoto = try creationPhotoToRemove(db, item: key, retired: retired)
     let body = RemoveRecordBody(
       owner: owner, op: op, changedAt: now, itemId: key, removedAt: now,
-      photoId: retired.first?.recordKey, leadId: lead == item ? nil : lead.recordKey)
+      photoId: creationPhoto, leadId: lead == item ? nil : lead.recordKey)
     try db.execute(
       sql: """
         INSERT INTO removed_items (account_id, item_id, op, removed_at, photo_id) VALUES (?, ?, ?, ?, ?)
@@ -460,6 +441,26 @@ extension RecordStore {
       }
     }
     work.photos.append(contentsOf: retired)
+  }
+
+  /// A written item's removal names the item alone, even if attachments have arrived.
+  func creationPhotoForRemoval(_ db: Database, item: String) throws -> String? {
+    try String.fetchOne(
+      db,
+      sql: """
+        SELECT p.photo_id FROM item_photos p JOIN items i USING (account_id, item_id, save_id)
+        WHERE p.account_id = ? AND p.item_id = ? AND i.method <> 'written'
+        ORDER BY p.ordinal LIMIT 1
+        """, arguments: [owner, item])
+  }
+
+  private func creationPhotoToRemove(_ db: Database, item: String, retired: [UUID]) throws
+    -> String?
+  {
+    guard let photo = try creationPhotoForRemoval(db, item: item),
+      let id = UUID(uuidString: photo), retired.contains(id)
+    else { return nil }
+    return photo
   }
 
   private func finishRemoval(_ work: RemovedItemWork) {
@@ -519,7 +520,7 @@ extension RecordStore {
         SELECT b.op, b.paired_place_id, b.attempts, b.accepted_seq
         FROM outbox b JOIN outbox_items x USING (account_id, op)
         WHERE b.account_id = ? AND x.item_id = ?
-          AND b.kind IN (\(Self.itemCreationKindsSQL), 'locate', 'roll', 'edit')
+          AND b.kind IN (\(Self.itemCreationKindsSQL), 'attach', 'locate', 'roll', 'edit')
         """, arguments: [owner, item])
     for row in pending {
       if let placeID: String = row["paired_place_id"],
@@ -650,7 +651,7 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE inbox SET \(redact), suppressed_item_id = ?
-        WHERE account_id = ? AND item_id = ? AND kind IN (\(Self.itemCreationKindsSQL), 'locate', 'edit')
+        WHERE account_id = ? AND item_id = ? AND kind IN (\(Self.itemCreationKindsSQL), 'attach', 'locate', 'edit')
         """, arguments: [item, owner, item])
     try dropRetainedRemovedItemText(db, item: item)
     for photo in photos {

@@ -70,7 +70,7 @@ public enum RecordMealPlace: Equatable, Sendable {
 public struct RecordItemPhotoView: Equatable, Sendable {
   public let itemID: UUID
   public let photoID: UUID
-  public let atMs: Int64
+  public let itemAtMs: Int64
   public let pixelWidth: Int?
   public let pixelHeight: Int?
   public let orientation: Int?
@@ -131,7 +131,6 @@ public struct RecordItemView: Equatable, Sendable {
   public var photoID: UUID? { photos.first?.photoID }
   public var originalRevision: Int64? { photos.first?.originalRevision }
   public var hasReadablePhoto: Bool { photos.first?.hasReadablePhoto ?? false }
-  public var isInCameraRoll: Bool { photos.first?.isInCameraRoll ?? false }
   public var name: String? { editFields.name.value }
   public var memo: String? { editFields.memo.value }
   public var feeling: Feeling? { editFields.feeling.value }
@@ -252,7 +251,7 @@ extension RecordStore {
   static let groupFaces = """
     LEFT JOIN item_photos face ON face.rowid = coalesce(
       (SELECT p.rowid FROM item_photos p
-        WHERE p.account_id = i.account_id AND p.item_id = i.item_id ORDER BY p.ordinal LIMIT 1),
+        WHERE p.account_id = i.account_id AND p.item_id = i.item_id ORDER BY \(recordPhotoOrder(link: "p")) LIMIT 1),
       CASE WHEN a.lead_id = i.item_id AND a.pair_op IS NOT NULL THEN (
         SELECT p.rowid FROM arranged_items member
         JOIN items source USING (account_id, item_id)
@@ -262,7 +261,7 @@ extension RecordStore {
             WHERE m.account_id = member.account_id AND m.item_id = member.item_id)
           AND NOT EXISTS (SELECT 1 FROM removed_items r
             WHERE r.account_id = member.account_id AND r.item_id = member.item_id)
-        ORDER BY source.at, source.item_id, p.ordinal LIMIT 1
+        ORDER BY \(recordPhotoOrder(item: "source", link: "p")) LIMIT 1
       ) END)
     """
 
@@ -295,9 +294,8 @@ extension RecordStore {
   private static let itemPhotoColumns = """
     p.photo_id, f.pixel_w, f.pixel_h, f.orientation,
     o.publication_version, o.state AS original_state,
-    EXISTS (SELECT 1 FROM roll_jobs j WHERE j.account_id = i.account_id AND j.photo_id = p.photo_id
-      AND j.install_id = (SELECT install_id FROM install WHERE id = 1) AND j.state = 'written')
-      AS in_camera_roll
+    (\(cameraRollAssetID(photo: "p", install: "(SELECT install_id FROM install WHERE id = 1)")))
+      IS NOT NULL AS in_camera_roll
     """
 
   private static let itemPhotoJoins = """
@@ -316,7 +314,7 @@ extension RecordStore {
     let hasReadablePhoto =
       (row["original_state"] as String?) == "available" || hasReadableSyncPreview(photoID)
     return .init(
-      itemID: itemID, photoID: photoID, atMs: row["at"],
+      itemID: itemID, photoID: photoID, itemAtMs: row["at"],
       pixelWidth: pixelWidth, pixelHeight: pixelHeight, orientation: orientation,
       originalRevision: row["publication_version"],
       hasReadablePhoto: hasReadablePhoto,
@@ -347,7 +345,7 @@ extension RecordStore {
           SELECT 1 FROM memberships m WHERE m.account_id = i.account_id AND m.item_id = i.item_id
         ) AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
-        ) ORDER BY i.at, i.item_id, p.ordinal
+        ) ORDER BY \(Self.recordPhotoOrder(item: "i", link: "p"))
         """, arguments: ["leads": arrangementKeys(leads), "owner": owner])
     var parts: [String: RecordItemParts] = [:]
     while let row = try rows.next() {

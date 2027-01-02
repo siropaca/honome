@@ -4,9 +4,11 @@ import HONOMEAPI
 
 /// The identities and photo metadata shared by the operations that carry an original.
 struct PhotoRecord {
-  enum Kind: String {
+  enum Kind: String, CaseIterable {
     case save, pick, attach
   }
+
+  static let kindsSQL = Kind.allCases.map { "'\($0.rawValue)'" }.joined(separator: ", ")
 
   let kind: Kind
   let op: String
@@ -43,6 +45,15 @@ struct PhotoRecord {
   }
 }
 
+protocol SelectedPhotoSource {
+  var localId: String? { get }
+  var originalSha256: String? { get }
+  var originalType: String? { get }
+}
+
+extension PickRecordBodySource: SelectedPhotoSource {}
+extension AttachRecordBodySource: SelectedPhotoSource {}
+
 protocol RecordPhotoFields {
   associatedtype Clock: RawRepresentable where Clock.RawValue == String
   associatedtype MediaType: RawRepresentable where MediaType.RawValue == String
@@ -73,13 +84,21 @@ extension AttachRecordBodyPhoto: RecordPhotoFields {
 }
 
 extension RecordStore {
+  /// Ignores the fallback sort key when the photo has no known instant.
+  static func photoCapturedAt(_ photo: String) -> String {
+    """
+    CASE WHEN \(photo).clock_source <> 'unknown'
+      AND (\(photo).clock_source <> 'exif' OR \(photo).offset_min IS NOT NULL)
+    THEN \(photo).at END
+    """
+  }
+
   /// Reads the photo's own instant, excluding the item time stored as a sort key.
   func photoCapturedAt(_ db: Database, photo: String) throws -> Date? {
     try Int64.fetchOne(
       db,
       sql: """
-        SELECT at FROM photos WHERE account_id = ? AND photo_id = ?
-          AND clock_source <> 'unknown' AND (clock_source <> 'exif' OR offset_min IS NOT NULL)
+        SELECT \(Self.photoCapturedAt("f")) FROM photos f WHERE account_id = ? AND photo_id = ?
         """, arguments: [owner, photo]
     ).map(recordDate)
   }

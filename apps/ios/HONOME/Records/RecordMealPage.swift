@@ -90,9 +90,11 @@ struct RecordMealPage: View {
       .overlay {
         if let enlargement {
           let latest = prints.first { $0.id == enlargement.print.id }
+          let print = latest ?? enlargement.print
+          let seed = print.photoID == enlargement.print.photoID ? enlargement.image : nil
           RecordMealViewer(
-            print: latest ?? enlargement.print, seed: enlargement.image,
-            source: enlargement.image == nil ? nil : enlargement.frame,
+            print: print, seed: seed,
+            source: seed == nil ? nil : enlargement.frame,
             returnFrame: { latest.flatMap { visibleFrames.rectangles[$0.id] } },
             removed: model.closed || latest == nil || latest?.photoWait?.unavailable == true,
             close: {
@@ -151,6 +153,7 @@ extension RecordMealPrint {
       photoAbsent: item.isWrittenWithoutPhoto)
     feeling = item.feelingAnswer
     isGrouped = item.isGrouped
+    gallery = Self.gallery(for: item, band: band)
   }
 
   /// Creates a print and defers its photo read until the print is drawn.
@@ -412,6 +415,7 @@ struct RecordMealViewer: View {
   private var selectedPrint: RecordMealPrint {
     print.gallery.first { $0.id == selectedPhotoID } ?? print
   }
+  private var selectedGalleryID: UUID { selectedPrint.photoID ?? selectedPrint.id }
   private var selectedSeed: CGImage? { selectedPhotoID == nil ? seed : selectedPrint.image }
   @State private var gesture = RecordPhotoGesture()
   @GestureState private var touchingPhoto = false
@@ -424,7 +428,7 @@ struct RecordMealViewer: View {
   /// Retains the viewer until its photo reaches the grid or fades out.
   private func dismiss() {
     guard !closing else { return }
-    let canReturn = selectedPrint.id == print.id || print.gallerySelected != nil
+    let canReturn = selectedGalleryID == (print.photoID ?? print.id) || print.gallerySelected != nil
     closingFrame = removed || !canReturn ? nil : returnFrame()
     closing = true
     withAnimation(
@@ -512,14 +516,15 @@ struct RecordMealViewer: View {
               ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                   RecordPhotoThumbs(
-                    photos: print.gallery, selected: selectedPrint.id,
+                    photos: print.gallery, selected: selectedGalleryID,
                     identifierPrefix: "record.viewer.photoThumb",
                     select: { index in
-                      guard selectedPrint.id != print.gallery[index].id else { return }
+                      let entry = print.gallery[index]
+                      guard selectedGalleryID != (entry.photoID ?? entry.id) else { return }
                       gesture = RecordPhotoGesture()
                       photoSize = nil
-                      selectedPhotoID = print.gallery[index].id
-                      print.gallerySelected?(print.gallery[index].id)
+                      selectedPhotoID = entry.id
+                      print.gallerySelected?(entry.id)
                     }
                   )
                   .padding(thumbnailInset)
@@ -527,7 +532,7 @@ struct RecordMealViewer: View {
                     minWidth: max(0, size.width - (hasBand ? RailPlace.width : 0)))
                 }
                 .scrollIndicators(.hidden)
-                .onChange(of: selectedPrint.id, initial: true) { _, id in
+                .onChange(of: selectedGalleryID, initial: true) { _, id in
                   proxy.scrollTo(id, anchor: .center)
                 }
               }

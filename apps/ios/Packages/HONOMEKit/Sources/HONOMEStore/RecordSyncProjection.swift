@@ -20,6 +20,8 @@ extension RecordStore {
       try receiveSyncSave(db, value, atMs: atMs, batch: batch)
     case .pick(let value):
       try receiveSyncPick(db, value, atMs: atMs, batch: batch)
+    case .attach(let value):
+      try receiveSyncAttach(db, value, seq: seq)
     case .write(let value, let name):
       try receiveSyncWrite(db, value, name: name, atMs: atMs, batch: batch)
     case .edit(let value):
@@ -198,8 +200,67 @@ extension RecordStore {
     try projectAwaitingSyncPhoto(db, record, itemAt: value.item.at)
   }
 
+  /// Links the photo to its original item even when the item is displayed in a group.
+  func receiveSyncAttach(_ db: Database, _ value: AttachRecordBody, seq: Int) throws {
+    let record = PhotoRecord(value)
+    let item = record.itemID
+    if try isSyncRemoved(db, item: item) {
+      try purgeRemovedInbox(db, item: item, photos: [])
+      return
+    }
+    guard
+      let itemAt = try Int64.fetchOne(
+        db,
+        sql: """
+          SELECT i.at FROM items i JOIN memberships USING (account_id, item_id, save_id)
+          WHERE i.account_id = ? AND i.item_id = ?
+          """, arguments: [owner, item])
+    else { throw RecordSyncError.missingDependency }
+    try validateReceivedPhoto(db, record)
+    let photo = record.photo.photoId
+    let prior = try Row.fetchOne(
+      db, sql: "SELECT item_id, save_id FROM item_photos WHERE account_id = ? AND photo_id = ?",
+      arguments: [owner, photo])
+    if let prior {
+      guard prior["item_id"] as String == item, prior["save_id"] as String == record.saveID
+      else { throw RecordSyncError.invalidBody }
+    } else {
+      let next =
+        try Int.fetchOne(
+          db,
+          sql:
+            "SELECT coalesce(max(ordinal) + 1, 0) FROM item_photos WHERE account_id = ? AND item_id = ?",
+          arguments: [owner, item]) ?? 0
+      try insertRecordPhoto(db, record, ordinal: next, itemAt: recordDate(itemAt))
+      try insertPickedPhotoSource(db, record, source: value.source)
+      try insertAttachedPhotoLocation(db, photo: photo, value.photoLocation)
+    }
+    try orderAttachedPhotos(db, record: record, seq: seq)
+    try projectAwaitingSyncPhoto(db, record, itemAt: recordDate(itemAt))
+  }
+
+  private func insertAttachedPhotoLocation(
+    _ db: Database, photo: String, _ location: AttachRecordBodyPhotoLocation
+  ) throws {
+    let position = location.position
+    let region = location.region
+    try db.execute(
+      sql: """
+        INSERT INTO photo_locations (account_id, photo_id, state, lat, lon, accuracy_m,
+          measured_at, reduced, dataset_year, area_code, level, original_name, label,
+          dictionary_version, resolved_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, photo, location.state.rawValue, position?.lat, position?.lon, position?.accuracyM,
+        position?.measuredAt.map(recordMilliseconds), position?.reduced, region?.datasetYear,
+        region?.areaCode, region?.level.rawValue, region?.originalName, region?.label,
+        region?.dictionaryVersion, location.resolvedAt.map(recordMilliseconds),
+      ])
+  }
+
   private func insertPickedPhotoSource(
-    _ db: Database, _ record: PhotoRecord, source: PickRecordBodySource
+    _ db: Database, _ record: PhotoRecord, source: some SelectedPhotoSource
   ) throws {
     try db.execute(
       sql: """
@@ -405,7 +466,7 @@ extension RecordStore {
         sql: """
           SELECT r.item_id FROM inbox i JOIN removed_items r
             ON r.account_id = i.account_id AND r.item_id = i.suppressed_item_id
-          WHERE i.account_id = ? AND i.op = ? AND i.kind = 'save'
+          WHERE i.account_id = ? AND i.op = ? AND i.kind IN (\(PhotoRecord.kindsSQL))
           UNION ALL SELECT item_id FROM removed_items WHERE account_id = ? AND photo_id = ?
           LIMIT 1
           """, arguments: [owner, value.saveId, owner, value.photoId])
@@ -475,6 +536,7 @@ extension RecordStore {
     let saved = try String.fetchOne(
       db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
       arguments: [owner, item])
+    let creationPhoto = try creationPhotoForRemoval(db, item: item)
     let keys = try String.fetchAll(
       db,
       sql: """
@@ -504,7 +566,8 @@ extension RecordStore {
         """,
       arguments: [
         owner, item, value.op, recordMilliseconds(value.removedAt), confirmed ? now : nil,
-        retired.first?.recordKey ?? value.photoId,
+        value.photoId
+          ?? creationPhoto.flatMap { key in retired.contains { $0.recordKey == key } ? key : nil },
       ])
     if confirmed {
       try dropRetainedRemovedDependencies(db, item: item)

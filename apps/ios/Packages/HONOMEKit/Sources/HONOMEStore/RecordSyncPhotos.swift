@@ -42,7 +42,7 @@ extension RecordStorage {
               AND (NOT :limited OR f.photo_id IN (SELECT value FROM json_each(:wanted)))
               AND (l.state IN ('awaiting', 'corrupt') OR
                 (l.state = 'evicted' AND f.photo_id IN (SELECT value FROM json_each(:wanted))))
-            ORDER BY f.at DESC, f.photo_id DESC
+            ORDER BY \(RecordStore.photoCapturedAt("f")) DESC, f.photo_id DESC
             """, arguments: ["owner": owner, "limited": requestedOnly, "wanted": wanted]
         ).compactMap { try store.syncPhoto(db, id: $0) }
       }

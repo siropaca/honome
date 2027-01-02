@@ -221,6 +221,267 @@ struct RecordPickReceiveTests: RecordReviewFixture {
     }
   }
 
+  @Test(arguments: [false, true])
+  func attachmentConvergesWithWritePairAndRemoval(removed: Bool) async throws {
+    let written = try written()
+    let meal = try uuid(written.membership.mealId)
+    let companion = try picked(
+      op: rid(fixtureTime + 1).recordKey, meal: meal.recordKey, chosen: true)
+    let attach = try attachment(to: written.item.itemId)
+    let pair = try PairArrangeRecordBody(
+      owner: written.owner, op: rid(fixtureTime + 2).recordKey, changedAt: time,
+      from: meal.recordKey, itemId: written.item.itemId,
+      items: [written.item.itemId, companion.item.itemId], nameOp: nil, feelingOp: nil)
+    let removal = try RemoveRecordBody(
+      owner: written.owner, op: rid(fixtureTime + 3).recordKey, changedAt: time,
+      itemId: written.item.itemId, removedAt: time, photoId: nil)
+    let changes =
+      try [
+        entry(written, op: written.op, kind: written.kind, seq: 0),
+        entry(attach, op: attach.op, kind: attach.kind, seq: 0),
+        entry(pair, op: pair.op, kind: pair.kind, seq: 0),
+      ] + (removed ? [entry(removal, op: removal.op, kind: removal.kind, seq: 0)] : [])
+    let first = try entry(companion, op: companion.op, kind: companion.kind, seq: 1)
+    for order in permutations(changes) {
+      let storage = try openStorage()
+      let high = order.count + 1
+      try await begin(storage, high: high)
+      try await receive(storage, [first], high: high)
+      for (offset, change) in order.enumerated() {
+        try await receive(
+          storage,
+          [
+            .init(
+              seq: offset + 2, op: change.op, kind: change.kind, body: change.body,
+              digest: change.digest)
+          ],
+          high: high)
+      }
+
+      let request = req(fixtureTime + 4, sheet: meal)
+      let snapshot = try await storage.arrangementPresentation(request)
+      let item = try #require(snapshot.review?.items.first)
+      let companionID = try uuid(companion.photo.photoId)
+      let expected = removed ? [companionID] : [try uuid(attach.photo.photoId), companionID]
+      #expect(snapshot.review?.items.count == 1)
+      #expect(item.photos.map(\.photoID) == expected)
+      #expect(item.members.count == (removed ? 1 : 2))
+      #expect(snapshot.review?.appearances.first?.photo?.photoID == expected.first)
+      #expect(snapshot.band.sheet?.items.first?.photos.map(\.photoID) == expected)
+      #expect(snapshot.days.days.flatMap(\.meals).flatMap(\.items).first?.photoID == expected.first)
+      try await storage.access { store in
+        try store.read { (db, _) throws -> Void in
+          #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM inbox WHERE applied = 0") == 0)
+          #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM item_photos") == expected.count)
+          #expect(
+            try Int.fetchOne(db, sql: "SELECT count(*) FROM photo_locations") == (removed ? 0 : 1))
+          let raw = try Data.fetchOne(
+            db, sql: "SELECT raw FROM inbox WHERE op = ?", arguments: [attach.op])
+          #expect((raw == nil) == removed)
+          guard !removed else { return }
+          #expect(item.atMs == recordMilliseconds(written.item.at))
+          #expect(item.position == nil)
+          #expect(try store.photoCapturedAt(db, photo: attach.photo.photoId) == nil)
+          #expect(
+            try Double.fetchOne(db, sql: "SELECT lat FROM photo_locations")
+              == attach.photoLocation.position?.lat)
+          #expect(
+            try String.fetchOne(
+              db, sql: "SELECT save_id FROM item_photos WHERE photo_id = ?",
+              arguments: [attach.photo.photoId]) == attach.op)
+        }
+      }
+    }
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func twoAttachmentsOrderByServerSequenceAndMatchOwnReceipt(
+    receiptFirst: Bool, recordFirst: Bool
+  ) async throws {
+    let storage = try openStorage()
+    let written = try written()
+    let item = written.item.itemId
+    let meal = try uuid(written.membership.mealId)
+    let localInstall = try await storage.read { db, _ in
+      try #require(try String.fetchOne(db, sql: "SELECT install_id FROM install"))
+    }
+    let local = try attachment(to: item, source: localInstall, localID: "selected-asset")
+    let remote = try attachment(to: item, source: sourceInstall, localID: "other-asset")
+    let first = try entry(remote, op: remote.op, kind: remote.kind, seq: 2)
+    let second = try entry(local, op: local.op, kind: local.kind, seq: 3)
+    let body = try #require(second.body)
+    let digest = try #require(second.digest)
+    try await begin(storage, high: 3)
+    try await receive(
+      storage, [entry(written, op: written.op, kind: written.kind, seq: 1)], high: 3)
+    try await storage.access { store in
+      try store.write { db, owner in
+        try store.receiveSyncAttach(db, local, seq: second.seq)
+        try store.enqueue(
+          db, bytes: Data(body.utf8), op: second.op, kind: second.kind, save: local.op,
+          meal: meal.recordKey, atMs: fixtureTime, items: [item])
+        if !recordFirst {
+          try db.execute(
+            sql: "UPDATE outbox SET repair = 1 WHERE account_id = ? AND op = ?",
+            arguments: [owner, local.op])
+        }
+      }
+    }
+
+    if !receiptFirst { try await receive(storage, [first], high: 3) }
+    try await storage.acceptSyncCommit(
+      .init(
+        owner: local.owner, epoch: epoch, high: 3,
+        results: [
+          .init(
+            op: local.op, result: .committed,
+            entry: .init(seq: 3, op: local.op, kind: local.kind, body: body, digest: digest),
+            photoId: nil)
+        ]),
+      request: .init(
+        owner: local.owner, epoch: epoch, recordFirst: recordFirst,
+        operations: [.init(op: local.op, kind: .attach, body: body, digest: digest)]),
+      atMs: fixtureTime)
+    #expect(try await storage.syncPosition().cursor == (receiptFirst ? 1 : 2))
+    let receipt = try await storage.read { db, _ in
+      try String.fetchOne(db, sql: "SELECT kind FROM inbox WHERE seq = 3")
+    }
+    #expect(receipt == "attach")
+    if receiptFirst { try await receive(storage, [first], high: 3) }
+    let wrong = RecordsChangesResponseEntriesItem(
+      seq: 3, op: local.op, kind: "pick", body: body, digest: digest)
+    await #expect(throws: RecordSyncError.reset(epoch)) {
+      try await receive(storage, [wrong], high: 3)
+    }
+    try await receive(storage, [second], high: 3)
+
+    let review = try #require(try await storage.mealSnapshot(id: meal))
+    let dish = try #require(review.items.first)
+    let expected = try [uuid(remote.photo.photoId), uuid(local.photo.photoId)]
+    #expect(dish.photos.map(\.photoID) == expected)
+    #expect(dish.photos.map(\.isInCameraRoll) == [false, true])
+    #expect(!dish.isGrouped)
+    let library = Library(.notDetermined)
+    let roll = try await RecordCameraRoll.current(storage: storage, library: library)
+    #expect(try await roll.add(photoID: expected[0], intent: .automatic) == .unavailable)
+    #expect(
+      try await roll.add(photoID: expected[1], intent: .automatic)
+        == .written(localID: "selected-asset"))
+    #expect(await library.n == 0)
+
+    // Results reference the photo operation even when both photos have the same item.
+    let rollEntries = try [remote, local].enumerated().map { index, attached in
+      let roll = try RollRecordBody(
+        owner: attached.owner, op: rid(fixtureTime + 4).recordKey, changedAt: time,
+        photoId: attached.photo.photoId, saveId: attached.op, installId: sourceInstall,
+        state: index == 0 ? .written : .denied, localId: index == 0 ? "result-asset" : nil,
+        cloudId: nil, finishedAt: time)
+      return try entry(roll, op: roll.op, kind: roll.kind, seq: index + 4)
+    }
+    try await begin(storage, high: 5)
+    try await receive(storage, rollEntries, high: 5)
+    try await storage.finishSyncRead(through: 5, atMs: fixtureTime)
+    try await storage.read { (db, _) throws -> Void in
+      let rows = try Row.fetchAll(
+        db,
+        sql:
+          "SELECT r.save_id, r.state FROM roll_results r JOIN item_photos p USING (account_id, photo_id, save_id) ORDER BY p.ordinal"
+      )
+      #expect(rows.map { $0["save_id"] as String } == [remote.op, local.op])
+      #expect(rows.map { $0["state"] as String } == ["written", "denied"])
+    }
+
+    let shown = try #require(try await storage.removalConfirmation(for: .item(dish.id)))
+    #expect(shown.items.first?.photos.map(\.isInCameraRoll) == [false, true])
+    guard case .removed = try await storage.remove(shown, request: req(fixtureTime + 4)) else {
+      Issue.record("Expected a removed item")
+      return
+    }
+    try await storage.read { (db, _) throws -> Void in
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM photo_locations") == 0)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM roll_jobs") == 0)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM roll_results") == 0)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM outbox WHERE kind = 'attach'") == 0)
+      let deletion = try #require(
+        try Data.fetchOne(db, sql: "SELECT body FROM outbox WHERE kind = 'remove'"))
+      #expect(try APICodec.decoder().decode(RemoveRecordBody.self, from: deletion).photoId == nil)
+    }
+  }
+
+  @Test func removedReceiptRetiresAQueuedAttachmentBeforeItsStreamEntry() async throws {
+    let storage = try openStorage()
+    let written = try written()
+    let item = written.item.itemId
+    let attach = try attachment(to: item)
+    let meal = try uuid(written.membership.mealId)
+    let removal = try RemoveRecordBody(
+      owner: written.owner, op: rid(fixtureTime + 2).recordKey, changedAt: time,
+      itemId: item, removedAt: time, photoId: nil)
+    let attached = try entry(attach, op: attach.op, kind: attach.kind, seq: 2)
+    let removed = try entry(removal, op: removal.op, kind: removal.kind, seq: 2)
+    let attachRaw = try #require(attached.body)
+    let attachDigest = try #require(attached.digest)
+    try await begin(storage, high: 2)
+    try await receive(
+      storage, [entry(written, op: written.op, kind: written.kind, seq: 1)], high: 2)
+    try await storage.access { store in
+      try store.write { db, _ in
+        try store.receiveSyncAttach(db, attach, seq: 2)
+        try store.enqueue(
+          db, bytes: Data(attachRaw.utf8), op: attach.op, kind: attach.kind, save: attach.op,
+          meal: meal.recordKey, atMs: fixtureTime, items: [item])
+      }
+    }
+    try await storage.acceptSyncCommit(
+      .init(
+        owner: attach.owner, epoch: epoch, high: 2,
+        results: [
+          .init(
+            op: attach.op, result: .removed,
+            entry: .init(
+              seq: 2, op: removed.op, kind: removed.kind, body: removed.body, digest: removed.digest
+            ),
+            photoId: nil)
+        ]),
+      request: .init(
+        owner: attach.owner, epoch: epoch, recordFirst: true,
+        operations: [.init(op: attach.op, kind: .attach, body: attachRaw, digest: attachDigest)]),
+      atMs: fixtureTime)
+    #expect(try await storage.syncPosition().cursor == 1)
+    #expect(try await storage.mealSnapshot(id: meal) == nil)
+    try await receive(storage, [removed], high: 2)
+    try await storage.read { (db, _) throws -> Void in
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM outbox") == 0)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM item_photos") == 0)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM photo_locations") == 0)
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func emptyNameBecomesVisibleOnlyAfterItsPhoto(editFirst: Bool) async throws {
+    let storage = try openStorage()
+    let written = try written()
+    let item = written.item.itemId
+    let meal = try uuid(written.membership.mealId)
+    let attach = try attachment(to: item)
+    let edit = try EditRecordBody(
+      owner: written.owner, op: rid(fixtureTime + 2).recordKey,
+      changedAt: recordDate(fixtureTime + 2),
+      itemId: item, installId: sourceInstall, build: 1178, offsetMin: 0,
+      name: .init(value: nil), memo: .init(value: "Edited memo"), feeling: nil)
+    let attachment = try entry(attach, op: attach.op, kind: attach.kind, seq: editFirst ? 3 : 2)
+    let edited = try entry(edit, op: edit.op, kind: edit.kind, seq: editFirst ? 2 : 3)
+    try await begin(storage, high: 3)
+    try await receive(
+      storage, [entry(written, op: written.op, kind: written.kind, seq: 1)], high: 3)
+    try await receive(storage, [editFirst ? edited : attachment], high: 3)
+    #expect(try await storage.mealSnapshot(id: meal)?.items.first?.name == written.name?.value)
+    try await receive(storage, [editFirst ? attachment : edited], high: 3)
+    let final = try #require(try await storage.mealSnapshot(id: meal)?.items.first)
+    #expect(final.name == nil && final.memo == "Edited memo")
+    #expect(final.photoID?.recordKey == attach.photo.photoId)
+  }
+
   #if os(macOS)
     @Test func replayOf1177HoldsUsesSequenceAndRollsBackOnInterruption() async throws {
       let first = try picked(op: rid(fixtureTime + 1).recordKey)
@@ -274,7 +535,7 @@ struct RecordPickReceiveTests: RecordReviewFixture {
           try db.execute(
             sql: """
               CREATE TEMP TRIGGER interrupt_pick_replay BEFORE UPDATE OF applied ON inbox
-              WHEN OLD.seq = 2
+              WHEN OLD.seq = 3
               BEGIN SELECT interrupt_replay(); END
               """)
         }
@@ -293,17 +554,27 @@ struct RecordPickReceiveTests: RecordReviewFixture {
             == Array(repeating: "unknown_kind", count: held.count))
       }
       try await storage.retryUpdatedSyncDecoder()
+      try await storage.write { db, _ in
+        try db.execute(
+          sql: """
+            CREATE TEMP TRIGGER reject_second_replay BEFORE UPDATE OF applied ON inbox
+            BEGIN SELECT RAISE(ABORT, 'Unexpected second replay'); END
+            """)
+      }
       try await storage.retryUpdatedSyncDecoder()
       let meal = try #require(try await storage.mealSnapshot(id: uuid(first.membership.mealId)))
       #expect(meal.items.map(\.photoID) == [try uuid(first.photo.photoId)])
+      #expect(
+        meal.items.first?.photos.map(\.photoID)
+          == (try [uuid(first.photo.photoId), uuid(attach.photo.photoId)]))
       #expect(try await storage.syncPosition().cursor == held.count)
       try await storage.read { (db, _) throws -> Void in
         #expect(
           try Int.fetchOne(db, sql: "SELECT decoder_version FROM sync_state")
-            == writtenRecordDecoderVersion)
+            == 6)
         #expect(
           try String.fetchAll(db, sql: "SELECT reason FROM inbox WHERE applied = 0 ORDER BY seq")
-            == ["invalid_body", "unknown_kind"])
+            == ["invalid_body"])
         #expect(
           try Data.fetchAll(db, sql: "SELECT raw FROM inbox ORDER BY seq")
             == held.compactMap { $0.body.map { Data($0.utf8) } })
@@ -354,7 +625,28 @@ struct RecordPickReceiveTests: RecordReviewFixture {
         decidedAt: time, countsAsLatest: !chosen))
   }
 
-  private func attachment(to item: String) throws -> AttachRecordBody {
+  private func written() throws -> WriteRecordBody {
+    let op = try rid().recordKey
+    let meal = try rid().recordKey
+    let item = try rid().recordKey
+    return .init(
+      owner: ticket.accountId, op: op, changedAt: time, saveId: op,
+      item: .init(
+        at: time, offsetMin: 0, zone: nil, clockSource: .opened, wallTime: nil, itemId: item,
+        saveId: op, savedAt: time, appVersion: "1", build: 1177, installId: sourceInstall),
+      name: .init(value: "Written dish"),
+      membership: .init(
+        itemId: item, op: op, mealId: meal, saveId: op, action: .new, basis: .automatic,
+        rule: 3, dayKey: nil, shownDecisionId: nil, choice: .automatic, decidedAt: time),
+      location: .init(
+        itemId: item, op: op, saveId: op, state: .unavailable, position: nil,
+        region: nil, resolvedAt: time),
+      pairedPlaceId: nil, shownDecision: nil, shownShop: nil)
+  }
+
+  private func attachment(
+    to item: String, source: String? = nil, localID: String? = nil
+  ) throws -> AttachRecordBody {
     let op = try rid().recordKey
     return try .init(
       owner: ticket.accountId, op: op, changedAt: time, itemId: item,
@@ -362,8 +654,20 @@ struct RecordPickReceiveTests: RecordReviewFixture {
         at: nil, offsetMin: nil, zone: nil, clockSource: .unknown, wallTime: nil,
         photoId: rid().recordKey, sha256: String(repeating: "c", count: 64), byteCount: 16,
         mediaType: .imagePng, pixelW: 8, pixelH: 6, orientation: 1, saveId: op),
-      source: .init(installId: sourceInstall, localId: nil),
-      photoLocation: .init(state: .unavailable, position: nil, region: nil, resolvedAt: nil))
+      source: .init(installId: source ?? sourceInstall, localId: localID),
+      photoLocation: .init(
+        state: .fixed,
+        position: .init(lat: 0.5, lon: 0.5, accuracyM: nil, measuredAt: nil, reduced: false),
+        region: nil, resolvedAt: time))
+  }
+
+  private func permutations<T>(_ values: [T]) -> [[T]] {
+    guard !values.isEmpty else { return [[]] }
+    return values.indices.flatMap { index in
+      var remaining = values
+      let first = remaining.remove(at: index)
+      return permutations(remaining).map { [first] + $0 }
+    }
   }
 
   private func uuid(_ key: String) throws -> UUID { try #require(UUID(uuidString: key)) }

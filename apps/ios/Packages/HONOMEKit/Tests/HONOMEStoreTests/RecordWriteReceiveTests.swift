@@ -132,7 +132,7 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     #expect(try await target.syncPosition().cursor == held.count)
     try await target.read { (db, _) throws -> Void in
       #expect(try db.tableExists("write_drafts"))
-      #expect(try Int.fetchOne(db, sql: "SELECT decoder_version FROM sync_state") == 5)
+      #expect(try Int.fetchOne(db, sql: "SELECT decoder_version FROM sync_state") == 6)
       #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM items") == 1)
       #expect(
         try Bool.fetchOne(
@@ -164,7 +164,7 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     }
   }
 
-  @Test func invalidPickAndUnsupportedAttachDoNotBlockLaterChanges() async throws {
+  @Test func invalidPickAndAttachDoNotBlockLaterChanges() async throws {
     let source = try openStorage()
     _ = try await saveWrittenItem(source)
     let known = try await queued(source)
@@ -194,11 +194,11 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     }
     #expect(try await target.syncPosition().cursor == changes.count)
     let status = try await target.syncStatus()
-    #expect(status.unreadableItemCount == 1 && status.totalCount == 1)
+    #expect(status.unreadableItemCount == 0 && status.totalCount == 1)
     try await target.read { (db, _) throws -> Void in
       let rows = try Row.fetchAll(
         db, sql: "SELECT reason, raw FROM inbox WHERE kind IN ('pick', 'attach') ORDER BY seq")
-      #expect(rows.map { $0["reason"] as String } == ["invalid_body", "unknown_kind"])
+      #expect(rows.map { $0["reason"] as String } == ["invalid_body", "invalid_body"])
       #expect(rows.map { $0["raw"] as Data } == held.map(\.raw))
     }
   }

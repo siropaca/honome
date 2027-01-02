@@ -141,18 +141,7 @@ extension RecordStorage {
         let version = try Int.fetchOne(
           db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?",
           arguments: [store.owner])
-        guard let version else { return .init() }
-        if version == syncDecoderVersion {
-          // Replay picks while the shared decoder version still waits for attach support.
-          try db.execute(
-            sql: """
-              UPDATE inbox SET reason = 'dependency'
-              WHERE account_id = ? AND kind = ? AND applied = 0 AND reason = 'unknown_kind'
-              """, arguments: [store.owner, PhotoRecord.Kind.pick.rawValue])
-          guard db.changesCount > 0 else { return .init() }
-          return try store.applySyncInbox(db, retryUnreadable: false)
-        }
-        guard version < syncDecoderVersion else { return .init() }
+        guard let version, version < syncDecoderVersion else { return .init() }
         let tombstones = try String.fetchAll(
           db, sql: "SELECT item_id FROM removed_items WHERE account_id = ?",
           arguments: [store.owner])
@@ -182,8 +171,7 @@ extension RecordStorage {
 
 let syncMaxNumber = 9_007_199_254_740_991
 let writtenRecordDecoderVersion = 5
-// Advance to 6 when both library operations can be replayed.
-let syncDecoderVersion = writtenRecordDecoderVersion
+let syncDecoderVersion = 6
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -369,7 +357,8 @@ extension RecordStore {
     _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals,
     batch: ArrangementProjectionBatch
   ) throws -> String? {
-    if ["edit", "write", PhotoRecord.Kind.pick.rawValue].contains(entry.kind),
+    if ["edit", "write", PhotoRecord.Kind.pick.rawValue, PhotoRecord.Kind.attach.rawValue].contains(
+      entry.kind),
       let item = try String.fetchOne(
         db,
         sql:
@@ -400,6 +389,7 @@ extension RecordStore {
       switch body {
       case .edit(let edit): checksLocalBody = try !isSyncRemoved(db, item: edit.itemId)
       case .mealMemo, .write, .pick: checksLocalBody = true
+      case .attach(let attach): checksLocalBody = try !isSyncRemoved(db, item: attach.itemId)
       default: checksLocalBody = false
       }
       if checksLocalBody,

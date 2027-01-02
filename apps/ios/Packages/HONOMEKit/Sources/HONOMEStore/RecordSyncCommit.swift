@@ -86,6 +86,13 @@ extension RecordStore {
         guard let queued else { continue }
         madeProgress = madeProgress || firstRecordReceipt
         settledWork = true
+        if case .attach(let attach) = sent {
+          try receiveSyncAttach(db, attach, seq: entry.seq)
+          if request.recordFirst != true {
+            try preservePhotoReceiptBeforeList(
+              db, entry: entry, raw: Data(op.body.utf8), epoch: response.epoch)
+          }
+        }
         if let record = sent.photoRecord, request.recordFirst == true {
           try protectSyncOriginal(db, photo: record.photo.photoId, recordFirst: true)
           try keepPhotoReceipt(

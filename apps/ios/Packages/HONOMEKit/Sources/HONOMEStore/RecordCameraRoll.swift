@@ -24,12 +24,12 @@ public enum RecordPhotoLibraryError: Error, Equatable { case missingIdentifier }
 /// An immutable handoff to Photos. The data remains valid even if the record is removed.
 public struct RecordRollPhoto: Sendable {
   public let bytes: Data
-  public let capturedAt: Date
+  public let capturedAt: Date?
   public let position: CapturePosition?
   public let timeZone: TimeZone?
 
   /// Supplies raw original bytes and the metadata known immediately before submission.
-  public init(bytes: Data, capturedAt: Date, position: CapturePosition?, timeZone: TimeZone?) {
+  public init(bytes: Data, capturedAt: Date?, position: CapturePosition?, timeZone: TimeZone?) {
     self.bytes = bytes
     self.capturedAt = capturedAt
     self.position = position
@@ -255,6 +255,16 @@ extension RecordStore {
     let draft = try rollDraft(db, photo: photo)
     let saved = try rollItem(db, photo: photo)
     guard draft != nil || saved != nil else { return .unavailable }
+    if let source = try Row.fetchOne(
+      db,
+      sql: """
+        SELECT \(Self.cameraRollAssetID(photo: "selected", install: ":install")) AS asset
+        FROM photo_sources selected
+        WHERE selected.account_id = :owner AND selected.photo_id = :photo
+        """, arguments: ["owner": owner, "photo": photo, "install": install])
+    {
+      return (source["asset"] as String?).map { .written(localID: $0) } ?? .unavailable
+    }
     let existing = try rollJob(db, photo: photo, install: install)
     if let existing {
       let state: String = existing["state"]
@@ -284,12 +294,15 @@ extension RecordStore {
 
   /// Captures the original and actual location, then marks the job immediately before Photos.
   func submitRoll(photo: String, install: String) throws -> SubmittedRoll? {
-    let input = try read { db, _ -> (CaptureContext, CapturePosition?)? in
+    let input = try read { db, _ -> (CaptureContext, CapturePosition?, Date?)? in
       guard let job = try rollJob(db, photo: photo, install: install),
         job["state"] as String == "pending", !(job["submitted"] as Bool)
       else { return nil }
       if let draft = try rollDraft(db, photo: photo) {
-        return try (draft.capture.context, draftPosition(db, draft: draft))
+        return try (
+          draft.capture.context, draftPosition(db, draft: draft),
+          recordDate(draft.capture.context.atMs)
+        )
       }
       guard let item = try rollItem(db, photo: photo), let id = UUID(uuidString: item["item_id"]),
         let photoID = UUID(uuidString: photo)
@@ -299,16 +312,17 @@ extension RecordStore {
         .init(
           itemID: id, photoID: photoID, atMs: item["at"], offsetMinutes: item["offset_min"],
           timeZone: item["zone"], position: nil, appVersion: nil, build: nil, installID: nil),
-        items.first { $0.id == id }?.position
+        items.first { $0.id == id }?.position,
+        try photoCapturedAt(db, photo: photo)
       )
     }
-    guard let (context, position) = input else { return nil }
+    guard let (context, position, capturedAt) = input else { return nil }
     let bytes = try Data(contentsOf: checkedOriginalURL(for: context))
     let timeZone =
       context.timeZone.flatMap(TimeZone.init(identifier:))
       ?? context.offsetMinutes.flatMap { TimeZone(secondsFromGMT: $0 * 60) }
     let payload = RecordRollPhoto(
-      bytes: bytes, capturedAt: recordDate(context.atMs),
+      bytes: bytes, capturedAt: capturedAt,
       position: position, timeZone: timeZone)
     let submitted = try write { db, _ in
       try db.execute(
@@ -351,7 +365,7 @@ extension RecordStore {
         """, arguments: [state.rawValue, uncertain, retainedID, atMs, owner, photo, install])
     if let live {
       try enqueueRollResult(
-        db, photo: photo, install: install, save: live["save_id"],
+        db, photo: photo, install: install, save: live["photo_save_id"],
         meal: live["meal_id"], state: state, localID: state == .written ? localID : nil, atMs: atMs)
     }
     switch state {
@@ -359,6 +373,19 @@ extension RecordStore {
     case .denied: return .denied
     case .failed: return .failed(uncertain: uncertain)
     }
+  }
+
+  /// Accepts a confirmed asset ID only from this installation.
+  static func cameraRollAssetID(photo: String, install: String) -> String {
+    """
+    coalesce(
+      (SELECT nullif(j.local_id, '') FROM roll_jobs j
+        WHERE j.account_id = \(photo).account_id AND j.photo_id = \(photo).photo_id
+          AND j.install_id = \(install) AND j.state = 'written' AND j.uncertain = 0),
+      (SELECT s.local_id FROM photo_sources s
+        WHERE s.account_id = \(photo).account_id AND s.photo_id = \(photo).photo_id
+          AND s.install_id = \(install)))
+    """
   }
 
   /// Finds a job isolated to one installation.
@@ -385,7 +412,8 @@ extension RecordStore {
     try Row.fetchOne(
       db,
       sql: """
-        SELECT i.*, m.meal_id FROM items i JOIN item_photos p USING (account_id, item_id)
+        SELECT i.*, m.meal_id, p.save_id AS photo_save_id
+        FROM items i JOIN item_photos p USING (account_id, item_id)
         JOIN memberships m USING (account_id, item_id) WHERE i.account_id = ? AND p.photo_id = ?
         AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY i.at DESC, i.item_id DESC LIMIT 1

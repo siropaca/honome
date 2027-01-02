@@ -302,29 +302,24 @@ final class RecordDishWindow {
   private func photo(of item: UUID, in snapshot: RecordSnapshot?) async -> RecordMealPrint? {
     guard var print = cardPrint(of: item, in: snapshot) else { return nil }
     print.image = await print.thumbnail?()
-    if !print.gallery.isEmpty { print.gallery[0].image = print.image }
+    if let index = print.gallery.firstIndex(where: { $0.photoID == print.photoID }) {
+      print.gallery[index].image = print.image
+    }
     return print
   }
 
   /// Builds the cover and gallery even when the originally opened item has changed groups.
   private func cardPrint(of item: UUID, in snapshot: RecordSnapshot?) -> RecordMealPrint? {
     guard let items = snapshot?.sheet?.items else { return nil }
-    if let liveItem = items.first(where: { $0.id == item }) {
-      let gallery = RecordMealPrint.gallery(for: liveItem, band: band)
-      var print =
-        liveItem.photos.first.map { RecordMealPrint.photoPrint(for: $0, in: liveItem, band: band) }
-        ?? RecordMealPrint(item: liveItem, band: band)
-      print.gallery = gallery
-      return print
-    }
+    let lead = items.first { $0.id == item }
     // The opened lead can become a member of another group. The draft still belongs to it.
-    guard let group = items.first(where: { $0.members.contains { $0.id == item } }) else {
-      return nil
-    }
-    if let source = group.photos.first(where: { $0.itemID == item }) {
-      return RecordMealPrint.photoPrint(for: source, in: group, band: band)
-    }
-    return RecordMealPrint(item: group, band: band)
+    guard let group = lead ?? items.first(where: { $0.members.contains { $0.id == item } })
+    else { return nil }
+    let cover = lead != nil ? group.photos.first : group.photos.first { $0.itemID == item }
+    guard let cover else { return RecordMealPrint(item: group, band: band) }
+    var print = RecordMealPrint.photoPrint(for: cover, in: group, band: band)
+    print.gallery = RecordMealPrint.gallery(for: group, band: band)
+    return print
   }
 
   /// Creates the card request and binds its persistence and photo callbacks to the session.
@@ -440,7 +435,9 @@ final class RecordDishWindow {
     if let session, var photo = cardPrint(of: session.item, in: snapshot) {
       if request.photo?.photoID == photo.photoID {
         photo.image = request.photo?.image
-        if !photo.gallery.isEmpty { photo.gallery[0].image = photo.image }
+        if let index = photo.gallery.firstIndex(where: { $0.photoID == photo.photoID }) {
+          photo.gallery[index].image = photo.image
+        }
       }
       if !photo.gallery.contains(where: { $0.photoID == visiblePhoto }) {
         visiblePhoto = photo.photoID

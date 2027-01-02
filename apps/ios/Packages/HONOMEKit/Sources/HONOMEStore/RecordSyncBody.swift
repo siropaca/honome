@@ -15,11 +15,14 @@ enum SyncRecordBody {
   enum ReadError: Error { case unknownKind, invalid }
 
   private static let knownKinds = RecordStore.itemCreationKinds.union([
-    "edit", "mealMemo", "arrange", "place", "locate", "roll", "remove", "voidRemove",
+    PhotoRecord.Kind.attach.rawValue, "edit", "mealMemo", "arrange", "place", "locate", "roll",
+    "remove",
+    "voidRemove",
   ])
 
   case save(SaveRecordBody)
   case pick(PickRecordBody)
+  case attach(AttachRecordBody)
   case write(WriteRecordBody, name: String)
   case edit(EditRecordBody)
   case mealMemo(MealMemoRecordBody)
@@ -51,6 +54,23 @@ enum SyncRecordBody {
       let value = try decoder.decode(PickRecordBody.self, from: body)
       try Self.validate(value)
       self = .pick(value)
+    case PhotoRecord.Kind.attach.rawValue:
+      let value = try decoder.decode(AttachRecordBody.self, from: body)
+      _ = try Self.validateSelectedPhoto(PhotoRecord(value), source: value.source)
+      let location = value.photoLocation
+      try Self.validateSelectedLocation(
+        fixed: location.state == .fixed, hasPosition: location.position != nil,
+        hasRegion: location.region != nil)
+      guard location.resolvedAt.map(Self.safeDate) != false else { throw ReadError.invalid }
+      if let p = location.position {
+        try Self.validatePosition(
+          p.lat, p.lon, p.accuracyM, device: false, measuredAt: p.measuredAt)
+      }
+      if let r = location.region {
+        try Self.validateRegion(
+          r.datasetYear, r.areaCode, r.originalName, r.label, r.dictionaryVersion)
+      }
+      self = .attach(value)
     case "write":
       guard let name = try decoder.decode(WriteNameShape.self, from: body).name?.value else {
         throw ReadError.unknownKind
@@ -222,29 +242,43 @@ enum SyncRecordBody {
     else { throw ReadError.invalid }
   }
 
-  private static func validate(_ value: PickRecordBody) throws {
-    let record = PhotoRecord(value)
+  private static func validateSelectedLocation(
+    fixed: Bool, hasPosition: Bool, hasRegion: Bool
+  ) throws {
+    guard fixed ? hasPosition : !hasPosition && !hasRegion else { throw ReadError.invalid }
+  }
+
+  /// Checks photo metadata independently of the time and location of its owning item.
+  private static func validateSelectedPhoto(
+    _ record: PhotoRecord, source: some SelectedPhotoSource
+  ) throws -> Int64? {
     try validate(record)
-    let source = value.source
     guard source.localId?.isEmpty != true, source.originalType?.isEmpty != true,
       source.originalSha256.map(syncDigest) != false,
-      (source.originalSha256 == nil) == (source.originalType == nil),
-      value.location.state == .fixed
-        ? value.location.position != nil
-        : value.location.position == nil && value.location.region == nil
+      (source.originalSha256 == nil) == (source.originalType == nil)
     else { throw ReadError.invalid }
+    let photo = record.photo
+    let wall = try wallMilliseconds(photo.wallTime)
+    if photo.clockSource.rawValue == "unknown" {
+      guard photo.capturedAt == nil, photo.offsetMin == nil, wall == nil
+      else { throw ReadError.invalid }
+    } else {
+      guard let wall else { throw ReadError.invalid }
+      let instant = photo.offsetMin.map { wall - Int64($0) * 60_000 }
+      guard photo.capturedAt.map(recordMilliseconds) == instant else { throw ReadError.invalid }
+    }
+    return wall
+  }
+
+  private static func validate(_ value: PickRecordBody) throws {
+    let record = PhotoRecord(value)
+    let wall = try validateSelectedPhoto(record, source: value.source)
+    try validateSelectedLocation(
+      fixed: value.location.state == .fixed, hasPosition: value.location.position != nil,
+      hasRegion: value.location.region != nil)
     if let name = value.name?.value { try validateName(name) }
     let item = value.item
     let photo = value.photo
-    let wall = try wallMilliseconds(photo.wallTime)
-    switch photo.clockSource {
-    case .unknown:
-      guard photo.at == nil, photo.offsetMin == nil, wall == nil else { throw ReadError.invalid }
-    case .exif:
-      guard let wall else { throw ReadError.invalid }
-      let instant = photo.offsetMin.map { wall - Int64($0) * 60_000 }
-      guard photo.at.map(recordMilliseconds) == instant else { throw ReadError.invalid }
-    }
     switch item.clockSource {
     case .opened:
       guard item.offsetMin != nil, item.wallTime == nil else { throw ReadError.invalid }
@@ -373,7 +407,7 @@ enum SyncRecordBody {
 
   var saveID: String? {
     switch self {
-    case .save, .pick: photoRecord?.saveID
+    case .save, .pick, .attach: photoRecord?.saveID
     case .write(let value, _): value.saveId
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
@@ -384,7 +418,7 @@ enum SyncRecordBody {
 
   var directItem: String? {
     switch self {
-    case .save, .pick: photoRecord?.itemID
+    case .save, .pick, .attach: photoRecord?.itemID
     case .write(let value, _): value.item.itemId
     case .edit(let value): value.itemId
     case .locate(let value): value.itemId
@@ -417,6 +451,7 @@ enum SyncRecordBody {
     switch self {
     case .save(let value): PhotoRecord(value)
     case .pick(let value): PhotoRecord(value)
+    case .attach(let value): PhotoRecord(value)
     default: nil
     }
   }

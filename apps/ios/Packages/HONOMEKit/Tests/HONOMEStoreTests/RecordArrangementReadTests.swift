@@ -72,7 +72,7 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(detail.items.first?.atMs == lead.atMs)
     #expect(detail.items.first?.photos.map(\.itemID) == captures.map(\.itemID))
     #expect(detail.items.first?.photos.map(\.photoID) == captures.map(\.photoID))
-    #expect(detail.items.first?.photos.map(\.atMs) == captures.map(\.atMs))
+    #expect(detail.items.first?.photos.map(\.itemAtMs) == captures.map(\.atMs))
     #expect(detail.items.first?.photos.map(\.pixelWidth) == [8, 8, 8])
     #expect(detail.items.first?.photos.map(\.pixelHeight) == [6, 6, 6])
     #expect(detail.items.first?.photos.map(\.orientation) == [1, 1, 1])
