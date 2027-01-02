@@ -121,7 +121,10 @@ extension RecordStore {
         }
         throw error
       }
-      if case .saved = result { try probe(.afterCommit) }
+      if case .saved(let completion) = result {
+        try probe(.afterCommit)
+        try? rememberPendingPhotoUploads(completion.items.map(\.photoID))
+      }
       return result
     }
   }
