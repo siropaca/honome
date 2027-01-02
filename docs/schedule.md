@@ -26,6 +26,7 @@
 | 6 記録の入力と編集               | 閉じた (2027-01-02)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X)、[記録](records/stages/6/README.md)  |
 | 7 写真なしの記録                 | 閉じた (2027-01-02)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/XT9wc4p1udZzaDD7KHacxW)、[記録](records/stages/7/README.md)  |
 | 8 写真の選択                     | 実装中。範囲、デザイン、技術は OK (2027-01-02)                                                                                                                                                                                  | [カルテ](https://claude.ai/artifact/Q3MpS29yf2fRpAPAsAuJx9)                                      |
+| 9 種類                           | 範囲を確認中 (2027-01-02)                                                                                                                                                                                                       | [カルテ](https://claude.ai/artifact/FBof47TdJjKJeSXiPCdYmK)                                      |
 
 - 段 1 から段 2 へ送ったものの中身と期限は、段 2 の節の「段 1 から送ったもの」
 - 段 0 で始めた裏の試しは続ける (段 0 の節の「技術 (段 0 で始める試し)」。答えを出す期限は、それぞれ使う段のデザインの OK まで)
