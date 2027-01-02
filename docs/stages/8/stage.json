@@ -129,8 +129,8 @@
     "status": "review",
     "ok": "",
     "checked": "2027-01-02",
-    "checkedCommit": "a25ed47",
-    "commit": "a25ed47",
+    "checkedCommit": "6c45c71",
+    "commit": "6c45c71",
     "groups": [
       {
         "title": "今日の1枚を記録する",
@@ -439,7 +439,7 @@
         ]
       },
       {
-        "title": "選んだ写真を外す、戻す",
+        "title": "選んだ写真を外す",
         "shots": [
           {
             "id": "pick-left-out-days",
@@ -467,14 +467,14 @@
           },
           {
             "id": "pick-left-out",
-            "caption": "5. 低い行に縮む。「戻す」を押す",
+            "caption": "5. リストから消える。戻すなら「再選択」を押す",
             "path": "/pick/left-out",
-            "tap": ["pick-put-back"]
+            "tap": ["pick-again"]
           },
           {
-            "id": "pick-left-out-back",
-            "caption": "6. 元の品に戻る",
-            "path": "/pick/trip"
+            "id": "pick-left-out-again",
+            "caption": "6. 外した写真だけ、選択が外れて開く。選ぶと戻る",
+            "path": "/pick/library-left-out"
           }
         ]
       },
@@ -1021,13 +1021,6 @@
             "tags": ["暗い"]
           },
           {
-            "id": "pick-left-out--dark",
-            "caption": "外した写真",
-            "theme": "dark",
-            "path": "/pick/left-out?theme=dark",
-            "tags": ["暗い"]
-          },
-          {
             "id": "pick-card--dark",
             "caption": "名前だけの品を編集",
             "theme": "dark",
@@ -1444,12 +1437,6 @@
             "id": "pick-similar--xxxl",
             "caption": "記録している写真と、よく似た写真",
             "path": "/pick/similar?text=xxxl",
-            "tags": ["大きな文字"]
-          },
-          {
-            "id": "pick-left-out--xxxl",
-            "caption": "外した写真",
-            "path": "/pick/left-out?text=xxxl",
             "tags": ["大きな文字"]
           },
           {
