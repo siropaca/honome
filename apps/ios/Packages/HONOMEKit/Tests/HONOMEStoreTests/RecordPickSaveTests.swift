@@ -538,6 +538,20 @@ struct RecordPickSaveTests: RecordReviewFixture {
     }
   }
 
+  @Test func savedPhotosAreRememberedAsMadeOnThisPhone() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let revision = try await checkpoint(storage, plus([try photo(1, in: files)]))
+    let result = try await save(storage, revision: revision)
+    try await storage.access { store in
+      for item in result.items {
+        let proof = store.captureUploadProof(item.photoID.recordKey)
+        #expect(FileManager.default.fileExists(atPath: proof.path))
+      }
+    }
+  }
+
   @Test(arguments: ["ABORT", "ROLLBACK"])
   func usageFailureDoesNotBlockTheSave(action: String) async throws {
     let database = try openDatabase()
