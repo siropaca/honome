@@ -124,8 +124,8 @@ export interface ArrangeStart {
   readonly merging?: string
   /** Opened where the name of the one dish is to be chosen. */
   readonly naming?: boolean
-  /** Opened at iOS's alert before the chosen dishes become one. */
-  readonly confirming?: boolean
+  /** Opened at iOS's alert before this is done; `merge` is with the meal before. */
+  readonly confirming?: 'pair' | 'split' | 'merge'
   /** The dish the page is scrolled to. */
   readonly scrollTo?: string
   /** Already in place, without rising. */

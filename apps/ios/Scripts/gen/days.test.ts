@@ -10,6 +10,7 @@ import {
   daysSceneFile,
   daysScenesJSON,
   daysScenesSwift,
+  stageEightFixtures,
   stageSevenDaysFixtures,
   stageSixDaysFixtures,
 } from './days-scenes.ts'
@@ -243,7 +244,7 @@ test('stage 6 distinguishes ready surfaces from future screens and preserves the
     ).length,
     2,
   )
-  assert.equal(scenes['/days/arrange-pair-ask']?.arranging?.confirming, true)
+  assert.equal(scenes['/days/arrange-pair-ask']?.arranging?.confirming, 'pair')
   const apart = scenes['/days/arrange-apart']?.arranging
   const paired = apart?.chosen?.[0]
   assert.ok(paired)
@@ -324,4 +325,30 @@ test('stage 7 opens every days route for writing at its intended surface', () =>
     cause: 'offline',
   })
   assert.ok(offline?.content.days[0]?.meals[0]?.dishes.at(-1)?.unsent)
+})
+
+test('stage 8 fixtures divide the chosen photos into meals, before and after they are arranged', () => {
+  const { scenes, picks, libraries } = stageEightFixtures()
+  const meals = (name: string) =>
+    picks[name]?.content.days.flatMap(({ meals }) => meals) ?? []
+  const counts = (name: string) =>
+    meals(name).map(({ dishes }) => dishes.length)
+  assert.deepEqual(counts('one'), [1])
+  assert.deepEqual(counts('trip'), [2, 2, 3, 4])
+  assert.deepEqual(counts('split-done'), [2, 2, 3, 2, 2])
+  assert.deepEqual(counts('merge-done'), [2, 5, 4])
+  assert.equal(
+    libraries['library-many']?.length,
+    counts('trip').reduce((sum, count) => sum + count, 0),
+  )
+  for (const [name, { startMeal }] of Object.entries(picks)) {
+    if (startMeal)
+      assert.ok(
+        meals(name).some(({ id }) => id === startMeal),
+        name,
+      )
+  }
+  assert.equal(picks['split-ask']?.arranging?.confirming, 'split')
+  assert.ok(picks['merge-ask']?.arranging?.before)
+  assert.equal(scenes['/days/pick-one-after']?.writeResult, 'kept')
 })

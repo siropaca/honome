@@ -2190,6 +2190,39 @@
         }
       }
     },
+    "pick.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再選択"
+          }
+        }
+      }
+    },
+    "pick.freshOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "の新しい食事"
+          }
+        }
+      }
+    },
+    "pick.leaveOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外す"
+          }
+        }
+      }
+    },
     "place.addNote" : {
       "extractionState" : "manual",
       "localizations" : {

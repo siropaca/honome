@@ -30,28 +30,6 @@
       let discarding: Bool?
     }
 
-    struct Outcome: Decodable {
-      enum Kind: String, Decodable { case split, move, merge, pair, apart }
-      let kind: Kind
-      let count: Int
-
-      var notice: AppNotice {
-        switch kind {
-        case .split:
-          AppNotice(message: .arrangeDidSplit, text: words(.arrangeDidSplit))
-        case .move:
-          AppNotice(message: .arrangeDidMove, text: words(.arrangeDidMove))
-        case .merge: AppNotice(message: .arrangeDidMerge)
-        case .pair: AppNotice(message: .arrangeDidPair)
-        case .apart: AppNotice(message: .arrangeDidApart)
-        }
-      }
-
-      private func words(_ resource: LocalizedStringResource) -> String {
-        JapaneseCounter.join(count, counter: String(localized: resource))
-      }
-    }
-
     var content: DaysContent
     let waitingFor: String?
     let bandMealID: String?
@@ -64,7 +42,7 @@
     let photoIndex: Int?
     let placePicker: PlacePicker?
     let cardStart: CardStart?
-    let outcome: Outcome?
+    let outcome: ArrangeOutcomeFixture?
     enum WriteResult: String, Decodable { case added, kept }
     let writeResult: WriteResult?
   }
@@ -97,6 +75,7 @@
     private static let stagedFixtures = [
       6: DaysPatternData.stageSixJSON,
       7: DaysPatternData.stageSevenJSON,
+      8: DaysPatternData.stageEightJSON,
     ]
 
     init(pattern: RecordPattern) {
@@ -132,12 +111,12 @@
       fixture.content.example = Self.fixtures?.example
       self.init(
         scene: fixture.content, settings: path.hasPrefix("/settings/"), staged: fixture,
-        offersWriting: stage == 7)
+        stage: stage)
     }
 
     private init(
       scene: DaysContent?, benchmark: Bool = false, settings: Bool = false,
-      update: Bool = false, staged: StagedDaysScene? = nil, offersWriting: Bool = false
+      update: Bool = false, staged: StagedDaysScene? = nil, stage: Int = 0
     ) {
       self.benchmark = benchmark
       _settingsPaths = State(initialValue: settings ? [.days: [.settings]] : [:])
@@ -147,7 +126,7 @@
       let today = Self.fixtures?.scenes["list"]?.days.first
       _sample = State(
         initialValue: scene.map {
-          DaysSample(content: $0, today: today?.id, staged: staged, offersWriting: offersWriting)
+          DaysSample(content: $0, today: today?.id, staged: staged, stage: stage)
         })
     }
 
@@ -183,6 +162,8 @@
           },
           syncSignInAvailable: true
         )
+        .overlay(alignment: .bottomTrailing) {
+        }
         .overlay { reviewFeeling(sample) }
         .overlay { if let sheet = sample.sheet { mealSheet(sheet, sample) } }
         .overlay { removalLayer(sample) }
@@ -467,7 +448,8 @@
     private let today: DayKey?
     private let fixtureBandMealID: String?
     let usesStagedControls: Bool
-    let offersWriting: Bool
+    /// The stage whose ways of recording the menus offer.
+    private let stage: Int
     private let writeResult: StagedDaysScene.WriteResult?
     private let arrangementEntries: [String: StageSixArrangeFixture]
     var fixturePlacePicker: StagedDaysScene.PlacePicker?
@@ -495,13 +477,13 @@
 
     /// Loads a sample scene and formats its days relative to the sample clock.
     init(
-      content: DaysContent, today: String?, staged: StagedDaysScene? = nil, offersWriting: Bool
+      content: DaysContent, today: String?, staged: StagedDaysScene? = nil, stage: Int
     ) {
       self.content = content
       self.today = today.flatMap(RecordWords.dayKey)
       fixtureBandMealID = staged?.bandMealID
       self.usesStagedControls = staged != nil
-      self.offersWriting = offersWriting
+      self.stage = stage
       writeResult = staged?.writeResult
       arrangementEntries = staged?.arrangementEntries ?? [:]
       for index in self.content.days.indices {
@@ -560,7 +542,7 @@
       if let arranging = staged?.arranging,
         let snapshot = arranging.snapshot(content: self.content, key: key, image: photos.load)
       {
-        arrangement = (snapshot, arranging.start(key: key))
+        arrangement = (snapshot, arranging.start(snapshot, key: key))
       }
       if content.start.sheet == true {
         sheetID = bandMeal?.id
@@ -612,8 +594,8 @@
     }
 
     func ways(for origin: RecordWayRows.Origin) -> RecordWayRows? {
-      guard offersWriting else { return nil }
-      return RecordWayRows(origin: origin, choose: { _ in })
+      guard stage >= 7 else { return nil }
+      return RecordWayRows(origin: origin, offersPicking: stage >= 8, choose: { _ in })
     }
 
     func keptDetail(_ meal: DaysMeal) -> String? {
@@ -997,7 +979,8 @@
     }
   }
 
-  private final class DaysFixturePhotos {
+  /// The sample photos of the patterns, from the folder that is kept out of git.
+  final class DaysFixturePhotos {
     private let cache: NSCache<NSString, UIImage> = {
       let cache = NSCache<NSString, UIImage>()
       cache.totalCostLimit = 56 * 1_024 * 1_024

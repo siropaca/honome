@@ -121,6 +121,22 @@ struct LaunchRouteTests {
     }
   }
 
+  @Test func stageEightPick() throws {
+    let path = "/pick/trip"  // check-literals: allow test input
+    let route = try LaunchRoute.find(in: ["-route-stage", "8", "-route", path])
+    #expect(route?.screen == .stageEightPick("trip"))
+    #expect(route?.windowStart == WindowStart(screen: .tab(.days), showsGrain: true))
+    let days = "/days/pick-menu"  // check-literals: allow test input
+    #expect(
+      try LaunchRoute.find(in: ["-route-stage", "8", "-route", days])?.screen
+        == .stagedDays(stage: 8, path: days))
+    for (stage, refused) in [("7", path), ("8", "/pick/"), ("8", "/write/name"), ("9", path)] {
+      #expect(throws: LaunchRoute.ParseError.self) {
+        try LaunchRoute.find(in: ["-route-stage", stage, "-route", refused])
+      }
+    }
+  }
+
   @Test("stage 6 disambiguates a days route while earlier stages keep their fixture")
   func stagedDays() throws {
     let path = "/days/detail-menu?theme=dark&text=xxxl&grain=0"  // check-literals: allow test input

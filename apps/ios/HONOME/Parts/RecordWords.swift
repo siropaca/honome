@@ -130,6 +130,9 @@ nonisolated enum RecordWords {
     }
   }
 
+  /// Names the meal of a day that a dish is added to.
+  static func addTo(_ day: String) -> String { day + String(localized: .writeAddTo) }
+
   /// Formats a fixture date whose year is unspecified.
   static func sampleDay(month: Int, day: Int) -> DayLabel {
     .date("\(month)" + String(localized: .mealMonth) + "\(day)" + String(localized: .mealDay))

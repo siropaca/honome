@@ -6,6 +6,12 @@ struct DishMenuRows: View {
   var withOthers: (() -> Void)?
   var apart: (() -> Void)?
   var remove: (() -> Void)?
+  /// Before the dish is recorded: its photo is not.
+  var leaveOut: (() -> Void)?
+
+  var isEmpty: Bool {
+    edit == nil && withOthers == nil && apart == nil && remove == nil && leaveOut == nil
+  }
 
   var body: some View {
     if let edit {
@@ -22,6 +28,11 @@ struct DishMenuRows: View {
       MenuRow(
         title: .mealRemove, icon: .exclude, id: "record.meal.remove", role: .destructive,
         action: remove)
+    }
+    if let leaveOut {
+      MenuRow(
+        title: .pickLeaveOut, icon: .exclude, id: "pick.leaveOut", role: .destructive,
+        action: leaveOut)
     }
   }
 }

@@ -53,7 +53,7 @@ test('staged fixtures pass an explicit stage and preserve the marker path', () =
       '-static-shot',
     ])
   }
-  for (const stage of [6, 7]) {
+  for (const stage of [6, 7, 8]) {
     assert.deepEqual(patternLaunchArguments(stage, path), [
       '-route',
       path,

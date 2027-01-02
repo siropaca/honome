@@ -1,4 +1,6 @@
 #if INTERNAL
+  import HONOMEDesign
+  import HONOMEDomain
   import HONOMEShell
   import SwiftUI
 
@@ -23,7 +25,8 @@
     let chosen: [String]?
     let merging: String?
     let naming: Bool?
-    let confirming: Bool?
+    enum Confirming: String, Decodable { case pair, split, merge }
+    let confirming: Confirming?
     let scrollTo: String?
     let before: Neighbor?
     let after: Neighbor?
@@ -58,11 +61,18 @@
       }
     }
 
-    func start(key: (String) -> UUID) -> ArrangeMealStart {
+    func start(_ snapshot: ArrangeMealSnapshot, key: (String) -> UUID) -> ArrangeMealStart {
       let question: ArrangeSelection.Question? =
         if let merging { .place(other: key(merging)) } else if naming == true { .name } else { nil }
+      let confirms: ArrangePanel.Action? =
+        switch confirming {
+        case .pair: .pair
+        case .split: .split
+        case .merge: snapshot.neighbors.first { $0.side == .before }.map { .merge($0) }
+        case nil: nil
+        }
       return .init(
-        selected: (chosen ?? []).map(key), question: question, confirmsPair: confirming == true,
+        selected: (chosen ?? []).map(key), question: question, confirms: confirms,
         scrollTo: scrollTo.map(key))
     }
 
@@ -84,6 +94,29 @@
           }
           return .init(cover: cover, parts: prints)
         })
+    }
+  }
+
+  /// What was just done in 「品をまとめる・分ける」, in its toast.
+  struct ArrangeOutcomeFixture: Decodable {
+    enum Kind: String, Decodable { case split, move, merge, pair, apart }
+    let kind: Kind
+    let count: Int
+
+    var notice: AppNotice {
+      switch kind {
+      case .split:
+        AppNotice(message: .arrangeDidSplit, text: words(.arrangeDidSplit))
+      case .move:
+        AppNotice(message: .arrangeDidMove, text: words(.arrangeDidMove))
+      case .merge: AppNotice(message: .arrangeDidMerge)
+      case .pair: AppNotice(message: .arrangeDidPair)
+      case .apart: AppNotice(message: .arrangeDidApart)
+      }
+    }
+
+    private func words(_ resource: LocalizedStringResource) -> String {
+      JapaneseCounter.join(count, counter: String(localized: resource))
     }
   }
 #endif

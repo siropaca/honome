@@ -156,7 +156,7 @@ task test:ios:regions:national
 
 例: `xcrun simctl launch <端末> <頭>.dev -route "/?grain=0"`。明暗と文字の大きさは、OS の設定で変える (`xcrun simctl ui <端末> appearance dark`、`content_size accessibility-extra-large`、UI テストなら `-UIPreferredContentSizeCategoryName`)。
 
-段 6 と段 7 の見本は `-route-stage 6 -route /days/detail-arrange`、`-route-stage 7 -route /days/detail-slip` のように開く。設定の見本は `-route-stage 7 -route /settings/sync-waiting-slip` で開く。`task stage:shoot-ios -- 7 <id> ...` は段番号も渡す。見本の生成は `node apps/ios/Scripts/gen/days-scenes.ts`。まだ開けない見本は、必要な画面の名前を診断に出して起動を中止する。
+段 6 と段 7 の見本は `-route-stage 6 -route /days/detail-arrange`、`-route-stage 7 -route /days/detail-slip` のように開く。設定の見本は `-route-stage 7 -route /settings/sync-waiting-slip` で開く。段 8 の写真の選択は `-route-stage 8 -route /pick/trip` と `-route-stage 8 -route /days/pick-menu` のように開き、OS の選択画面は代わりの絵を出す。`task stage:shoot-ios -- 7 <id> ...` は段番号も渡す。見本の生成は `node apps/ios/Scripts/gen/days-scenes.ts`。まだ開けない見本は、必要な画面の名前を診断に出して起動を中止する。
 
 作成済みの専用シミュレータで撮るときは、`HONOME_SHOT_SIMULATOR` に起動済み端末の UUID、`HONOME_SHOT_DERIVED_DATA` にビルド先を渡せる。撮影するパターンと機種をそろえ、撮影後は呼び出し元で端末を片付ける。
 

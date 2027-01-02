@@ -141,12 +141,10 @@ struct RecordMealSheet: View {
           }
         }
         if let arrange {
-          InkTextButton(title: Text(.arrangeTitle), icon: .merge) {
+          ArrangeEntry(id: "record.arrange.open") {
             cancelAutoOpening()
             if travel.acceptsAction { arrange() }
           }
-          .accessibilityIdentifier("record.arrange.open")
-          .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.top, space(Tokens.Space.space2))
           .opacity(ownedFeeling == nil ? 1 : Tokens.Motion.DishFeelingMotion.othersOpacity)
           .animation(FeelingPanel.fade, value: openPanel)
@@ -294,7 +292,7 @@ struct RecordMealSheet: View {
   /// the writing page opens over it.
   private func footer(_ rows: RecordWayRows) -> some View {
     let ways = RecordWayRows(
-      origin: rows.origin,
+      origin: rows.origin, offersPicking: rows.offersPicking,
       canSelect: {
         cancelAutoOpening()
         return travel.shown && !travel.isClosing && rows.canSelect()
@@ -302,7 +300,7 @@ struct RecordMealSheet: View {
       choose: { way in
         switch way {
         case .shoot: travel.dismiss(reduced: reduced) { rows.choose(.shoot) }
-        case .write: rows.choose(.write)
+        case .pick, .write: rows.choose(way)
         }
       })
     return WideButton(title: Text(.mealAdd), icon: .plus, menuContent: AnyView(ways), action: {})

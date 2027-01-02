@@ -396,6 +396,15 @@ export const copy = {
     discardAsk: '入力した内容を破棄しますか？',
     discardNo: '入力を続ける',
   },
+  /** The page of the photos chosen: one or many, in their meals. */
+  pick: {
+    /** After a day before today, in the meal's title (昨日の新しい食事). */
+    freshOn: 'の新しい食事',
+    /** Beside 保存: back to iOS's picker, with the same photos chosen. */
+    again: '再選択',
+    /** In the menu of a dish. Nothing is recorded yet, so not 記録から外す. */
+    leaveOut: '外す',
+  },
   /** The camera (recording.md "カメラ"). */
   camera: {
     /**

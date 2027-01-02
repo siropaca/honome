@@ -293,7 +293,7 @@ export const arrangeScenes = {
   'arrange-pair': arrange(bottle, { chosen: bottleAndGlass }),
   'arrange-pair-ask': arrange(bottle, {
     chosen: bottleAndGlass,
-    confirming: true,
+    confirming: 'pair',
   }),
   'arrange-pair-named': arrange(bothNamed, { chosen: bottleAndGlass }),
   'arrange-pair-names': arrange(bothNamed, {

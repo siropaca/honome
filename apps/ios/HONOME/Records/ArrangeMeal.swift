@@ -47,8 +47,8 @@ struct ArrangeMealSnapshot: Identifiable {
 struct ArrangeMealStart {
   var selected: [UUID] = []
   var question: ArrangeSelection.Question?
-  /// Opens with the alert before the selected dishes become one, for the patterns.
-  var confirmsPair = false
+  /// Opens with the alert before this is done, for the patterns.
+  var confirms: ArrangePanel.Action?
   var scrollTo: UUID?
 }
 
@@ -232,7 +232,7 @@ struct ArrangeMeal: View {
     .onChange(of: travel.finishedOpening && focus == nil, initial: true) { _, ready in
       if ready {
         shown()
-        if start.confirmsPair { perform(.pair) }
+        if let action = start.confirms { perform(action) }
       }
     }
   }
@@ -319,18 +319,7 @@ struct ArrangeMeal: View {
     .scrollIndicators(.hidden)
     .scrollBounceBehavior(.basedOnSize)
     .frame(width: width)
-    .mask(alignment: .top) {
-      if !hasBand && offset > 8 {
-        VStack(spacing: 0) {
-          Color.clear.frame(height: max(0, clockTop - 12))
-          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-            .frame(height: 12)
-          Color.black
-        }
-      } else {
-        Color.black
-      }
-    }
+    .fadesAtPageEdges(top: !hasBand && offset > 8 ? clockTop : nil)
   }
 
   /// Toggles a dish selection and anchors the panel reveal to the chosen cell.

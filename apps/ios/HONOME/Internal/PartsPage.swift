@@ -248,6 +248,20 @@
           }
           .environment(\.colorScheme, ground == .paper ? .light : .dark)
         }
+        comparison("RecordPlaceLine") { _ in
+          RecordPlaceLine(
+            id: "parts.placeLine", place: .init(name: Copy.heading, kind: .shop), change: {})
+        }
+        comparison("ArrangeEntry") { _ in
+          ArrangeEntry(id: "parts.arrangeEntry") {}
+        }
+        section("RecordPickDishRow") {
+          RecordPickDishRow(
+            dish: .init(print: .init(id: UUID(), image: samplePhoto?.cgImage)),
+            width: Tokens.Layout.controlMaxWidth, focused: false, editable: false,
+            freezesMotion: true, menu: .init(withOthers: {}, leaveOut: {}), enlarge: {},
+            changeName: { _ in }, focusName: { _ in }, markedNameChanged: { _ in })
+        }
         comparison("MealHeading") { _ in
           MealHeading(
             when: String(localized: .mealToday), place: String(localized: .placeNone), muted: true)

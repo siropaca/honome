@@ -14,8 +14,6 @@ struct RecordWritePage: View {
   @State private var regions = CameraRegions()
   @State private var markedName: String?
   @State private var placeHeight: CGFloat = 0
-  @State private var nameLabelHeight: CGFloat = 0
-  @State private var exampleHeight: CGFloat = 0
   @State private var windowBottom: CGFloat?
 
   private var focusName: Bool { state.focusName && state.alert == nil && state.picker == nil }
@@ -141,37 +139,14 @@ struct RecordWritePage: View {
       RecordMealControl.fixedTitle(Text(.mealNow), ground: .page)
     case .addToEarlier(let day):
       RecordMealControl.fixedTitle(
-        Text(verbatim: day + String(localized: .writeAddTo)), ground: .page)
+        Text(verbatim: RecordWords.addTo(day)), ground: .page)
     }
   }
 
   private var placeLine: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: Tokens.Space.space4) {
-        if state.place.kind == .locating {
-          HStack(spacing: Tokens.Layout.iconLabelGap) {
-            Spinner(staticFixture: freezesMotion)
-            Text(.placeLocating)
-              .textStyle(Tokens.Typography.body)
-              .foregroundStyle(.inkSecondary)
-          }
-        } else {
-          MealHeading(when: nil, place: state.place.name, muted: state.place.kind.isMuted)
-        }
-        Spacer(minLength: 0)
-        if state.meal.canChangePlace {
-          InkTextButton(title: Text(.placeChange), action: actions.changePlace)
-            .accessibilityIdentifier("write.place")
-        }
-      }
-      .frame(minHeight: Tokens.Touch.touchLeast)
-      if state.meal.canChangePlace, let note = state.placeNote {
-        Text(note)
-          .textStyle(Tokens.Typography.caption)
-          .foregroundStyle(.inkSecondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
+    RecordPlaceLine(
+      id: "write.place", place: state.place, note: state.placeNote, freezesMotion: freezesMotion,
+      change: state.meal.canChangePlace ? actions.changePlace : nil)
   }
 
   private func spreadSummary(bindingInset: CGFloat) -> some View {
@@ -227,35 +202,16 @@ struct RecordWritePage: View {
   }
 
   private func nameEntry(maximumHeight: CGFloat) -> some View {
-    VStack(alignment: .leading, spacing: Tokens.Space.space1) {
-      Text(.writeName)
-        .textStyle(Tokens.Typography.footnote)
-        .foregroundStyle(.inkSecondary)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { nameLabelHeight = $0 }
-      RecordWriteNameInput(
-        name: state.name, focused: focusName,
-        editable: !state.saving, freezesMotion: freezesMotion,
-        maximumHeight: maximumHeight - nameLabelHeight - Tokens.Line.hairline - 2
-          * Tokens.Space.space1
-          - ((state.focusName || previewName == nil)
-            ? exampleHeight + Tokens.Space.space1 : 0),
-        change: actions.changeName,
-        focusChanged: { focused in
-          if state.picker == nil, state.alert == nil, !state.saving { actions.focusName(focused) }
-        },
-        markedNameChanged: { markedName = $0 }
-      )
-      .frame(maxWidth: .infinity)
-      PaperRule()
-      if state.focusName || previewName == nil {
-        Text(.writeExample)
-          .textStyle(Tokens.Typography.caption)
-          .foregroundStyle(.inkSecondary)
-          .fixedSize(horizontal: false, vertical: true)
-          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { exampleHeight = $0 }
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    RecordNameEntry(
+      id: "write.name", name: state.name, focused: focusName,
+      showsExample: state.focusName || previewName == nil, editable: !state.saving,
+      freezesMotion: freezesMotion, maximumHeight: maximumHeight, change: actions.changeName,
+      focusChanged: { focused in
+        if state.picker == nil, state.alert == nil, !state.saving { actions.focusName(focused) }
+      },
+      markedNameChanged: { markedName = $0 },
+      menu: { EmptyView() }
+    )
   }
 
   private var saveFooter: some View {

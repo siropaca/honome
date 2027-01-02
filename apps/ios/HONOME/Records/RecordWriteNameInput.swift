@@ -5,6 +5,7 @@ import UIKit
 
 /// Hosts the shared editor without assigning text or attributes during Japanese conversion.
 struct RecordWriteNameInput: UIViewRepresentable {
+  let id: String
   let name: String
   let focused: Bool
   let editable: Bool
@@ -29,7 +30,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
     field.pasteDelegate = context.coordinator
     field.isScrollEnabled = true
     field.enablesReturnKeyAutomatically = false
-    field.accessibilityIdentifier = "write.name"
+    field.accessibilityIdentifier = id
     return field
   }
 

@@ -1108,6 +1108,7 @@ struct MainTabs: View {
     RecordWayRows(origin: current ? .currentMeal : .earlierMeal) { way in
       switch way {
       case .shoot: Task { await openCamera(fromReview: meal) }
+      case .pick: break
       case .write: Task { await openWriting(addingTo: meal) }
       }
     }
@@ -1120,6 +1121,7 @@ struct MainTabs: View {
       case .shoot:
         mealFlow = nil
         Task { await recordFlow?.openCamera() }
+      case .pick: break
       case .write: Task { await openWriting(addingTo: meal, fromSheet: true) }
       }
     }
@@ -1130,6 +1132,7 @@ struct MainTabs: View {
     return RecordWayRows(origin: .strip) { way in
       switch way {
       case .shoot: Task { await recordFlow.openCamera() }
+      case .pick: break
       case .write: Task { await openWriting() }
       }
     }

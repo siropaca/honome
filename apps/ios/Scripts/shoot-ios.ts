@@ -6,7 +6,7 @@
  *   node apps/ios/Scripts/shoot-ios.ts <stage number | stage folder> [id ...] [--to mock|impl] [--no-build]
  *
  * - Each shot of stage.json (mock.groups[].shots[], or only the ids given) is opened in the
- *   development build with the launch argument `-route <path>` (and `-route-stage` for stages 6 and 7), and saved as
+ *   development build with the launch argument `-route <path>` (and `-route-stage` from stage 6 on), and saved as
  *   docs/stages/<stage>/shots/<to>/<id>.jpg. The default is impl. Use --to mock for
  *   design screenshots. The device, theme and text size come from shotSettings (build.mjs).
  * - The app is built from this checkout in the Release configuration of the development
@@ -761,7 +761,7 @@ async function homeScreens(
  */
 export function patternLaunchArguments(stage: number, path: string): string[] {
   const args = ['-route', path, '-static-shot']
-  if (stage === 6 || stage === 7) args.push('-route-stage', String(stage))
+  if (stage >= 6) args.push('-route-stage', String(stage))
   return args
 }
 
@@ -826,6 +826,14 @@ async function patternScreen(
 
 /** The OS menu must be opened with a real press before it can be photographed. */
 export function stageMenuControls(stage: number, route: string) {
+  if (stage === 8) {
+    switch (route) {
+      case '/days/pick-menu':
+        return { entry: 'record.add', row: 'record.pick' }
+      default:
+        return undefined
+    }
+  }
   if (stage === 7) {
     switch (route) {
       case '/days/write-from-menu':
