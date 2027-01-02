@@ -17,6 +17,8 @@ public struct RecordWriteMealSnapshot: Codable, Equatable, Sendable {
 
   public var place: RecordMealPlace { decision.map { .decided($0, shop: shop) } ?? .unknown }
 
+  var draftShopReferences: [String] { [shop?.shopId, decision?.shopId].compactMap { $0 } }
+
   public init(
     mealID: UUID, startedAt: Int64, startedOffsetMinutes: Int?, lastAt: Int64,
     lastOffsetMinutes: Int, wasCurrent: Bool, decision: PlaceRecordBodyDecision?,
@@ -127,7 +129,7 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
   }
 
   var shopReferences: [String] {
-    var keys = [entry.meal?.shop?.shopId, entry.meal?.decision?.shopId].compactMap { $0 }
+    var keys = entry.meal?.draftShopReferences ?? []
     if case .shop(let id) = selectedPlace { keys.append(id.recordKey) }
     return keys
   }

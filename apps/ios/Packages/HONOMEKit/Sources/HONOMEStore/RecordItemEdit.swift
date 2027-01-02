@@ -58,6 +58,8 @@ extension RecordStore {
     let start = payload.start
     let item = start.itemID.recordKey
     let revision = try nextItemEditDraftRevision(db, item: item, expected: expectedRevision)
+    // The text-only commit cannot consume a selected photo.
+    guard payload.photo == nil else { throw RecordEditError.invalidEdit }
     guard
       let target = try itemEditDestination(
         db, itemID: start.itemID, editItemID: start.editItemID, pairOp: start.pairOp)
@@ -72,7 +74,10 @@ extension RecordStore {
     } catch ItemEditValueError.invalidText {
       throw RecordEditError.invalidText
     }
-    guard !target.requiresName || isRecordable(photoCount: 0, name: name) else {
+    guard
+      !payload.requiresName(whenUnattached: target.requiresName)
+        || isRecordable(photoCount: 0, name: name)
+    else {
       throw RecordEditError.invalidText
     }
     let retargeted = target.itemID != (start.editItemID ?? start.itemID)

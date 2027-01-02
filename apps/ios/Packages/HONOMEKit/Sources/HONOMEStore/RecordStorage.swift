@@ -54,6 +54,7 @@ public actor RecordStorage {
   var activeWriteMeasurement: RecordWriteMeasurement?
   var writeDraftIsOpen = false
   private var recoveredWriteDraft = false
+  private var recoveredPickDraft = false
 
   private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
 
@@ -99,9 +100,11 @@ public actor RecordStorage {
     try clearAbandonedPhotoWork()
     try access { store in
       try store.write { db, _ in
+        if !recoveredPickDraft { try store.restoreUnreadablePickDraft(db) }
         try store.reconcileSplitLocations(db, atMs: recordMilliseconds(.now))
       }
     }
+    recoveredPickDraft = true
     let recovery = try access { try $0.recoverOnLaunch() }
     requestPreviewBackfill()
     requestOriginalRetention()

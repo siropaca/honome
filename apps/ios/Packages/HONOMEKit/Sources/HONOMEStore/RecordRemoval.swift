@@ -600,7 +600,10 @@ extension RecordStore {
           draftShops.formUnion(draft.payload.shopReferences)
         }
       case .pick:
-        if try table.hasActiveRows(db, owner: owner) { return }
+        if let row = try pickDraftRow(db), (row["payload"] as Data?) != nil {
+          guard let draft = try? StoredPickDraft.read(row) else { return }
+          draftShops.formUnion(draft.payload.shopReferences)
+        }
       case .itemEdit, .mealMemo:
         break
       }

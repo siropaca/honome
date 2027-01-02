@@ -44,11 +44,17 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   public var feeling: Feeling? { feelingAnswer?.feeling }
   public private(set) var feelingAnsweredAt: Int64?
   public var focus: Focus?
+  public var photo: RecordPickedPhoto?
 
   public var hasEdits: Bool {
-    !name.utf8.elementsEqual((start.fields.name.value ?? "").utf8)
+    photo != nil
+      || !name.utf8.elementsEqual((start.fields.name.value ?? "").utf8)
       || !memo.utf8.elementsEqual((start.fields.memo.value ?? "").utf8)
       || feelingAnswer != start.fields.feeling.answer
+  }
+
+  public func requiresName(whenUnattached: Bool) -> Bool {
+    whenUnattached && photo?.isReady != true
   }
 
   /// The memo of the card. Blank space at the end of a stored memo is not shown, and is not an
@@ -78,7 +84,7 @@ public struct RecordEditDraftPayload: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case start, name, memo
     case feelingAnswer = "feeling"
-    case feelingAnsweredAt, focus
+    case feelingAnsweredAt, focus, photo
   }
 }
 
@@ -86,6 +92,12 @@ public struct RecordItemEditDraft: Equatable, Sendable {
   public let payload: RecordEditDraftPayload
   public let updatedAt: Int64
   public let revision: Int64
+
+  fileprivate func resuming() -> Self {
+    var input = payload
+    input.photo = input.photo?.resuming()
+    return .init(payload: input, updatedAt: updatedAt, revision: revision)
+  }
 }
 
 public enum RecordItemEditDraftRead: Equatable, Sendable {
@@ -124,7 +136,7 @@ extension RecordStorage {
       guard let row = try RecordStore.itemEditDraftRow(db, owner: owner, item: itemID.recordKey),
         (row["payload"] as Data?) != nil
       else { return nil }
-      return try StoredItemEditDraft.read(row)
+      return try StoredItemEditDraft.read(row).resuming()
     }
   }
 
@@ -138,7 +150,7 @@ extension RecordStorage {
           WHERE account_id = ? AND payload IS NOT NULL ORDER BY updated_at DESC, item_id
           """, arguments: [owner]
       ).map { row in
-        if let draft = try? StoredItemEditDraft.read(row) { return .read(draft) }
+        if let draft = try? StoredItemEditDraft.read(row) { return .read(draft.resuming()) }
         return .unreadable(itemID: row["item_id"], revision: row["revision"])
       }
     }
