@@ -96,7 +96,8 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
 
   /// Reads the opening copy only when the live destination has no remaining items.
   public func inheritedPlace(live: RecordWriteMealContext?) -> RecordMealPlace {
-    live?.snapshot.place ?? entry.meal?.place ?? .unknown
+    if live?.locating == true { return .locating }
+    return live?.snapshot.place ?? entry.meal?.place ?? .unknown
   }
 
   /// Uses the same meal switch and locked-place rules as the camera preview.
@@ -153,6 +154,8 @@ extension RecordWriteDraftPayload.Place {
 public struct RecordWriteMealContext: Equatable, Sendable {
   public let snapshot: RecordWriteMealSnapshot
   public let join: RecordJoinOption
+  /// Whether the meal has no place yet and one of its dishes is still being located.
+  public let locating: Bool
 }
 
 public struct RecordWriteDraft: Equatable, Sendable {
@@ -379,7 +382,8 @@ extension RecordStore {
       wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop)
     return .init(
       snapshot: snapshot,
-      join: .init(mealID: id, count: option.items.count + 1, earlier: earlier))
+      join: .init(mealID: id, count: option.items.count + 1, earlier: earlier),
+      locating: option.place == nil && option.items.contains(where: \.locating))
   }
 
   fileprivate func discardWriteFix(_ db: Database, item: UUID?) throws -> UUID? {

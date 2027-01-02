@@ -400,6 +400,24 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     #expect(detail.place == editorPlace)
   }
 
+  @Test func additionShowsThatTheMealIsStillBeingLocated() async throws {
+    let storage = try openStorage()
+    let capture = try cap()
+    let original = try await take(storage, capture)
+    let meal = try await snapshot(storage, mealID: original.mealID, current: true)
+    _ = try await prepare(
+      storage, at: fixtureTime + 100, entry: .add(to: meal), choice: .current)
+    let input = try #require(try await storage.openWriteDraft().draft).payload
+    var updates = try await storage.observeWriteMealContext(
+      mealID: original.mealID, offsetMinutes: 540
+    ).makeAsyncIterator()
+    #expect(input.inheritedPlace(live: try #require(try await updates.next())) == .locating)
+    try #require(
+      try await storage.finishLocation(
+        itemID: capture.itemID, status: .denied, atMs: fixtureTime + 101) == .applied)
+    #expect(input.inheritedPlace(live: try #require(try await updates.next())) == .unknown)
+  }
+
   @Test(arguments: [false, true])
   func mergedMealRedirectsTheAdditionAndPairsTheInheritedPlace(plus: Bool) async throws {
     let storage = try openStorage()

@@ -85,6 +85,22 @@ extension XCTestCase {
     return condition()
   }
 
+  /// Opens the page for a dish without a photo from the band's menu.
+  @MainActor
+  func openWriter(in app: XCUIApplication) -> XCUIElement {
+    let add = app.buttons["record.add"]
+    XCTAssertTrue(waitFor(timeout: 12) { add.exists && add.isHittable })
+    add.tap()
+    let write = app.buttons["record.write"]
+    XCTAssertTrue(write.waitForExistence(timeout: 8))
+    write.tap()
+    permitSystemQuestion()
+    let name = app.textViews["write.name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 10))
+    XCTAssertTrue(waitFor { name.isHittable })
+    return name
+  }
+
   /// Answers the simulator's standard system prompts if permission has not yet been decided.
   @MainActor
   func permitSystemQuestion() {

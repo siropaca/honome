@@ -934,8 +934,9 @@ final class RecordScreenTests: XCTestCase {
     func testLiveSyncWrittenDishInQuestionBandAndSettings() throws {
       continueAfterFailure = false
       let base = try syncFixtureBase()
+      let installation = UUID()
       let app = launchSync(
-        base, installation: UUID(), subject: syncSubject(), earlierWrittenDish: true)
+        base, installation: installation, subject: syncSubject(), earlierWrittenDish: true)
       signIn(app)
 
       let strip = app.buttons["record.meal.open"]
@@ -945,13 +946,24 @@ final class RecordScreenTests: XCTestCase {
         })
       attachWrittenSurface(strip.screenshot(), name: "Written item in the question band")
 
+      // A dish without a photo leaves at once, so it stays pending only without a connection.
+      setFixtureOnline(false, installation: installation, app: app)
+      let name = openWriter(in: app)
+      name.typeText("Toast")
+      let save = app.buttons["write.save"]
+      XCTAssertTrue(waitFor { save.isEnabled })
+      save.tap()
+      XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+
       let settings = app.buttons["settings.open"]
       XCTAssertTrue(settings.waitForExistence(timeout: 8))
       settings.tap()
       let pending = app.descendants(matching: .any)["sync.settings.pending"].firstMatch
       XCTAssertTrue(pending.waitForExistence(timeout: 15))
-      XCTAssertTrue(pending.staticTexts["Soup"].exists || app.staticTexts["Soup"].exists)
+      XCTAssertTrue(pending.staticTexts["Toast"].exists || app.staticTexts["Toast"].exists)
       attachWrittenSurface(app.screenshot(), name: "Written item pending in sync settings")
+      setFixtureOnline(true, installation: installation, app: app)
+      XCTAssertTrue(pending.waitForNonExistence(timeout: 15))
     }
 
     private func attachWrittenSurface(_ screenshot: XCUIScreenshot, name: String) {

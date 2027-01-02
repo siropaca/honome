@@ -189,18 +189,4 @@ final class RecordWriteScreenTests: XCTestCase {
     app.launch()
     return app
   }
-
-  private func openWriter(in app: XCUIApplication) -> XCUIElement {
-    let add = app.buttons["record.add"]
-    XCTAssertTrue(waitFor(timeout: 12) { add.exists && add.isHittable })
-    add.tap()
-    let write = app.buttons["record.write"]
-    XCTAssertTrue(write.waitForExistence(timeout: 8))
-    write.tap()
-    permitSystemQuestion()
-    let name = app.textViews["write.name"]
-    XCTAssertTrue(name.waitForExistence(timeout: 10))
-    XCTAssertTrue(waitFor { name.isHittable })
-    return name
-  }
 }
