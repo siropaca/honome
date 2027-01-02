@@ -274,7 +274,9 @@ struct ContractTests {
     let folder = try Self.apiFolder().appending(path: "examples")
     let bytes = try Data(contentsOf: folder.appending(path: "records-changes.json"))
     let examples = try #require(JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
-    let sample = try #require(examples.last?["response"])
+    let example = try #require(
+      examples.first { $0["name"] as? String == "server correction and known payloads" })
+    let sample = try #require(example["response"])
     let page = try APICodec.decoder().decode(
       RecordsChangesResponse.self, from: JSONSerialization.data(withJSONObject: sample))
     let types: [String: any Decodable.Type] = [
@@ -295,6 +297,42 @@ struct ContractTests {
     let wire = try JSONDecoder().decode(
       RecordsHeadRequest.self, from: APICodec.encoder().encode(request))
     #expect(wire.epoch == text)
+  }
+
+  @Test func selectedPhotoBodiesRoundTrip() throws {
+    let file = try Self.apiFolder().appending(path: "examples/records-changes.json")
+    let examples = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+    let example = try #require(
+      examples.first {
+        $0["name"] as? String == "picked photos, paired place, attachments and pair names"
+      })
+    let decoder = APICodec.decoder()
+    let encoder = APICodec.encoder()
+    let page = try decoder.decode(
+      RecordsChangesResponse.self,
+      from: JSONSerialization.data(withJSONObject: try #require(example["response"])))
+    for entry in page.entries {
+      switch entry.kind {
+      case "pick":
+        let raw = try Data(#require(entry.body).utf8)
+        let pick = try decoder.decode(PickRecordBody.self, from: raw)
+        #expect(RecordsCommitRequestOperationsItemKind(rawValue: entry.kind) == .pick)
+        #expect(pick.photo.saveId == entry.op)
+        #expect(try decoder.decode(PickRecordBody.self, from: encoder.encode(pick)) == pick)
+      case "attach":
+        let raw = try Data(#require(entry.body).utf8)
+        let attach = try decoder.decode(AttachRecordBody.self, from: raw)
+        #expect(RecordsCommitRequestOperationsItemKind(rawValue: entry.kind) == .attach)
+        #expect(attach.photo.saveId == entry.op)
+        if attach.photo.clockSource == .unknown {
+          #expect(attach.photo.at == nil)
+          #expect(attach.photo.mediaType == .imagePng)
+        }
+        #expect(try decoder.decode(AttachRecordBody.self, from: encoder.encode(attach)) == attach)
+      default: break
+      }
+    }
   }
 
   private static func apiFolder() throws -> URL {

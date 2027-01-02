@@ -679,5 +679,128 @@
         }
       ]
     }
+  },
+  {
+    "name": "pick commits alone",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "recordFirst": false,
+      "operations": [
+        {
+          "op": "00000000-0000-7000-8000-000000000110",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:30:00.000Z\",\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"温かいお茶\"},\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000112\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null,\"originalSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"originalType\":\"image/webp\"},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"action\":\"add\",\"basis\":\"moved\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "336a72d73e8eec63aa9f67db1912c84948c5688736673ec6c3bbb72e32529c2d"
+        }
+      ]
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 1,
+      "results": [
+        {
+          "op": "00000000-0000-7000-8000-000000000110",
+          "result": "committed",
+          "entry": {
+            "op": "00000000-0000-7000-8000-000000000110",
+            "kind": "pick",
+            "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:30:00.000Z\",\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"温かいお茶\"},\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000112\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null,\"originalSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"originalType\":\"image/webp\"},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"action\":\"add\",\"basis\":\"moved\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+            "digest": "336a72d73e8eec63aa9f67db1912c84948c5688736673ec6c3bbb72e32529c2d",
+            "seq": 1
+          },
+          "photoId": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "pick and its place commit before the original",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "recordFirst": true,
+      "operations": [
+        {
+          "op": "00000000-0000-7000-8000-000000000100",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"だし巻き\"},\"photo\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"photoId\":\"00000000-0000-7000-8000-000000000102\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":\"fixture-asset\"},\"pairedPlaceId\":\"00000000-0000-7000-8000-000000000104\",\"location\":{\"state\":\"fixed\",\"position\":{\"source\":\"photo\",\"lat\":0,\"lon\":0,\"accuracyM\":null,\"measuredAt\":null,\"reduced\":false},\"region\":null,\"resolvedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"action\":\"new\",\"basis\":\"automatic\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "a78a4b9523be129cc13c2c18c82c15045960e79029ac14bbe96bb3aa369a7eb8"
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000104",
+          "kind": "place",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"place\",\"op\":\"00000000-0000-7000-8000-000000000104\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"decision\":{\"decisionId\":\"00000000-0000-7000-8000-000000000104\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"home\",\"shopId\":null,\"region\":null,\"origin\":\"user\",\"surface\":\"preview\",\"selectedAt\":\"2027-01-02T10:00:00.000Z\",\"previousId\":null,\"depth\":1},\"shop\":null}",
+          "digest": "93caa4e1c2b793799c6c26768eda4542cbbf0e7bd03f445fa91aa0cbc2fc5179"
+        }
+      ]
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 2,
+      "results": [
+        {
+          "op": "00000000-0000-7000-8000-000000000100",
+          "result": "committed",
+          "entry": {
+            "op": "00000000-0000-7000-8000-000000000100",
+            "kind": "pick",
+            "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"だし巻き\"},\"photo\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"photoId\":\"00000000-0000-7000-8000-000000000102\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":\"fixture-asset\"},\"pairedPlaceId\":\"00000000-0000-7000-8000-000000000104\",\"location\":{\"state\":\"fixed\",\"position\":{\"source\":\"photo\",\"lat\":0,\"lon\":0,\"accuracyM\":null,\"measuredAt\":null,\"reduced\":false},\"region\":null,\"resolvedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"action\":\"new\",\"basis\":\"automatic\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+            "digest": "a78a4b9523be129cc13c2c18c82c15045960e79029ac14bbe96bb3aa369a7eb8",
+            "seq": 1
+          },
+          "photoId": null
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000104",
+          "result": "committed",
+          "entry": {
+            "op": "00000000-0000-7000-8000-000000000104",
+            "kind": "place",
+            "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"place\",\"op\":\"00000000-0000-7000-8000-000000000104\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"decision\":{\"decisionId\":\"00000000-0000-7000-8000-000000000104\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"home\",\"shopId\":null,\"region\":null,\"origin\":\"user\",\"surface\":\"preview\",\"selectedAt\":\"2027-01-02T10:00:00.000Z\",\"previousId\":null,\"depth\":1},\"shop\":null}",
+            "digest": "93caa4e1c2b793799c6c26768eda4542cbbf0e7bd03f445fa91aa0cbc2fc5179",
+            "seq": 2
+          },
+          "photoId": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "attach commits before the original",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "recordFirst": true,
+      "operations": [
+        {
+          "op": "00000000-0000-7000-8000-000000000170",
+          "kind": "attach",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000170\",\"kind\":\"attach\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"unknown\",\"wallTime\":null,\"photoId\":\"00000000-0000-7000-8000-000000000171\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/png\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000170\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"photoLocation\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null}}",
+          "digest": "de772ee20f706b8866b0696de4c2f486d4c38d343d6b89b95ef978152701c55f"
+        }
+      ]
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 1,
+      "results": [
+        {
+          "op": "00000000-0000-7000-8000-000000000170",
+          "result": "committed",
+          "entry": {
+            "op": "00000000-0000-7000-8000-000000000170",
+            "kind": "attach",
+            "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000170\",\"kind\":\"attach\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"unknown\",\"wallTime\":null,\"photoId\":\"00000000-0000-7000-8000-000000000171\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/png\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000170\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"photoLocation\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null}}",
+            "digest": "de772ee20f706b8866b0696de4c2f486d4c38d343d6b89b95ef978152701c55f",
+            "seq": 1
+          },
+          "photoId": null
+        }
+      ]
+    }
   }
 ]

@@ -16,6 +16,7 @@ const sequence = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
 const bytes = z.int().min(1).max(recordLimits.photoBytes)
 export const photoMediaType = z.enum(['image/heic', 'image/jpeg'])
+const selectedPhotoMediaType = z.enum([...photoMediaType.options, 'image/png'])
 const instant = z.iso
   .datetime({ precision: 3 })
   .refine((value) => !value.startsWith('0000-'))
@@ -85,8 +86,17 @@ export const recordsChangesResponse = z
   })
   .refine(({ entries, more }) => !more || entries.length > 0)
 
+/** Operations that carry one original photo. */
+export const photoRecordKinds = ['save', 'pick', 'attach'] as const
+type PhotoRecordKind = (typeof photoRecordKinds)[number]
+
+/** Identifies photo operations in an envelope before reading the body. */
+export function isPhotoRecordKind(kind: string): kind is PhotoRecordKind {
+  return photoRecordKinds.some((photoKind) => photoKind === kind)
+}
+
 export const outboundRecordKinds = [
-  'save',
+  ...photoRecordKinds,
   'write',
   'place',
   'locate',
@@ -110,7 +120,7 @@ export const recordOperationRequest = z.strictObject({
   digest,
 })
 
-const pairedPlaceKinds = ['save', 'write', 'locate'] as const
+const pairedPlaceKinds = ['save', 'write', 'locate', 'pick'] as const
 
 /** Identifies the operations that can commit with a paired place. */
 function canPairPlace<T extends { kind: string }>(
@@ -129,7 +139,7 @@ export const recordsCommitRequest = z
       .max(recordLimits.operationsPerCommit),
   })
   .refine(({ recordFirst, operations }) => {
-    if (recordFirst && !operations.some(({ kind }) => kind === 'save'))
+    if (recordFirst && !operations.some(({ kind }) => isPhotoRecordKind(kind)))
       return false
     const [first, second] = operations
     return (
@@ -269,6 +279,7 @@ const usageEventShape = {
     'shutter',
     'save',
     'writeSave',
+    'pickSave',
     'retake',
     'placeChange',
     'remove',
@@ -294,6 +305,7 @@ const usageEventShape = {
   detail: z
     .enum([
       'added',
+      'attached',
       'shop',
       'home',
       'region',
@@ -324,6 +336,8 @@ export const usageEvent = z.strictObject(usageEventShape).refine((value) => {
     value.answer === null &&
     (value.detail === null ||
       (value.name === 'writeSave' && value.detail === 'added') ||
+      (value.name === 'pickSave' &&
+        (value.detail === 'added' || value.detail === 'attached')) ||
       (value.name === 'placeChange' &&
         (value.detail === 'shop' ||
           value.detail === 'home' ||
@@ -338,10 +352,7 @@ export const usageEvent = z.strictObject(usageEventShape).refine((value) => {
 })
 export const usageEventsRequest = z.strictObject({
   ...common,
-  events: z
-    .array(z.strictObject(usageEventShape))
-    .min(1)
-    .max(recordLimits.usageEventsPerRequest),
+  events: z.array(usageEvent).min(1).max(recordLimits.usageEventsPerRequest),
 })
 /** Keeps each raw event intact for independent validation, including reserved keys. */
 export const usageEventsEnvelope = z.strictObject({
@@ -506,21 +517,22 @@ const savePlaceFields = {
   shownShop: shop.nullable(),
 }
 
-type SaveRelations = z.infer<z.ZodObject<typeof savePlaceFields>> & {
+type CreationRelations = {
   op: string
   saveId: string
   item: Pick<z.infer<typeof item>, 'itemId' | 'saveId'>
-  membership: Pick<
-    z.infer<typeof membership>,
-    'itemId' | 'op' | 'saveId' | 'mealId' | 'choice' | 'shownDecisionId'
-  >
-  location: z.infer<typeof location> | null
+  membership: Pick<z.infer<typeof membership>, 'itemId' | 'op' | 'saveId'>
+  location: Pick<z.infer<typeof location>, 'itemId' | 'op' | 'saveId'> | null
 }
 
-/** Keeps the item, membership, location and shown place bound to the same save. */
-function validSaveRelations(value: SaveRelations): boolean {
-  const { op, saveId, item, membership, location, shownDecision, shownShop } =
-    value
+/** Binds a new item, membership and location to one operation. */
+function validCreationRelations({
+  op,
+  saveId,
+  item,
+  membership,
+  location,
+}: CreationRelations): boolean {
   return (
     [op, item.saveId, membership.saveId, membership.op].every(
       (id) => id === saveId,
@@ -529,7 +541,23 @@ function validSaveRelations(value: SaveRelations): boolean {
     (location === null ||
       (location.itemId === item.itemId &&
         location.op === op &&
-        location.saveId === saveId)) &&
+        location.saveId === saveId))
+  )
+}
+
+type SaveRelations = CreationRelations &
+  z.infer<z.ZodObject<typeof savePlaceFields>> & {
+    membership: Pick<
+      z.infer<typeof membership>,
+      'mealId' | 'choice' | 'shownDecisionId'
+    >
+  }
+
+/** Keeps the shown place bound to the save's membership. */
+function validSaveRelations(value: SaveRelations): boolean {
+  const { membership, shownDecision, shownShop } = value
+  return (
+    validCreationRelations(value) &&
     (shownDecision === null
       ? shownShop === null &&
         (membership.choice !== 'kept' || membership.shownDecisionId === null)
@@ -554,7 +582,7 @@ export const saveRecordBody = z
   .refine(
     (value) =>
       validSaveRelations(value) &&
-      value.link.saveId === value.saveId &&
+      photoRecord(value).saveId === value.op &&
       value.link.itemId === value.item.itemId &&
       value.link.photoId === value.photo.photoId,
   )
@@ -660,6 +688,169 @@ export const writeRecordBody = z
       validSaveRelations(value)
     )
   })
+
+const selectedPhoto = photo
+  .extend({
+    saveId: uuid7,
+    at: instant.nullable(),
+    mediaType: selectedPhotoMediaType,
+    clockSource: z.enum(['exif', 'unknown']),
+  })
+  .refine(({ at, offsetMin, clockSource, wallTime }) => {
+    if (clockSource === 'unknown')
+      return at === null && offsetMin === null && wallTime === null
+    if (wallTime === null) return false
+    if (offsetMin === null) return at === null
+    return (
+      at !== null &&
+      Date.parse(at) === Date.parse(`${wallTime}Z`) - offsetMin * 60_000
+    )
+  })
+
+const photoSource = z
+  .looseObject({
+    installId: uuid4,
+    localId: z.string().min(1).nullable(),
+    originalSha256: digest.optional(),
+    originalType: z.string().min(1).optional(),
+  })
+  .refine(
+    ({ originalSha256, originalType }) =>
+      (originalSha256 === undefined) === (originalType === undefined),
+  )
+
+const photoLocation = z
+  .looseObject({
+    state: z.enum(['fixed', 'unavailable']),
+    position: position.safeExtend({ source: z.literal('photo') }).nullable(),
+    region: region.nullable(),
+    resolvedAt: instant.nullable(),
+  })
+  .refine(({ state, position, region }) =>
+    state === 'fixed'
+      ? position !== null
+      : position === null && region === null,
+  )
+
+const pickedItem = item.extend({
+  method: z.literal('library'),
+  clockSource: z.enum(['exif', 'opened', 'meal']),
+})
+const pickedMembership = membership.extend({
+  basis: z.enum(['automatic', 'chosen', 'split', 'moved', 'merged']),
+  countsAsLatest: z.boolean(),
+})
+
+/** Checks the item clock without substituting inferred values into the photo. */
+function validPickClock(
+  item: z.infer<typeof pickedItem>,
+  photo: z.infer<typeof selectedPhoto>,
+  membership: z.infer<typeof pickedMembership>,
+): boolean {
+  switch (item.clockSource) {
+    case 'opened':
+      return item.offsetMin !== null && item.wallTime === null
+    case 'meal':
+      return membership.basis === 'chosen' && !membership.countsAsLatest
+    case 'exif':
+      return (
+        photo.clockSource === 'exif' &&
+        item.offsetMin === photo.offsetMin &&
+        item.wallTime !== null &&
+        photo.wallTime !== null &&
+        Date.parse(`${item.wallTime}Z`) === Date.parse(`${photo.wallTime}Z`) &&
+        (photo.at === null || item.at === photo.at)
+      )
+  }
+}
+
+/** Creates a library item and its first photo in one operation. */
+export const pickRecordBody = z
+  .looseObject({
+    ...recordBody,
+    kind: z.literal('pick'),
+    item: pickedItem,
+    name: recordName.nullable(),
+    photo: selectedPhoto,
+    source: photoSource,
+    pairedPlaceId: uuid7.nullable(),
+    location: photoLocation.safeExtend({
+      itemId: uuid7,
+      op: uuid7,
+      saveId: uuid7,
+    }),
+    membership: pickedMembership,
+  })
+  .refine(
+    (value) =>
+      validCreationRelations({ ...value, saveId: photoRecord(value).saveId }) &&
+      validPickClock(value.item, value.photo, value.membership),
+  )
+
+/** Adds a photo to an existing item while keeping its location distinct. */
+export const attachRecordBody = z
+  .looseObject({
+    ...recordBody,
+    kind: z.literal('attach'),
+    itemId: uuid7,
+    photo: selectedPhoto,
+    source: photoSource,
+    photoLocation,
+  })
+  .refine((value) => photoRecord(value).saveId === value.op)
+
+type SelectedPhoto = z.infer<typeof selectedPhoto>
+type SavedPhoto = z.infer<typeof photo>
+type PhotoOperation =
+  | {
+      kind: 'save'
+      op: string
+      item: { itemId: string; installId: string }
+      link: { saveId: string }
+      photo: SavedPhoto
+    }
+  | {
+      kind: 'pick'
+      op: string
+      item: { itemId: string }
+      source: { installId: string }
+      photo: SelectedPhoto
+    }
+  | {
+      kind: 'attach'
+      op: string
+      itemId: string
+      source: { installId: string }
+      photo: SelectedPhoto
+    }
+
+export type PhotoRecord = {
+  op: string
+  saveId: string
+  itemId: string
+  installId: string
+  photo: SavedPhoto | SelectedPhoto
+}
+
+/** Reads the operation and photo identities in the same form for all photo records. */
+export function photoRecord(body: PhotoOperation): PhotoRecord {
+  const { op, photo } = body
+  if (body.kind === 'save')
+    return {
+      op,
+      saveId: body.link.saveId,
+      itemId: body.item.itemId,
+      installId: body.item.installId,
+      photo,
+    }
+  return {
+    op,
+    saveId: body.photo.saveId,
+    itemId: body.kind === 'pick' ? body.item.itemId : body.itemId,
+    installId: body.source.installId,
+    photo,
+  }
+}
 
 /** Accepts the client's canonical text without altering the synchronized bytes. */
 export const editRecordBody = z
@@ -778,6 +969,8 @@ export const voidRemoveRecordBody = z.looseObject({
 /** Decoders for individual known changes, independently from the surrounding page. */
 export const recordBodies = {
   save: saveRecordBody,
+  pick: pickRecordBody,
+  attach: attachRecordBody,
   write: writeRecordBody,
   place: placeRecordBody,
   locate: locateRecordBody,
@@ -837,7 +1030,7 @@ export type RecordBodyRead =
   | { readonly ok: true; readonly value: RecordBody }
   | { readonly ok: false; readonly reason: RecordBodyFailure }
 
-const savePhotoSize = z.object({
+const recordPhotoSize = z.object({
   photo: z.object({ byteCount: z.int().min(1) }),
 })
 
@@ -859,8 +1052,8 @@ export function readRecordBody(
     const value: unknown = JSON.parse(body)
     if (!uniqueKeys(body) || !validText(value))
       return { ok: false, reason: 'invalid_body' }
-    if (kind === 'save') {
-      const size = savePhotoSize.safeParse(value)
+    if (isPhotoRecordKind(kind)) {
+      const size = recordPhotoSize.safeParse(value)
       if (size.success && size.data.photo.byteCount > recordLimits.photoBytes)
         return { ok: false, reason: 'payload_too_large' }
     }
@@ -939,13 +1132,18 @@ export function readRecordsCommitRequest(input: unknown): RequestRead<
   }
   const anchor = bodies.find(canPairPlace)
   const place = bodies.find((body) => body.kind === 'place')
-  if (anchor?.kind === 'write' && !place && anchor.pairedPlaceId !== null)
+  if (
+    (anchor?.kind === 'write' || anchor?.kind === 'pick') &&
+    !place &&
+    anchor.pairedPlaceId !== null
+  )
     return { ok: false, code: 'content_mismatch', op: anchor.op }
   if (
     anchor &&
     place &&
     (anchor.pairedPlaceId !== place.op ||
-      place.saveId !== anchor.saveId ||
+      place.saveId !==
+        (anchor.kind === 'pick' ? photoRecord(anchor).saveId : anchor.saveId) ||
       (anchor.kind !== 'locate' &&
         place.decision.mealId !== anchor.membership.mealId) ||
       (anchor.kind === 'write' &&

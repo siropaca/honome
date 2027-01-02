@@ -90,6 +90,30 @@ test('831, 857, 945 and 1015 can read around an unknown arrange entry', () => {
   assert.equal(archived.entries.at(-1)?.kind, 'edit')
 })
 
+test('the latest released reader keeps new photo operations and reads the entries around them', () => {
+  const releases = checkReleasedContracts(831)
+  const latest = releases.find(({ build }) => build === 1170)
+  assert.ok(latest)
+  const example = readExamples(examplesDirectory, 'records-changes').find(
+    ({ name }) =>
+      name === 'picked photos, paired place, attachments and pair names',
+  )
+  assert.ok(example)
+  assertReleasedResponse(releases, 'records-changes', example.response)
+  const reader = latest.routes.get('records-changes')?.response
+  assert.ok(reader)
+  const page = routes['records-changes'].response.parse(
+    reader.parse(example.response),
+  )
+  assert.deepEqual(page, example.response)
+  assert.ok(
+    !latest.recordBodies.has('pick') && !latest.recordBodies.has('attach'),
+  )
+  assert.equal(page.entries.filter(({ kind }) => kind === 'pick').length, 7)
+  assert.equal(page.entries.filter(({ kind }) => kind === 'attach').length, 3)
+  assert.equal(page.entries.at(-1)?.kind, 'edit')
+})
+
 /** Sets up a released-build snapshot in a temporary directory with no repository changes. */
 function snapshot(context: TestContext) {
   const directory = mkdtempSync(`${tmpdir()}/honome-released-`)

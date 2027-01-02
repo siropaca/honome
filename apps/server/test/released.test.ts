@@ -119,6 +119,18 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
       for (const example of saved.examples) {
         await reset(db)
         const response = await sendExample(db, name, example, release.build)
+        if (name === 'records-commit') {
+          const { operations } = routes[name].request.parse(example.request)
+          const pending = operations.find(
+            ({ kind }) => kind === 'pick' || kind === 'attach',
+          )
+          // The photo operations are published in the contract before the server applies them.
+          if (pending) {
+            const problem = await expectProblem(response, 'content_mismatch')
+            assert.equal('op' in problem && problem.op, pending.op)
+            continue
+          }
+        }
         if (name === 'auth-attempts') {
           const request = routes[name].request.parse(example.request)
           if (

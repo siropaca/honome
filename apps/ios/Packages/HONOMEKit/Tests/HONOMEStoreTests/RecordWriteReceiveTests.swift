@@ -164,6 +164,45 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     }
   }
 
+  @Test func libraryPhotoOperationsStayHeldWithoutBlockingLaterChanges() async throws {
+    let source = try openStorage()
+    _ = try await saveWrittenItem(source)
+    let known = try await queued(source)
+    let pick = try rid().recordKey
+    let attach = try rid().recordKey
+    let item = try rid().recordKey
+    let held = [
+      Change(
+        op: pick, kind: "pick",
+        raw: Data(
+          """
+          {"kind":"pick", "owner":"\(ticket.accountId)", "op":"\(pick)",
+           "item":{"itemId":"\(item)"}, "futureField":true}
+          """.utf8)),
+      Change(
+        op: attach, kind: "attach",
+        raw: Data(
+          """
+          {"kind":"attach", "owner":"\(ticket.accountId)", "op":"\(attach)", "itemId":"\(item)"}
+          """.utf8)),
+    ]
+    let target = try openStorage()
+    let changes = held + known
+    try await head(target, high: changes.count)
+    for (index, change) in changes.enumerated() {
+      try await receive(target, change, seq: index + 1, high: changes.count)
+    }
+    #expect(try await target.syncPosition().cursor == changes.count)
+    let status = try await target.syncStatus()
+    #expect(status.unreadableItemCount == 1 && status.totalCount == 1)
+    try await target.read { (db, _) throws -> Void in
+      let rows = try Row.fetchAll(
+        db, sql: "SELECT reason, raw FROM inbox WHERE kind IN ('pick', 'attach') ORDER BY seq")
+      #expect(rows.map { $0["reason"] as String } == ["unknown_kind", "unknown_kind"])
+      #expect(rows.map { $0["raw"] as Data } == held.map(\.raw))
+    }
+  }
+
   @Test func queuedWriteCountsAndSettlesOnItsOwnStreamReceipt() async throws {
     let storage = try openStorage()
     let observations = try await storage.observeQueuedRecordOperations(excludingCameraSaves: true)

@@ -570,7 +570,7 @@ test('sync fixtures cover every known payload and commit outcome', () => {
   ])
 })
 
-test('recordFirst is optional, and true only accepts save with an optional place', () => {
+test('recordFirst still accepts save with an optional place', () => {
   const samples = readExamples(examplesDirectory, 'records-commit')
   const paired = samples.find(
     ({ name }) => name === 'save and place commit together',

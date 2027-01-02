@@ -32,6 +32,8 @@ export interface Command {
   body: Exclude<RecordBody, { kind: 'voidRemove' }>
 }
 
+type SupportedBody = Exclude<Command['body'], { kind: 'pick' | 'attach' }>
+
 type Receipt = Infer<typeof recordCommitResult>
 type Probe = {
   row?: PhotoObject
@@ -189,7 +191,7 @@ function receipt(
 }
 
 /** Resolves the item identity for item operations, including removed captures. */
-async function relatedItem(sql: Sql, body: Command['body']) {
+async function relatedItem(sql: Sql, body: SupportedBody) {
   switch (body.kind) {
     case 'place':
     case 'mealMemo':
@@ -227,6 +229,8 @@ async function apply(
   options?: CommitOptions,
 ): Promise<Receipt> {
   const { owner, op } = body
+  if (body.kind === 'pick' || body.kind === 'attach')
+    failRecordOperation('content_mismatch', op)
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
     `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
     [owner, op],

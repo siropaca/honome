@@ -254,5 +254,128 @@
         }
       ]
     }
+  },
+  {
+    "name": "picked photos, paired place, attachments and pair names",
+    "request": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "after": 0,
+      "anchor": null,
+      "through": 15
+    },
+    "response": {
+      "owner": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "high": 15,
+      "more": false,
+      "entries": [
+        {
+          "op": "00000000-0000-7000-8000-000000000100",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"だし巻き\"},\"photo\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"photoId\":\"00000000-0000-7000-8000-000000000102\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":\"fixture-asset\"},\"pairedPlaceId\":\"00000000-0000-7000-8000-000000000104\",\"location\":{\"state\":\"fixed\",\"position\":{\"source\":\"photo\",\"lat\":0,\"lon\":0,\"accuracyM\":null,\"measuredAt\":null,\"reduced\":false},\"region\":null,\"resolvedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"saveId\":\"00000000-0000-7000-8000-000000000100\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"op\":\"00000000-0000-7000-8000-000000000100\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"action\":\"new\",\"basis\":\"automatic\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "a78a4b9523be129cc13c2c18c82c15045960e79029ac14bbe96bb3aa369a7eb8",
+          "seq": 1
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000104",
+          "kind": "place",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"place\",\"op\":\"00000000-0000-7000-8000-000000000104\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"decision\":{\"decisionId\":\"00000000-0000-7000-8000-000000000104\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000100\",\"kind\":\"home\",\"shopId\":null,\"region\":null,\"origin\":\"user\",\"surface\":\"preview\",\"selectedAt\":\"2027-01-02T10:00:00.000Z\",\"previousId\":null,\"depth\":1},\"shop\":null}",
+          "digest": "93caa4e1c2b793799c6c26768eda4542cbbf0e7bd03f445fa91aa0cbc2fc5179",
+          "seq": 2
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000110",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T03:30:00.000Z\",\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":{\"value\":\"温かいお茶\"},\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000112\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null,\"originalSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"originalType\":\"image/webp\"},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"saveId\":\"00000000-0000-7000-8000-000000000110\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000111\",\"op\":\"00000000-0000-7000-8000-000000000110\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000110\",\"action\":\"add\",\"basis\":\"moved\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "336a72d73e8eec63aa9f67db1912c84948c5688736673ec6c3bbb72e32529c2d",
+          "seq": 3
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000120",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000120\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T10:00:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"opened\",\"wallTime\":null,\"itemId\":\"00000000-0000-7000-8000-000000000121\",\"saveId\":\"00000000-0000-7000-8000-000000000120\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":null,\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"unknown\",\"wallTime\":null,\"photoId\":\"00000000-0000-7000-8000-000000000122\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/png\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000120\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000121\",\"op\":\"00000000-0000-7000-8000-000000000120\",\"saveId\":\"00000000-0000-7000-8000-000000000120\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000121\",\"op\":\"00000000-0000-7000-8000-000000000120\",\"mealId\":\"00000000-0000-7000-8000-000000000123\",\"saveId\":\"00000000-0000-7000-8000-000000000120\",\"action\":\"new\",\"basis\":\"split\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "8eb08a41f3037a018147a949553a03e6353c88db9cf41df7b8946fbc0650c07a",
+          "seq": 4
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000130",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000130\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T10:00:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"opened\",\"wallTime\":null,\"itemId\":\"00000000-0000-7000-8000-000000000131\",\"saveId\":\"00000000-0000-7000-8000-000000000130\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":null,\"photo\":{\"at\":\"2027-01-03T03:00:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-03T12:00:00\",\"photoId\":\"00000000-0000-7000-8000-000000000132\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000130\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000131\",\"op\":\"00000000-0000-7000-8000-000000000130\",\"saveId\":\"00000000-0000-7000-8000-000000000130\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000131\",\"op\":\"00000000-0000-7000-8000-000000000130\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000130\",\"action\":\"add\",\"basis\":\"merged\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "b3f13bc79a90aaaa57be35243eb9a988ef28bd06b05a18c945ff420d31097c50",
+          "seq": 5
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000140",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000140\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-01T03:00:00.000Z\",\"offsetMin\":null,\"zone\":null,\"clockSource\":\"meal\",\"wallTime\":\"2027-01-01T12:00:00\",\"itemId\":\"00000000-0000-7000-8000-000000000141\",\"saveId\":\"00000000-0000-7000-8000-000000000140\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":null,\"photo\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"photoId\":\"00000000-0000-7000-8000-000000000142\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000140\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"pairedPlaceId\":null,\"location\":{\"state\":\"fixed\",\"position\":{\"source\":\"photo\",\"lat\":0,\"lon\":0,\"accuracyM\":null,\"measuredAt\":null,\"reduced\":false},\"region\":null,\"resolvedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000141\",\"op\":\"00000000-0000-7000-8000-000000000140\",\"saveId\":\"00000000-0000-7000-8000-000000000140\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000141\",\"op\":\"00000000-0000-7000-8000-000000000140\",\"mealId\":\"00000000-0000-7000-8000-000000000143\",\"saveId\":\"00000000-0000-7000-8000-000000000140\",\"action\":\"add\",\"basis\":\"chosen\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":false}}",
+          "digest": "0e8530a2c3d09ab6260abfcaf6e2c26e90d034050536ceeb50976f9005a90d7e",
+          "seq": 6
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000150",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000150\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-02T10:00:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"opened\",\"wallTime\":null,\"itemId\":\"00000000-0000-7000-8000-000000000151\",\"saveId\":\"00000000-0000-7000-8000-000000000150\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":null,\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-01T12:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000152\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000150\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000151\",\"op\":\"00000000-0000-7000-8000-000000000150\",\"saveId\":\"00000000-0000-7000-8000-000000000150\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000151\",\"op\":\"00000000-0000-7000-8000-000000000150\",\"mealId\":\"00000000-0000-7000-8000-000000000103\",\"saveId\":\"00000000-0000-7000-8000-000000000150\",\"action\":\"add\",\"basis\":\"chosen\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":true}}",
+          "digest": "79170a97632942a83f2f4f951f8974808f5a629d47670a0dd3213e59f3dca438",
+          "seq": 7
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000160",
+          "kind": "pick",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000160\",\"kind\":\"pick\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"item\":{\"at\":\"2027-01-01T02:30:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-01T11:30:00\",\"itemId\":\"00000000-0000-7000-8000-000000000161\",\"saveId\":\"00000000-0000-7000-8000-000000000160\",\"savedAt\":\"2027-01-02T10:00:00.000Z\",\"method\":\"library\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":1178,\"installId\":\"00000000-0000-4000-8000-000000000003\"},\"name\":null,\"photo\":{\"at\":\"2027-01-01T02:30:00.000Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-01T11:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000162\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000160\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"pairedPlaceId\":null,\"location\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null,\"itemId\":\"00000000-0000-7000-8000-000000000161\",\"op\":\"00000000-0000-7000-8000-000000000160\",\"saveId\":\"00000000-0000-7000-8000-000000000160\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000161\",\"op\":\"00000000-0000-7000-8000-000000000160\",\"mealId\":\"00000000-0000-7000-8000-000000000143\",\"saveId\":\"00000000-0000-7000-8000-000000000160\",\"action\":\"add\",\"basis\":\"chosen\",\"rule\":4,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2027-01-02T10:00:00.000Z\",\"countsAsLatest\":false}}",
+          "digest": "e8e30e4fddfa5d2fec0deacd0fc0f2ede051d524c428a0c4ed2a1f1fe34b708f",
+          "seq": 8
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000181",
+          "kind": "write",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"write\",\"op\":\"00000000-0000-7000-8000-000000000181\",\"changedAt\":\"2026-12-25T10:00:00.001Z\",\"saveId\":\"00000000-0000-7000-8000-000000000181\",\"item\":{\"at\":\"2026-12-25T10:00:00.001Z\",\"offsetMin\":null,\"zone\":null,\"clockSource\":\"opened\",\"wallTime\":null,\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"saveId\":\"00000000-0000-7000-8000-000000000181\",\"savedAt\":\"2026-12-25T10:00:00.001Z\",\"method\":\"written\",\"platform\":\"ios\",\"appVersion\":\"1.0\",\"build\":480,\"installId\":\"00000000-0000-4000-8000-000000000001\"},\"name\":{\"value\":\"プリン\"},\"membership\":{\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"op\":\"00000000-0000-7000-8000-000000000181\",\"mealId\":\"00000000-0000-7000-8000-000000000008\",\"saveId\":\"00000000-0000-7000-8000-000000000181\",\"action\":\"new\",\"basis\":\"automatic\",\"rule\":2,\"dayKey\":null,\"shownDecisionId\":null,\"choice\":\"automatic\",\"decidedAt\":\"2026-12-25T10:00:00.001Z\"},\"location\":{\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"op\":\"00000000-0000-7000-8000-000000000181\",\"saveId\":\"00000000-0000-7000-8000-000000000181\",\"state\":\"pending\",\"position\":null,\"region\":null,\"resolvedAt\":null},\"pairedPlaceId\":null,\"shownDecision\":null,\"shownShop\":null}",
+          "digest": "1857daa1b24710a3463064e5e97ef1bc2ab3586dca2a721325f37b1ef3cef09a",
+          "seq": 9
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000170",
+          "kind": "attach",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000170\",\"kind\":\"attach\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"unknown\",\"wallTime\":null,\"photoId\":\"00000000-0000-7000-8000-000000000171\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/png\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000170\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"photoLocation\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null}}",
+          "digest": "de772ee20f706b8866b0696de4c2f486d4c38d343d6b89b95ef978152701c55f",
+          "seq": 10
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000172",
+          "kind": "attach",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000172\",\"kind\":\"attach\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"photo\":{\"at\":\"2027-01-02T03:00:00.123Z\",\"offsetMin\":540,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:00:00.123\",\"photoId\":\"00000000-0000-7000-8000-000000000173\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/heic\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000172\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"photoLocation\":{\"state\":\"fixed\",\"position\":{\"source\":\"photo\",\"lat\":0,\"lon\":0,\"accuracyM\":null,\"measuredAt\":null,\"reduced\":false},\"region\":null,\"resolvedAt\":\"2027-01-02T10:00:00.000Z\"}}",
+          "digest": "c4d6604d825183c6420fdccc41407fb0c52b193113993489c46075671d2eb33b",
+          "seq": 11
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000174",
+          "kind": "attach",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"op\":\"00000000-0000-7000-8000-000000000174\",\"kind\":\"attach\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000180\",\"photo\":{\"at\":null,\"offsetMin\":null,\"zone\":null,\"clockSource\":\"exif\",\"wallTime\":\"2027-01-02T12:30:00\",\"photoId\":\"00000000-0000-7000-8000-000000000175\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"byteCount\":1500,\"mediaType\":\"image/jpeg\",\"pixelW\":32,\"pixelH\":24,\"orientation\":1,\"saveId\":\"00000000-0000-7000-8000-000000000174\"},\"source\":{\"installId\":\"00000000-0000-4000-8000-000000000003\",\"localId\":null},\"photoLocation\":{\"state\":\"unavailable\",\"position\":null,\"region\":null,\"resolvedAt\":null}}",
+          "digest": "6a2c317dddd5f2556162db95de16c742d232fd912947e876877091df9116e0e5",
+          "seq": 12
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000190",
+          "kind": "arrange",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"arrange\",\"op\":\"00000000-0000-7000-8000-000000000190\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"action\":\"pair\",\"itemId\":\"00000000-0000-7000-8000-000000000101\",\"items\":[\"00000000-0000-7000-8000-000000000101\",\"00000000-0000-7000-8000-000000000111\"],\"nameOp\":\"00000000-0000-7000-8000-000000000100\",\"feelingOp\":null,\"from\":\"00000000-0000-7000-8000-000000000103\"}",
+          "digest": "1943c3069ca0845593badfdc1e58aa87cc33ea58b98e462263ba63fe4b39cf88",
+          "seq": 13
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000191",
+          "kind": "arrange",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"arrange\",\"op\":\"00000000-0000-7000-8000-000000000191\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"action\":\"pair\",\"itemId\":\"00000000-0000-7000-8000-000000000131\",\"items\":[\"00000000-0000-7000-8000-000000000131\",\"00000000-0000-7000-8000-000000000151\"],\"nameOp\":null,\"feelingOp\":null,\"from\":\"00000000-0000-7000-8000-000000000103\"}",
+          "digest": "d9ca7347a4c7a32170579c2865ddbb8fdbea1c99c25720589016e9591857a526",
+          "seq": 14
+        },
+        {
+          "op": "00000000-0000-7000-8000-000000000192",
+          "kind": "edit",
+          "body": "{\"owner\":\"00000000-0000-4000-8000-000000000001\",\"kind\":\"edit\",\"op\":\"00000000-0000-7000-8000-000000000192\",\"changedAt\":\"2027-01-02T10:00:00.000Z\",\"itemId\":\"00000000-0000-7000-8000-000000000131\",\"pairOp\":\"00000000-0000-7000-8000-000000000191\",\"installId\":\"00000000-0000-4000-8000-000000000003\",\"build\":1178,\"offsetMin\":540,\"name\":{\"value\":null}}",
+          "digest": "ad350845d86c5e8f04eace7327797b84414548b0912a7d14ebaac1c026f49c76",
+          "seq": 15
+        }
+      ]
+    }
   }
 ]
