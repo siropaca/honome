@@ -75,6 +75,27 @@ func take(
   _ = try await s.save(capture: c, shown: v, atMs: c.atMs)
   return v
 }
+
+func relocateOriginal(_ storage: RecordStorage, capture: CaptureContext) async throws -> URL {
+  try await storage.access { try relocateOriginal($0, capture: capture) }
+}
+
+func relocateOriginal(_ store: RecordStore, capture: CaptureContext) throws -> URL {
+  let original = try store.originalURL(for: capture)
+  let path = "picked/\(store.owner)/\(UUID().recordKey).original"
+  let destination = store.root.appending(path: path)
+  try DurableRecordFiles.directory(destination.deletingLastPathComponent())
+  try FileManager.default.moveItem(at: original, to: destination)
+  try store.write { db, owner in
+    try db.execute(
+      sql: """
+        UPDATE local_photos SET path = ?, publication_version = publication_version + 1
+        WHERE account_id = ? AND photo_id = ?
+        """, arguments: [path, owner, capture.photoID.recordKey])
+  }
+  return destination
+}
+
 @MainActor final class Driver: LocationDriving {
   private(set) var demand: LocationDemand = .off
   /// Leaves authorization under the test's control.

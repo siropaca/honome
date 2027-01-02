@@ -90,8 +90,7 @@ extension RecordStorage {
     guard validImage else { throw RecordStoreError.invalidOriginal }
     try Task.checkCancellation()
     try access { store in
-      let url = try store.receivedOriginalURL(photoID: photoID)
-      try store.write { db, owner in
+      let url = try store.write { db, owner in
         try store.checkSyncPhotoWork(db, work: work)
         let linked = try Bool.fetchOne(
           db,
@@ -99,6 +98,13 @@ extension RecordStorage {
             SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ? AND save_id = ?)
             """, arguments: [owner, photo.id, received.saveID])
         guard linked == true else { throw RecordStoreError.invalidOriginal }
+        let tracked = try store.localOriginalURL(db, photo: photo.id)
+        let url =
+          if let tracked, !store.usesLegacyOriginalLocation(tracked, photo: photo.id) {
+            tracked
+          } else {
+            store.receivedOriginalDestination(photo: photo.id)
+          }
         let wasWaiting = try store.waitsForSyncOriginal(db, photo: photo.id)
         try DurableRecordFiles.directory(url.deletingLastPathComponent())
         try DurableRecordFiles.replace(
@@ -116,7 +122,7 @@ extension RecordStorage {
             WHERE account_id = ? AND photo_id = ?
             """,
           arguments: [
-            "received/\(owner)/\(photo.id).original", now, now, work.epoch, owner, photo.id,
+            store.originalRelativePath(url, in: store.root), now, now, work.epoch, owner, photo.id,
           ])
         try store.endSyncPhotoWork(db, work: work)
         try db.execute(
@@ -129,6 +135,7 @@ extension RecordStorage {
         } else if db.changesCount > 0 {
           try store.clearSyncWaitIfIdle(db)
         }
+        return url
       }
       store.database.headRequests.noteOriginalProof(photo.id, owner: work.owner)
       try? DurableRecordFiles.remove(store.captureUploadProof(photo.id))
@@ -306,21 +313,27 @@ extension RecordStore {
     return RecordSyncPhoto(id: id, itemID: item, saveID: save, original: original)
   }
 
-  /// Snapshots only canonical file paths belonging to the live association.
+  /// Prefers the recorded original, with compatibility for legacy camera and download copies.
   func syncOriginalPaths(_ photo: RecordSyncPhoto) throws -> [URL] {
-    let paths = try read { db, _ in
-      guard try syncPhoto(db, id: photo.id) == photo else { return [String]() }
-      return try String.fetchAll(
+    try read { db, _ in
+      guard try syncPhoto(db, id: photo.id) == photo,
+        let photoID = UUID(uuidString: photo.id)
+      else { return [] }
+      let tracked = try localOriginalURL(db, photo: photo.id)
+      if let tracked, !usesLegacyOriginalLocation(tracked, photo: photo.id) { return [tracked] }
+      // Old versions could leave a camera copy alongside a downloaded copy. A download
+      // can also be published before the transaction that records its path commits.
+      let items = try String.fetchAll(
         db,
         sql:
           "SELECT item_id FROM item_photos WHERE account_id = ? AND photo_id = ? ORDER BY item_id",
         arguments: [owner, photo.id])
+      let camera = items.compactMap(UUID.init(uuidString:)).map {
+        CaptureFileName(itemID: $0, photoID: photoID).original(in: captures)
+      }
+      let legacy = camera + [receivedOriginalDestination(photo: photo.id)]
+      return tracked.map { first in [first] + legacy.filter { $0.path != first.path } } ?? legacy
     }
-    guard !paths.isEmpty, let photoID = UUID(uuidString: photo.id) else { return [] }
-    let received = try receivedOriginalURL(photoID: photoID)
-    return paths.compactMap(UUID.init(uuidString:)).map {
-      CaptureFileName(itemID: $0, photoID: photoID).original(in: captures)
-    } + [received]
   }
 
   /// Stores a new lease, superseding an interrupted transfer's former process.

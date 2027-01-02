@@ -424,24 +424,7 @@ extension RecordStore {
     for photo in photos {
       work.files.append(.init(itemID: item, photoID: photo.id))
       let photoKey = photo.id.recordKey
-      let shared =
-        try Bool.fetchOne(
-          db,
-          sql: """
-            SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ?
-                AND item_id <> ?)
-              OR EXISTS (SELECT 1 FROM drafts WHERE account_id = ? AND photo_id = ?
-                AND item_id <> ? AND status <> 'discarded')
-            """, arguments: [owner, photoKey, key, owner, photoKey, key]) == true
-      guard !shared else { continue }
-      if let path = try String.fetchOne(
-        db, sql: "SELECT path FROM local_photos WHERE account_id = ? AND photo_id = ?",
-        arguments: [owner, photoKey]),
-        let file = CaptureFileName(URL(fileURLWithPath: path)),
-        file.photoID == photo.id, file.itemID != item, try isSyncRemoved(db, item: file.item)
-      {
-        work.files.append(file)
-      }
+      guard try !hasOtherOriginalReference(db, photo: photoKey, item: key) else { continue }
       retired.append(photo.id)
     }
     let op = try UUID.recordID(atMs: atMs).recordKey
@@ -521,7 +504,7 @@ extension RecordStore {
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
         VALUES (?, ?, 0, 0, 'cleanup')
         ON CONFLICT (account_id, photo_id) DO UPDATE SET needs_upload = 0, state = 'cleanup',
-          path = NULL, confirmed_epoch = NULL, first_upload = NULL
+          confirmed_epoch = NULL, first_upload = NULL
         """, arguments: [owner, key])
     return work
   }
@@ -718,33 +701,32 @@ extension RecordStore {
 
   /// Deletes file copies only after the database released its final reference.
   func finishRemovedPhoto(item: UUID, photo: UUID) throws {
+    let state = try read { db, _ in
+      try String.fetchOne(
+        db, sql: "SELECT state FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, photo.recordKey])
+    }
+    // One removed item may already have cleaned the shared row while another still has camera files.
+    guard state == nil || state == "cleanup" else { return }
     try removeRecordThumbnails(photo)
-    try removeReceivedPhoto(photo)
+    try removeOriginalFile(receivedOriginalDestination(photo: photo.recordKey))
     try finishDiscard(.init(itemID: item, photoID: photo), in: captures)
   }
 
-  /// Restarts interrupted removal of downloaded originals before the active capture scan.
-  func removeReceivedTombstones() throws -> [String] {
-    let keys = try read { db, _ in
+  /// Restarts interrupted removal of tracked originals before the active capture scan.
+  func removeRetiredOriginals() throws -> [String] {
+    let pending = try read { db, _ in
       try String.fetchAll(
         db, sql: "SELECT photo_id FROM local_photos WHERE account_id = ? AND state = 'cleanup'",
-        arguments: [owner])
+        arguments: [owner]
+      ).map { ($0, try localOriginalURL(db, photo: $0)) }
     }
-    for key in keys {
+    for (key, original) in pending {
       guard let id = UUID(uuidString: key) else { continue }
       try removeRecordThumbnails(id)
-      try removeReceivedPhoto(id)
+      if let original { try removeOriginalFile(original) }
+      try removeOriginalFile(receivedOriginalDestination(photo: key))
     }
-    return keys
-  }
-
-  /// Removes the received copy and durably records the directory change.
-  private func removeReceivedPhoto(_ photo: UUID) throws {
-    let url = try receivedOriginalURL(photoID: photo)
-    try DurableRecordFiles.remove(url)
-    let folder = url.deletingLastPathComponent()
-    if FileManager.default.fileExists(atPath: folder.path) {
-      try DurableRecordFiles.syncDirectory(folder)
-    }
+    return pending.map(\.0)
   }
 }

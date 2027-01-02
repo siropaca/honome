@@ -85,7 +85,7 @@ extension RecordStorage {
       try store.write { db, owner in
         try store.checkSyncPhotoWork(db, work: work)
         guard try store.authoredPendingOriginalVersion(db, work: work) == version else { return }
-        // Invalidate the former byte check only after every canonical path was inspected.
+        // Invalidate the former byte check only after every candidate was inspected.
         try db.execute(
           sql: """
             UPDATE local_photos SET state = 'corrupt', hash_checked_at = NULL,
@@ -117,7 +117,7 @@ extension RecordStore {
     """
 
   fileprivate static let waitsForOtherInstallationSQL = """
-    l.path IS NULL AND i.install_id <> n.install_id
+    nullif(l.path, '') IS NULL AND i.install_id <> n.install_id
     """
 
   func firstUploadPhotos(_ db: Database) throws -> RecordFirstUploadPhotos {
@@ -128,7 +128,7 @@ extension RecordStore {
           (\(Self.waitsForOtherInstallationSQL)) AS elsewhere,
           (i.install_id = n.install_id AND l.needs_upload = 1
             AND l.state = 'corrupt' AND l.hash_checked_at IS NULL
-            AND l.path = 'captures/' || i.account_id || '/' || i.item_id || '_' || l.photo_id || '.original'
+            AND nullif(l.path, '') IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM transfers t
               WHERE t.account_id = l.account_id AND t.photo_id = l.photo_id AND t.direction = 'upload')
             AND EXISTS (SELECT 1 FROM outbox o
@@ -157,16 +157,19 @@ extension RecordStore {
   /// Keeps provenance off device backups because the DB's installation ID is restorable.
   func rememberPendingCapture(_ capture: CaptureContext) throws {
     guard let installID = capture.installID else { return }
-    let pending = try read { db, _ in
-      try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (SELECT 1 FROM local_photos l JOIN install n ON n.id = 1
-            WHERE l.account_id = ? AND l.photo_id = ? AND l.needs_upload = 1 AND n.install_id = ?)
-          """, arguments: [owner, capture.photoID.recordKey, installID.recordKey]) == true
+    let original = try read { db, _ -> URL? in
+      guard
+        try Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS (SELECT 1 FROM local_photos l JOIN install n ON n.id = 1
+              WHERE l.account_id = ? AND l.photo_id = ? AND l.needs_upload = 1 AND n.install_id = ?)
+            """, arguments: [owner, capture.photoID.recordKey, installID.recordKey]) == true
+      else { return nil }
+      return try localOriginalURL(db, photo: capture.photoID.recordKey)
     }
-    let original = capture.name.original(in: captures)
-    guard pending, try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+    guard let original,
+      try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
     else { return }
     let proof = captureUploadProof(capture.photoID.recordKey)
     let folder = proof.deletingLastPathComponent()
@@ -203,26 +206,23 @@ extension RecordStore {
     }
   }
 
-  /// Requires the original capture path and the outstanding repair of that exact save.
+  /// Requires a tracked original and the outstanding repair of that exact save.
   fileprivate func authoredPendingOriginalVersion(_ db: Database, work: RecordSyncPhotoWork) throws
     -> Int64?
   {
-    guard let item = UUID(uuidString: work.photo.itemID),
-      let photo = UUID(uuidString: work.photo.id)
-    else { return nil }
-    let name = CaptureFileName(itemID: item, photoID: photo)
+    guard try localOriginalURL(db, photo: work.photo.id) != nil else { return nil }
     return try Int64.fetchOne(
       db,
       sql: """
         SELECT l.publication_version \(Self.liveOriginalSQL)
         AND l.photo_id = :photo AND i.item_id = :item AND p.save_id = :save
-        AND i.install_id = n.install_id AND l.needs_upload = 1 AND l.path = :path
+        AND i.install_id = n.install_id AND l.needs_upload = 1
         AND EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = i.account_id
           AND o.op = i.save_id AND o.repair = 1 AND o.receipt_epoch IS NULL)
         """,
       arguments: [
         "owner": owner, "photo": work.photo.id, "item": work.photo.itemID,
-        "save": work.photo.saveID, "path": "captures/\(owner)/\(name.stem).original",
+        "save": work.photo.saveID,
       ])
   }
 }

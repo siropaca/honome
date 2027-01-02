@@ -157,8 +157,40 @@ extension RecordSyncStoreTests {
 }
 
 extension RecordSyncStoreTests {
+  @Test(arguments: [nil, ""] as [String?])
+  func anUnrecordedLegacyPathStillFindsAnOriginalButCannotShowAMissingFile(path: String?)
+    async throws
+  {
+    let folder = try Fixture.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (_, database) = try Fixture.create(folder)
+    let storage = database.recordStorage(
+      ticket: Fixture.ticket, build: .init(version: "1", number: 478))
+    let capture = try Fixture.capture()
+    let bytes = try Fixture.jpeg()
+    _ = try await storage.protect(bytes, capture: capture)
+    let input = try RecordReadRequest(
+      nowMs: capture.atMs, offsetMinutes: capture.offsetMinutes,
+      online: false, preview: .init(capture: capture, newMealID: Fixture.recordID()))
+    let shown = try #require(try await storage.recordSnapshot(input).preview)
+    _ = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs)
+    await storage.stopPreviewWork()
+    let original = try await storage.originalURL(for: capture)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "UPDATE local_photos SET path = ? WHERE account_id = ? AND photo_id = ?",
+        arguments: [path, owner, capture.photoID.recordKey])
+    }
+    #expect(try await storage.syncOriginalURL(photoID: capture.photoID) == original)
+    try FileManager.default.removeItem(at: original)
+    await #expect(throws: RecordStoreError.invalidOriginal) {
+      try await storage.syncOriginalURL(photoID: capture.photoID)
+    }
+  }
+
   /// Retrieves only a fully matching original and rejects a reply for another epoch.
-  @Test func syncOriginalRequiresHeadersAndMatchingBytes() async throws {
+  @Test(arguments: [false, true])
+  func syncOriginalRequiresHeadersAndMatchingBytes(alternate: Bool) async throws {
     let source = try Fixture.folder()
     let target = try Fixture.folder()
     defer {
@@ -207,6 +239,18 @@ extension RecordSyncStoreTests {
       mealID: shown.mealID)
     let withoutPhoto = try await incoming.recordSnapshot(read)
     let original = try #require(try await incoming.syncDownloadCandidates().first)
+    let destination =
+      if alternate {
+        try await incoming.access { store in
+          let path = "picked/\(store.owner)/\(UUID().recordKey).original"
+          try store.write { db, owner in
+            try db.execute(
+              sql: "UPDATE local_photos SET path = ? WHERE account_id = ? AND photo_id = ?",
+              arguments: [path, owner, capture.photoID.recordKey])
+          }
+          return store.root.appending(path: path)
+        }
+      } else { try await incoming.receivedOriginalURL(photoID: capture.photoID) }
     let corrupt = Data(repeating: 0, count: bytes.count)
     for (replyEpoch, content) in [(UUID().recordKey, bytes), (epoch, corrupt)] {
       let work = try #require(
@@ -238,11 +282,23 @@ extension RecordSyncStoreTests {
         owner: owner, epoch: epoch, photoID: capture.photoID.recordKey,
         saveID: save.recordKey, mediaType: "image/jpeg", byteCount: bytes.count, bytes: bytes))
     let url = try await incoming.syncOriginalURL(photoID: capture.photoID)
+    #expect(url.path == destination.path)
     #expect(try Data(contentsOf: url) == bytes)
     let withPhoto = try await incoming.recordSnapshot(read)
     #expect(withoutPhoto.meal != withPhoto.meal)
     #expect(withoutPhoto.sheet != withPhoto.sheet)
     #expect(try await incoming.syncDownloadCandidates().isEmpty)
+    let removeID = try Fixture.recordID().recordKey
+    let removal = RemoveRecordBody(
+      owner: owner, op: removeID, changedAt: recordDate(capture.atMs),
+      itemId: capture.itemID.recordKey, removedAt: recordDate(capture.atMs),
+      photoId: capture.photoID.recordKey)
+    let removalBody = String(decoding: try APICodec.encoder().encode(removal), as: UTF8.self)
+    try await incoming.receiveSyncPage(
+      .init(
+        owner: owner, epoch: epoch, high: 2,
+        entries: [Self.syncEntry(2, removeID, "remove", removalBody)], more: false), through: 2)
+    #expect(!FileManager.default.fileExists(atPath: url.path))
   }
 }
 
@@ -269,6 +325,7 @@ extension RecordSyncStoreTests {
     let before = try await storage.recordSnapshot(input)
     let shown = try #require(before.preview)
     let save = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs)
+    let relocated = try await relocateOriginal(storage, capture: capture)
     try await storage.acceptSyncHead(
       .init(owner: owner, epoch: epoch, high: 0, needPhotoIds: [], more: false))
     let batch = try #require(
@@ -284,6 +341,7 @@ extension RecordSyncStoreTests {
     }
     #expect(try await storage.recordSnapshot(input).accountUnsentCount == 1)
     let original = try await storage.syncOriginalURL(photoID: capture.photoID)
+    #expect(original == relocated)
     #expect(try Data(contentsOf: original) == bytes)
     #expect(backupChanges.withLock { $0.isEmpty })
     try await storage.acceptSyncCommit(
@@ -318,6 +376,11 @@ extension RecordSyncStoreTests {
       atMs: capture.atMs)
     let repair = try #require(
       try await storage.syncOutbound(atMs: capture.atMs, excluding: []).first)
+    let prepare = try #require(repair.prepare)
+    let (upload, uploadURL) = try #require(
+      try await storage.beginSyncUpload(prepare, atMs: capture.atMs))
+    #expect(uploadURL == relocated)
+    try await storage.endSyncPhotoWork(upload)
     let verify = try await storage.beginSyncCommit(repair, epoch: epoch, atMs: capture.atMs)
     try await storage.acceptSyncCommit(valid, request: verify, atMs: capture.atMs)
     #expect(backupChanges.withLock { $0.contains(where: { $0.0 == original && $0.1 }) })

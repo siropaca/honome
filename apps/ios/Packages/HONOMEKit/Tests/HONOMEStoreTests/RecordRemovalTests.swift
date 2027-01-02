@@ -257,7 +257,7 @@ struct RecordRemovalTests: RecordReviewFixture {
         row?["first_upload"] as String?,
       ]
     }
-    #expect(retired == [nil, nil, nil])
+    #expect(retired == ["captures/\(ticket.accountId)/\(capture.name.stem).original", nil, nil])
 
     let removal = try #require(try await removals(storage).first)
     try store.write { db, _ in
@@ -501,10 +501,16 @@ struct RecordRemovalTests: RecordReviewFixture {
     #expect(try await other.removalConfirmation(for: .meal(meal))?.canRemove == false)
   }
 
-  @Test func anotherRecordedItemKeepsTheSharedPhotoUntilItsFinalReferenceIsRemoved() async throws {
+  @Test(arguments: [false, true])
+  func anotherRecordedItemKeepsTheSharedPhotoUntilItsFinalReferenceIsRemoved(alternate: Bool)
+    async throws
+  {
     let storage = try openStorage()
     let (first, second, meal) = try await twoItems(storage)
-    let original = try await storage.originalURL(for: first)
+    let original =
+      if alternate { try await relocateOriginal(storage, capture: first) } else {
+        try await storage.originalURL(for: first)
+      }
     try await storage.write { db, owner in
       try db.execute(
         sql: """
@@ -541,7 +547,8 @@ struct RecordRemovalTests: RecordReviewFixture {
     let (first, second, meal) = try await twoItems(storage)
     let shown = try #require(try await storage.removalConfirmation(for: .meal(meal)))
     let urls = [
-      try await storage.originalURL(for: first), try await storage.originalURL(for: second),
+      try await relocateOriginal(storage, capture: first),
+      try await storage.originalURL(for: second),
     ]
     let store = try database.records(ticket: ticket, build: build)
 

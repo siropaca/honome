@@ -24,7 +24,7 @@ extension RecordStore {
   /// Reconciles active captures before initiating network work.
   func recoverOnLaunch() throws -> RecordRecovery {
     try database.recordsLock.withLock {
-      let cleanup = try removeReceivedTombstones()
+      let cleanup = try removeRetiredOriginals()
       let result = try scanActive()
       if !cleanup.isEmpty {
         try write { db, owner in
@@ -51,6 +51,7 @@ extension RecordStore {
       if try !recoveryRemovals(in: batch).isEmpty { return true }
       guard let archive = try archivedDatabase(batch) else { return false }
       return try !archivedQueue(archive).isEmpty
+        || !archivedOriginals(archive, in: batch.tree).isEmpty
         || hasArchivedDrafts(archive, table: "edit_drafts")
         || hasArchivedDrafts(archive, table: "meal_memo_drafts")
         || hasArchivedDrafts(archive, table: "write_drafts")
@@ -112,16 +113,35 @@ extension RecordStore {
       let archive = try archivedDatabase(batch)
       let removals = try reconciledRemovals(in: batch)
       let folder = captureFolder(in: batch.tree)
+      let tracked: [CaptureFileName: URL] =
+        try archive.map { archive in
+          let discarded = try read { db, _ in
+            try Set(
+              String.fetchAll(
+                db,
+                sql: """
+                  SELECT item_id FROM removed_items WHERE account_id = ?
+                  UNION SELECT item_id FROM drafts WHERE account_id = ? AND status = 'discarded'
+                  """, arguments: [owner, owner]))
+          }
+          return try archivedOriginals(archive, in: batch.tree, discarding: discarded)
+        } ?? [:]
+      let scanned = try captureFiles(in: folder).compactMap { url in
+        CaptureFileName(url).map { ($0, url) }
+      }
+      let originals = Dictionary(uniqueKeysWithValues: scanned).merging(tracked) { _, tracked in
+        tracked
+      }
       var damaged: [UUID] = []
-      for original in try captureFiles(in: folder) {
-        guard let name = CaptureFileName(original) else { continue }
+      for name in originals.keys.sorted(by: { $0.stem < $1.stem }) {
+        guard let original = originals[name] else { continue }
         do {
           let oldStatus = try archive.flatMap { archive in
             try recoverableRead(archive) { db in try self.draftStatus(db, name: name) } ?? nil
           }
           let current = try read { db, _ in try disposition(db, name: name) }
           if removals.contains(name.item) || oldStatus == "discarded" || current.discard {
-            try removeIsolated(name, in: folder)
+            try removeIsolated(name, original: original, in: folder)
             continue
           }
           if current.conflict || current.status == "damaged" {
@@ -135,15 +155,24 @@ extension RecordStore {
               { return nil }
             } ?? nil
           }
-          let (manifest, bytes) = try isolatedOriginal(name, in: folder)
+          let (manifest, bytes) = try isolatedOriginal(name, at: original, sidecarFolder: folder)
+          let destination = try read { db, _ in
+            if let active = try localOriginalURL(db, photo: name.photo),
+              !usesLegacyOriginalLocation(active, photo: name.photo)
+            {
+              return active
+            }
+            return root.appending(path: originalRelativePath(original, in: batch.tree))
+          }
           let saved: UUID?
           if let saveID = current.saved {
             try write { db, _ in
               try verifyAttachedPhoto(manifest, in: db)
-              try trackOriginal(name, atMs: manifest.context.atMs, in: db)
+              try trackOriginal(name.photo, file: destination, atMs: manifest.context.atMs, in: db)
             }
             saved = saveID
-          } else if let archive, let restored = try restoreArchivedSave(archive, capture: manifest)
+          } else if let archive,
+            let restored = try restoreArchivedSave(archive, capture: manifest, at: destination)
           {
             saved = restored
           } else {
@@ -172,12 +201,12 @@ extension RecordStore {
                   for row in rows { try importRow(row, table: table, in: db) }
                 }
               }
-              try trackOriginal(name, atMs: manifest.context.atMs, in: db)
+              try trackOriginal(name.photo, file: destination, atMs: manifest.context.atMs, in: db)
             }
             saved = nil
           }
-          try publishRecovered(manifest, bytes: bytes, savedID: saved)
-          try removeIsolated(name, in: folder)
+          try publishRecovered(manifest, bytes: bytes, savedID: saved, at: destination)
+          try removeIsolated(name, original: original, in: folder)
         } catch let error where damage(error) {
           damaged.append(name.photoID)
         }
@@ -250,22 +279,27 @@ extension RecordStore {
       names.formUnion(try draftNames(db))
       return try names.sorted { $0.stem < $1.stem }.map { name in
         let flags = try disposition(db, name: name)
-        return (name, flags.discard, flags.saved, flags.status, flags.conflict)
+        let tracked: URL? =
+          if flags.saved != nil || flags.status != nil {
+            try localOriginalURL(db, photo: name.photo)
+          } else { nil }
+        return (name, flags.discard, flags.saved, flags.status, flags.conflict, tracked)
       }
     }
 
     var ready: [(RecordDraft, Bool)] = []
     var orphans: [RecordDraft] = []
     var damaged: Set<UUID> = []
-    for (name, discard, saved, status, conflict) in states {
-      let originalExists = files[name]?.contains { $0.1 == "original" } == true
+    for (name, discard, saved, status, conflict, tracked) in states {
+      let scanned = files[name]?.contains { $0.1 == "original" } == true
+      let original = tracked ?? name.original(in: captures)
       if discard {
         try finishDiscard(name, in: captures)
         continue
       }
       if let saved {
         // The sidecar repair needs only its metadata and the authoritative save ID.
-        if originalExists {
+        if scanned || FileManager.default.fileExists(atPath: original.path) {
           try repairSavedSidecar(name, saved: saved)
         } else {
           try DurableRecordFiles.remove(name.sidecar(in: captures))
@@ -277,7 +311,7 @@ extension RecordStore {
         if conflict, status != nil, status != "damaged" { try markDamaged(name) }
         continue
       }
-      if !originalExists && status == nil {
+      if !scanned && status == nil {
         try DurableRecordFiles.remove(name.sidecar(in: captures))
         continue
       }
@@ -288,16 +322,16 @@ extension RecordStore {
           where draft != nil && damage(error)
         { sidecar = nil }
         if let draft {
-          _ = try verifiedOriginal(draft.capture, in: captures)
+          _ = try verifiedOriginal(draft.capture, at: original)
           if sidecar != draft.capture { try writeSidecar(draft.capture, in: captures) }
           ready.append((draft, status == "editing"))
         } else {
           let manifest: ProtectedCapture
           if let sidecar {
-            _ = try verifiedOriginal(sidecar, in: captures)
+            _ = try verifiedOriginal(sidecar, at: original)
             manifest = sidecar
           } else {
-            (manifest, _) = try isolatedOriginal(name, in: captures)
+            (manifest, _) = try isolatedOriginal(name, at: original, sidecarFolder: captures)
             try writeSidecar(manifest, in: captures)
           }
           let copy = ProtectedCapture(
@@ -381,6 +415,46 @@ extension RecordStore {
     }
   }
 
+  /// Supplements the camera scan with originals the archive can still identify by path.
+  private func archivedOriginals(
+    _ archive: DatabaseQueue, in tree: URL, discarding: Set<String> = []
+  ) throws -> [CaptureFileName: URL] {
+    try recoverableRead(archive) { db in
+      let rows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT item_id, photo_id, status = 'discarded' AS retired FROM drafts WHERE account_id = ?
+          UNION SELECT item_id, photo_id, 0 FROM item_photos WHERE account_id = ?
+          UNION SELECT item_id, photo_id, 1 FROM removed_items WHERE account_id = ? AND photo_id IS NOT NULL
+          ORDER BY retired, item_id, photo_id
+          """, arguments: [owner, owner, owner])
+      var originals: [URL: (name: CaptureFileName, retired: Bool)] = [:]
+      for row in rows {
+        guard let item = UUID(uuidString: row["item_id"]),
+          let photo = UUID(uuidString: row["photo_id"]),
+          let url = try localOriginalURL(db, photo: photo.recordKey, in: tree)
+        else { continue }
+        // Received copies are already synced. The camera scan handles its own legacy files.
+        guard !usesLegacyOriginalLocation(url, photo: photo.recordKey, in: tree) else { continue }
+        let retired = (row["retired"] as Bool) || discarding.contains(item.recordKey)
+        if let previous = originals[url] {
+          // A removal received after quarantine does not retire another archived reference.
+          guard previous.retired && !retired else { continue }
+        } else {
+          do {
+            _ = try url.resourceValues(forKeys: [.isRegularFileKey])
+          } catch let error as CocoaError
+            where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+          {
+            continue
+          }
+        }
+        originals[url] = (.init(itemID: item, photoID: photo), retired)
+      }
+      return Dictionary(uniqueKeysWithValues: originals.map { ($0.value.name, $0.key) })
+    } ?? [:]
+  }
+
   /// Looks up a draft state without decoding its possibly damaged metadata.
   private func draftStatus(_ db: Database, name: CaptureFileName) throws -> String? {
     try String.fetchOne(
@@ -456,14 +530,17 @@ extension RecordStore {
   }
 
   /// Prefers the isolated sidecar and falls back to EXIF plus file time where it is unavailable.
-  private func isolatedOriginal(_ name: CaptureFileName, in folder: URL) throws -> (
-    ProtectedCapture, Data
-  ) {
-    let path = name.original(in: folder)
+  private func isolatedOriginal(_ name: CaptureFileName, at path: URL, sidecarFolder: URL) throws
+    -> (
+      ProtectedCapture, Data
+    )
+  {
     let bytes = try Data(contentsOf: path, options: .mappedIfSafe)
     let image = try CaptureImage(bytes, decode: true)
     let metadata: ProtectedCapture?
-    do { metadata = try readSidecar(name, in: folder) } catch is DecodingError { metadata = nil }
+    do { metadata = try readSidecar(name, in: sidecarFolder) } catch is DecodingError {
+      metadata = nil
+    }
     if let metadata {
       guard metadata.photo == image.photo else { throw RecordStoreError.invalidOriginal }
       return (
@@ -491,22 +568,29 @@ extension RecordStore {
   }
 
   /// Copies a verified isolated file after commit, keeping the old original until the active copy is durable.
-  private func publishRecovered(_ manifest: ProtectedCapture, bytes: Data, savedID: UUID?) throws {
+  private func publishRecovered(
+    _ manifest: ProtectedCapture, bytes: Data, savedID: UUID?, at destination: URL
+  ) throws {
     let name = manifest.context.name
     if let existing = try readSidecar(name, in: captures) {
       guard existing.photo == manifest.photo else { throw RecordStoreError.conflictingCapture }
-      try publishCapture(existing, bytes: bytes, in: captures)
+      try publishCapture(existing, bytes: bytes, in: captures, at: destination)
     } else {
       try publishCapture(
-        savedID.map { manifest.saved(as: $0) } ?? manifest, bytes: bytes, in: captures)
+        savedID.map { manifest.saved(as: $0) } ?? manifest, bytes: bytes, in: captures,
+        at: destination)
     }
   }
 
   /// Removes isolated files only after reconciliation or a known discard.
-  private func removeIsolated(_ name: CaptureFileName, in folder: URL) throws {
-    try DurableRecordFiles.remove(name.original(in: folder))
+  private func removeIsolated(_ name: CaptureFileName, original: URL, in folder: URL) throws {
+    try removeOriginalFile(original)
+    let camera = name.original(in: folder)
+    if camera.path != original.path { try DurableRecordFiles.remove(camera) }
     try DurableRecordFiles.remove(name.sidecar(in: folder))
-    try DurableRecordFiles.syncDirectory(folder)
+    if FileManager.default.fileExists(atPath: folder.path) {
+      try DurableRecordFiles.syncDirectory(folder)
+    }
   }
 
   /// Allows recovery to keep scanning after one malformed capture rather than burying other originals.
@@ -1058,12 +1142,14 @@ extension RecordStore {
   }
 
   /// Uses a complete archived save, or lets healthy original bytes fall back to a draft.
-  private func restoreArchivedSave(_ archive: DatabaseQueue, capture: ProtectedCapture) throws
+  private func restoreArchivedSave(
+    _ archive: DatabaseQueue, capture: ProtectedCapture, at destination: URL
+  ) throws
     -> UUID?
   {
     do {
       guard let bundle = try savedBundle(archive, capture: capture) else { return nil }
-      return try restore(bundle, capture: capture)
+      return try restore(bundle, capture: capture, at: destination)
     } catch let error as DatabaseError
       where error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY
     {
@@ -1072,7 +1158,9 @@ extension RecordStore {
   }
 
   /// Restores a verified save atomically, retaining newer rows and their authoritative sequences.
-  private func restore(_ bundle: ArchivedSave, capture: ProtectedCapture) throws -> UUID {
+  private func restore(_ bundle: ArchivedSave, capture: ProtectedCapture, at destination: URL)
+    throws -> UUID
+  {
     try write { db, _ in
       let name = capture.context.name
       guard try !removed(db, name: name), try draftRow(db, name: name) == nil else {
@@ -1085,7 +1173,8 @@ extension RecordStore {
         throw RecordStoreError.conflictingCapture
       }
       try verifyAttachedPhoto(capture, in: db)
-      try trackOriginal(name, atMs: capture.context.atMs, in: db, upload: true)
+      try trackOriginal(
+        name.photo, file: destination, atMs: capture.context.atMs, in: db, upload: true)
     }
     return bundle.saveID
   }

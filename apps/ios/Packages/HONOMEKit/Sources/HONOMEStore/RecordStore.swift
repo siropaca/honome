@@ -107,17 +107,17 @@ struct RecordStore: Sendable {
       .appending(path: owner, directoryHint: .isDirectory)
   }
 
-  /// Returns the capture path associated with an unchanged pair of record IDs.
+  /// Resolves a tracked file or the camera destination before a capture is tracked.
   func originalURL(for capture: CaptureContext) throws -> URL {
-    try read { _, _ in capture.name.original(in: captures) }
+    try read { db, _ in try captureOriginalURL(db, name: capture.name) }
   }
 
   /// Verifies the bytes for an active draft or saved item without relying on its sidecar.
   func checkedOriginalURL(for capture: CaptureContext) throws -> URL {
     let name = capture.name
-    let url = name.original(in: captures)
-    let expectation = try read { db, _ -> (sha256: String, byteCount: Int) in
+    let expectation = try read { db, _ -> (url: URL, sha256: String, byteCount: Int) in
       guard try !removed(db, name: name) else { throw RecordStoreError.notFound }
+      let url = try captureOriginalURL(db, name: name)
       if try savedID(db, name: name) != nil,
         let row = try Row.fetchOne(
           db,
@@ -125,27 +125,59 @@ struct RecordStore: Sendable {
             SELECT sha256, byte_count FROM photos WHERE account_id = ? AND photo_id = ?
             """, arguments: [owner, name.photo])
       {
-        return (row["sha256"], row["byte_count"])
+        return (url, row["sha256"], row["byte_count"])
       }
       if let row = try draftRow(db, name: name), ["editing", "recovered"].contains(row.status) {
-        return (row.draft.capture.photo.sha256, row.draft.capture.photo.byteCount)
+        return (url, row.draft.capture.photo.sha256, row.draft.capture.photo.byteCount)
       }
       throw RecordStoreError.notFound
     }
-    let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+    let bytes = try Data(contentsOf: expectation.url, options: .mappedIfSafe)
     guard bytes.count == expectation.byteCount, OriginalPhoto.digest(bytes) == expectation.sha256
     else { throw RecordStoreError.invalidOriginal }
     _ = try CaptureImage(bytes, decode: true)
-    return url
+    return expectation.url
+  }
+
+  private func captureOriginalURL(_ db: Database, name: CaptureFileName) throws -> URL {
+    try localOriginalURL(db, photo: name.photo) ?? name.original(in: captures)
   }
 
   /// Returns a separate local path for an original retrieved from the server.
   func receivedOriginalURL(photoID: UUID) throws -> URL {
-    try read { _, _ in
-      root.appending(path: "received", directoryHint: .isDirectory)
-        .appending(path: owner, directoryHint: .isDirectory)
-        .appending(path: photoID.uuidString.lowercased() + ".original")
+    try read { _, _ in receivedOriginalDestination(photo: photoID.recordKey) }
+  }
+
+  func receivedOriginalDestination(photo: String, in tree: URL? = nil) -> URL {
+    (tree ?? root).appending(path: "received", directoryHint: .isDirectory)
+      .appending(path: owner, directoryHint: .isDirectory)
+      .appending(path: photo + ".original")
+  }
+
+  /// Resolves the account-scoped, root-relative path in either a live or archived database.
+  func localOriginalURL(_ db: Database, photo: String, in tree: URL? = nil) throws -> URL? {
+    guard
+      let path = try String.fetchOne(
+        db, sql: "SELECT path FROM local_photos WHERE account_id = ? AND photo_id = ?",
+        arguments: [owner, photo]), !path.isEmpty
+    else { return nil }
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count >= 3, parts[1] == owner, path.hasSuffix(".original"),
+      parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+    else { throw RecordStoreError.invalidOriginal }
+    return (tree ?? root).appending(path: path)
+  }
+
+  func originalRelativePath(_ url: URL, in tree: URL) -> String {
+    String(url.path.dropFirst(tree.path.count + 1))
+  }
+
+  func usesLegacyOriginalLocation(_ url: URL, photo: String, in tree: URL? = nil) -> Bool {
+    let folder = captureFolder(in: tree ?? root)
+    if url.deletingLastPathComponent().path == folder.path {
+      return CaptureFileName(url)?.photo == photo
     }
+    return url.path == receivedOriginalDestination(photo: photo, in: tree).path
   }
 
   /// Reads in the authenticated account's transaction. Scope every query to the supplied owner.
@@ -244,7 +276,7 @@ struct RecordStore: Sendable {
       let image = try CaptureImage(bytes, decode: false)
       let manifest = ProtectedCapture(
         version: 1, ownerID: ownerID, context: capture, photo: image.photo, savedID: nil)
-      let existing = try read { db, _ -> RecordDraft? in
+      let (existing, destination) = try read { db, _ -> (RecordDraft?, URL?) in
         guard try removed(db, name: name) == false, try savedID(db, name: name) == nil else {
           throw RecordStoreError.conflictingCapture
         }
@@ -252,12 +284,12 @@ struct RecordStore: Sendable {
           guard row.status != "discarded", row.draft.capture == manifest else {
             throw RecordStoreError.conflictingCapture
           }
-          return row.draft
+          return (row.draft, try localOriginalURL(db, photo: name.photo))
         }
         guard try !hasEditingDraft(db) else { throw RecordStoreError.draftBusy }
-        return nil
+        return (nil, nil)
       }
-      try publishCapture(manifest, bytes: bytes, in: captures)
+      try publishCapture(manifest, bytes: bytes, in: captures, at: destination)
       if let existing { return existing }
       let draft = RecordDraft(capture: manifest, preview: preview, finderRegion: finderRegion)
       try insertProtectedDraft(draft, status: "editing")
@@ -332,14 +364,14 @@ struct RecordStore: Sendable {
       let name = capture.name
       guard saveID.uuid.6 >> 4 == 7 else { throw RecordStoreError.invalidSave }
       if let saved = try read({ db, _ in try savedID(db, name: name) }) { return saved }
-      let draft = try read { db, _ in
+      let (draft, original) = try read { db, _ in
         guard let entry = try draftRow(db, name: name), entry.status == "editing" else {
           throw RecordStoreError.notFound
         }
-        return entry.draft
+        return (entry.draft, try captureOriginalURL(db, name: name))
       }
       guard draft.revision == expectedRevision else { throw RecordStoreError.staleRevision }
-      _ = try verifiedOriginal(draft.capture, in: captures)
+      _ = try verifiedOriginal(draft.capture, at: original)
       try write { db, _ in
         guard try !removed(db, name: name), let current = try draftRow(db, name: name),
           current.status == "editing", current.draft == draft
@@ -450,9 +482,8 @@ struct RecordStore: Sendable {
   }
 
   /// Checks bytes against the sidecar and verifies a complete original image decodes.
-  func verifiedOriginal(_ manifest: ProtectedCapture, in folder: URL) throws -> Data {
-    let bytes = try Data(
-      contentsOf: manifest.context.name.original(in: folder), options: .mappedIfSafe)
+  func verifiedOriginal(_ manifest: ProtectedCapture, at url: URL) throws -> Data {
+    let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
     guard try CaptureImage(bytes, decode: true).photo == manifest.photo else {
       throw RecordStoreError.invalidOriginal
     }
@@ -460,7 +491,9 @@ struct RecordStore: Sendable {
   }
 
   /// Publishes one capture without overwriting an original from another shutter operation.
-  func publishCapture(_ manifest: ProtectedCapture, bytes: Data, in folder: URL) throws {
+  func publishCapture(
+    _ manifest: ProtectedCapture, bytes: Data, in folder: URL, at destination: URL? = nil
+  ) throws {
     let name = manifest.context.name
     if let found = try readSidecar(name, in: folder) {
       guard found == manifest else { throw RecordStoreError.conflictingCapture }
@@ -469,12 +502,13 @@ struct RecordStore: Sendable {
       try writeSidecar(manifest, in: folder) { try probe(.beforeSidecarRename) }
       try probe(.afterSidecarWrite)
     }
-    let original = name.original(in: folder)
+    let original = destination ?? name.original(in: folder)
     do {
-      _ = try verifiedOriginal(manifest, in: folder)
+      _ = try verifiedOriginal(manifest, at: original)
     } catch let error as CocoaError
       where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
     {
+      try DurableRecordFiles.directory(original.deletingLastPathComponent())
       try probe(.beforeOriginalWrite)
       try DurableRecordFiles.replace(bytes, at: original) { temporary in
         try probe(.afterOriginalWrite)
@@ -499,7 +533,8 @@ struct RecordStore: Sendable {
       }
       if try draftRow(db, name: name) != nil { return }
       try insertDraft(draft, status: status, in: db)
-      try trackOriginal(name, atMs: draft.capture.context.atMs, in: db)
+      try trackOriginal(
+        name.photo, file: name.original(in: captures), atMs: draft.capture.context.atMs, in: db)
       try seedLocation(db, draft: draft)
       try probe(.beforeDraftCommit)
     }
@@ -520,10 +555,10 @@ struct RecordStore: Sendable {
   }
 
   /// Tracks a validated local original without clearing an existing upload obligation.
-  func trackOriginal(_ name: CaptureFileName, atMs: Int64, in db: Database, upload: Bool = false)
-    throws
-  {
-    let path = "captures/\(owner)/\(name.stem).original"
+  func trackOriginal(
+    _ photo: String, file: URL, atMs: Int64, in db: Database, upload: Bool = false
+  ) throws {
+    let path = originalRelativePath(file, in: root)
     let now = Int64((Date.now.timeIntervalSince1970 * 1000).rounded())
     try db.execute(
       sql: """
@@ -536,7 +571,7 @@ struct RecordStore: Sendable {
             OR local_photos.state <> excluded.state),
           backup_excluded = CASE WHEN local_photos.path IS NOT excluded.path
             THEN 0 ELSE backup_excluded END
-        """, arguments: [owner, name.photo, path, now, upload, atMs])
+        """, arguments: [owner, photo, path, now, upload, atMs])
   }
 
   /// Reads the immutable save ID of the specified item and original pair.
@@ -600,36 +635,61 @@ struct RecordStore: Sendable {
     return draft
   }
 
+  func hasOtherOriginalReference(_ db: Database, photo: String, item: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM item_photos p WHERE p.account_id = ? AND p.photo_id = ?
+            AND p.item_id <> ? AND NOT EXISTS (
+              SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
+            )
+        ) OR EXISTS (
+          SELECT 1 FROM drafts d WHERE d.account_id = ? AND d.photo_id = ?
+            AND d.item_id <> ? AND d.status <> 'discarded'
+        )
+        """, arguments: [owner, photo, item, owner, photo, item]) == true
+  }
+
+  func removeOriginalFile(_ url: URL) throws {
+    try DurableRecordFiles.remove(url)
+    let folder = url.deletingLastPathComponent()
+    if FileManager.default.fileExists(atPath: folder.path) {
+      try DurableRecordFiles.syncDirectory(folder)
+    }
+  }
+
   /// Cleans files only after the discard or removal committed, then clears dependent local work.
   func finishDiscard(_ name: CaptureFileName, in folder: URL) throws {
-    let shared = try read { db, _ in
-      try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (
-            SELECT 1 FROM item_photos p WHERE p.account_id = ? AND p.photo_id = ?
-              AND p.item_id <> ? AND NOT EXISTS (
-                SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
-              )
-          ) OR EXISTS (
-            SELECT 1 FROM drafts d WHERE d.account_id = ? AND d.photo_id = ?
-              AND d.item_id <> ? AND d.status <> 'discarded'
-          )
-          """, arguments: [owner, name.photo, name.item, owner, name.photo, name.item]) == true
+    let (shared, tracked) = try read { db, _ in
+      let shared = try hasOtherOriginalReference(db, photo: name.photo, item: name.item)
+      return (shared, try shared ? nil : localOriginalURL(db, photo: name.photo))
     }
     if !shared {
+      var cameraNames = [name]
+      if let tracked, tracked.deletingLastPathComponent().path == folder.path,
+        let recorded = CaptureFileName(tracked), recorded.photoID == name.photoID, recorded != name
+      {
+        cameraNames.append(recorded)
+      }
       // Remove isolated duplicates first so losing power between deletes cannot revive one.
       for tree in try isolatedTrees() {
         let isolated = captureFolder(in: tree)
-        try DurableRecordFiles.remove(name.original(in: isolated))
-        try DurableRecordFiles.remove(name.sidecar(in: isolated))
+        for camera in cameraNames {
+          try DurableRecordFiles.remove(camera.original(in: isolated))
+          try DurableRecordFiles.remove(camera.sidecar(in: isolated))
+        }
         if FileManager.default.fileExists(atPath: isolated.path) {
           try DurableRecordFiles.syncDirectory(isolated)
         }
       }
-      try DurableRecordFiles.remove(name.original(in: folder))
+      if let tracked { try removeOriginalFile(tracked) }
+      for camera in cameraNames {
+        let original = camera.original(in: folder)
+        if original.path != tracked?.path { try DurableRecordFiles.remove(original) }
+      }
       try probe(.afterDiscardOriginal)
-      try DurableRecordFiles.remove(name.sidecar(in: folder))
+      for camera in cameraNames { try DurableRecordFiles.remove(camera.sidecar(in: folder)) }
     }
     if FileManager.default.fileExists(atPath: folder.path) {
       try DurableRecordFiles.syncDirectory(folder)

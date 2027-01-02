@@ -4,11 +4,11 @@
   import GRDB
   import HONOMEAPI
   import HONOMEDomain
-  import HONOMEStore
   import ImageIO
   import Testing
 
   @testable import HONOMEAccount
+  @testable import HONOMEStore
 
   /// Exercises the packaged Swift client using the real Node and PGlite contract.
   @Suite(
@@ -53,6 +53,21 @@
       let seen = try await left.storage.recordSnapshot(preview)
       _ = try await left.storage.save(
         capture: capture, shown: try #require(seen.preview), atMs: now)
+      let local = try await left.storage.access { store in
+        let current = try store.originalURL(for: capture)
+        let path = "picked/\(store.owner)/\(UUID().recordKey).original"
+        let destination = store.root.appending(path: path)
+        try DurableRecordFiles.directory(destination.deletingLastPathComponent())
+        try FileManager.default.moveItem(at: current, to: destination)
+        try store.write { db, owner in
+          try db.execute(
+            sql: """
+              UPDATE local_photos SET path = ?, publication_version = publication_version + 1
+              WHERE account_id = ? AND photo_id = ?
+              """, arguments: [path, owner, capture.photoID.recordKey])
+        }
+        return destination
+      }
       try await left.sync.settleFixtureUploads()
       try await right.sync.settleFixtureUploads()
       let request = RecordReadRequest(nowMs: now, offsetMinutes: 0, online: false)
@@ -73,6 +88,7 @@
       try await left.sync.settleFixtureUploads()
       #expect(try await left.storage.recordSnapshot(request).band == .empty)
       #expect(try await right.storage.recordSnapshot(request).accountUnsentCount == 0)
+      #expect(!FileManager.default.fileExists(atPath: local.path))
       #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 

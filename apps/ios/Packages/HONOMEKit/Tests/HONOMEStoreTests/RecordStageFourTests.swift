@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import GRDB
+import HONOMEDomain
 import ImageIO
 import Testing
 
@@ -72,6 +73,8 @@ struct RecordStageFourTests: RecordReviewFixture {
       req(
         capture.atMs, preview: .init(capture: capture, newMealID: try rid())))
     let shown = try #require(snapshot.preview)
+    let local = try await relocateOriginal(storage, capture: capture)
+    #expect(try await storage.recoverOnLaunch().drafts.map(\.capture.context) == [capture])
     _ = try await storage.save(capture: capture, shown: shown, atMs: capture.atMs)
     let file = try #require(try await storage.recordPreviewURL(photoID: capture.photoID))
     let preview = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
@@ -83,9 +86,19 @@ struct RecordStageFourTests: RecordReviewFixture {
     #expect(oriented.height == 64)
     try database.saveSignOut(generation: ticket.generation + 1, at: .now)
     #expect(FileManager.default.fileExists(atPath: file.path))
+    #expect(try Data(contentsOf: local) == bytes)
     await #expect(throws: RecordStoreError.wrongSession) {
       _ = try await storage.recordPreviewURL(photoID: capture.photoID)
     }
+    await #expect(throws: RecordStoreError.wrongSession) {
+      _ = try await storage.syncOriginalURL(photoID: capture.photoID)
+    }
+    let nextTicket = SessionTicket(
+      accountId: ticket.accountId, sessionId: "restored", generation: ticket.generation + 2)
+    try database.saveSignIn(
+      .init(ticket: nextTicket, subject: "fixture", email: "", signedInAt: .now))
+    let next = database.recordStorage(ticket: nextTicket, build: .init(version: "1", number: 478))
+    #expect(try await next.syncOriginalURL(photoID: capture.photoID) == local)
   }
 
   @Test func permanentPreviewCleanupIsScopedToTheDeletedAccount() throws {

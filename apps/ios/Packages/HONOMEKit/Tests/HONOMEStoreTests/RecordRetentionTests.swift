@@ -10,8 +10,9 @@ struct RecordRetentionTests: RecordReviewFixture {
   let workspace = ReviewWorkspace()
 
   /// A confirmed original can be released and becomes opt-in for download after eviction.
-  @Test func evictsOnlyOnDemandAfterConfirmation() async throws {
-    let (storage, photo, file, epoch) = try await confirmedOriginal()
+  @Test(arguments: [false, true])
+  func evictsOnlyOnDemandAfterConfirmation(alternate: Bool) async throws {
+    let (storage, photo, file, epoch) = try await confirmedOriginal(alternate: alternate)
     let bytes = try Data(contentsOf: file)
     let size = bytes.count
     let read = RecordReadRequest(nowMs: fixtureTime, offsetMinutes: 540, online: true)
@@ -449,11 +450,16 @@ struct RecordRetentionTests: RecordReviewFixture {
   }
 
   /// Saves through the capture path and confirms through the real signed stream projection.
-  private func confirmedOriginal() async throws -> (RecordStorage, UUID, URL, String) {
+  private func confirmedOriginal(alternate: Bool = false) async throws
+    -> (RecordStorage, UUID, URL, String)
+  {
     let storage = try openStorage()
     let capture = try cap()
     _ = try await take(storage, capture)
-    let file = try await storage.originalURL(for: capture)
+    let file =
+      if alternate { try await relocateOriginal(storage, capture: capture) } else {
+        try await storage.originalURL(for: capture)
+      }
     let epoch = try await confirmSaves(storage)
     return (storage, capture.photoID, file, epoch)
   }

@@ -212,7 +212,8 @@ extension RecordStore {
     try db.execute(
       sql: """
         UPDATE local_photos SET needs_upload = 1, confirmed_epoch = NULL
-        WHERE account_id = ? AND photo_id = ? AND (path IS NOT NULL OR needs_upload = 1)
+        WHERE account_id = ? AND photo_id = ?
+          AND ((state IN ('available', 'corrupt') AND nullif(path, '') IS NOT NULL) OR needs_upload = 1)
           AND (needs_upload = 0 OR confirmed_epoch IS NOT NULL)
           AND (? OR needs_upload = 1 OR confirmed_epoch IS NULL
             OR confirmed_epoch IS NOT (SELECT epoch FROM sync_state WHERE account_id = ?))
@@ -408,13 +409,9 @@ extension RecordStore {
       sql: "DELETE FROM item_photos WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
     var retired: [UUID] = []
     for key in keys {
-      let shared = try Bool.fetchOne(
-        db,
-        sql: """
-          SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ?)
-            OR EXISTS (SELECT 1 FROM drafts WHERE account_id = ? AND photo_id = ? AND item_id <> ?)
-          """, arguments: [owner, key, owner, key, item])
-      if shared == false, let photo = UUID(uuidString: key) {
+      if try !hasOtherOriginalReference(db, photo: key, item: item),
+        let photo = UUID(uuidString: key)
+      {
         _ = try retireLocalPhoto(db, key: key)
         retired.append(photo)
         removals.files.append(.init(itemID: itemID, photoID: photo))

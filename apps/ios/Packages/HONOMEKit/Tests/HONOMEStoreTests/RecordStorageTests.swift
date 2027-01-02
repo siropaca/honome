@@ -791,7 +791,7 @@ struct RecordStorageTests {
   }
 
   /// Recovers the original and the full pending save without changing IDs or outbound bytes.
-  @Test(arguments: ["healthy", "badPhoto", "missingMeal"])
+  @Test(arguments: ["healthy", "alternate", "badPhoto", "missingMeal"])
   func readableQueueRecovery(oldDatabase: String) throws {
     let folder = try Self.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -833,6 +833,7 @@ struct RecordStorageTests {
         sql: "INSERT INTO outbox_items VALUES (?, ?, ?)",
         arguments: [owner, save, capture.name.item])
     }
+    let relocated = oldDatabase == "alternate" ? try relocateOriginal(store, capture: capture) : nil
     if oldDatabase == "badPhoto" {
       try db.queue.write {
         try $0.execute(
@@ -850,7 +851,7 @@ struct RecordStorageTests {
     let next = try replacement.records(ticket: Self.ticket)
     let batch = try #require(next.recoveryBatches().first)
     try Self.completeReceive(next)
-    if oldDatabase != "healthy" {
+    if oldDatabase == "badPhoto" || oldDatabase == "missingMeal" {
       let result = try next.reconcile(batch)
       #expect(result.damagedPhotoIDs.isEmpty)
       #expect(result.drafts.map(\.capture.context.itemID) == [capture.itemID])
@@ -863,6 +864,12 @@ struct RecordStorageTests {
     try Self.completeReceive(next)
     #expect(try next.reconcile(batch).drafts.isEmpty)
     #expect(try Data(contentsOf: next.originalURL(for: capture)) == bytes)
+    if let relocated {
+      #expect(try next.originalURL(for: capture).path == relocated.path)
+      let archived = batch.tree.appending(
+        path: store.originalRelativePath(relocated, in: store.root))
+      #expect(!FileManager.default.fileExists(atPath: archived.path))
+    }
     let row = try next.read { db, owner in
       try Row.fetchOne(
         db,
@@ -935,7 +942,8 @@ struct RecordStorageTests {
   }
 
   /// Ensures deletion records precede recovery and a previously received save is only reattached.
-  @Test func oldRemovalsAndExistingItems() throws {
+  @Test(arguments: [false, true])
+  func oldRemovalsAndExistingItems(sharedAlternate: Bool) throws {
     let folder = try Self.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let (files, db) = try Self.create(folder)
@@ -954,6 +962,20 @@ struct RecordStorageTests {
         arguments: [owner, deleted.name.item])
     }
     let existing = try store.protect(bytes, capture: arrived)
+    let alias = try UUID.recordID(atMs: arrived.atMs - 1)
+    if sharedAlternate {
+      _ = try relocateOriginal(store, capture: arrived)
+      let capture = CaptureContext(
+        itemID: alias, photoID: arrived.photoID, atMs: arrived.atMs, offsetMinutes: 540,
+        timeZone: nil, position: nil, appVersion: "1", build: 478, installID: arrived.installID)
+      let shared = RecordDraft(
+        capture: .init(
+          version: 1, ownerID: Self.owner, context: capture, photo: existing.capture.photo,
+          savedID: nil))
+      try store.write { db, owner in
+        try Self.savedRows(db, owner: owner, draft: shared, saveID: Self.recordID())
+      }
+    }
     try db.queue.close()
     try files.quarantine(at: .now)
     let (_, replacement) = try Self.create(folder)
@@ -965,6 +987,11 @@ struct RecordStorageTests {
       try db.execute(
         sql: "INSERT INTO removed_items VALUES (?, ?, ?, 1, 2, ?)",
         arguments: [owner, deleted.name.item, UUID().uuidString.lowercased(), deleted.name.photo])
+      if sharedAlternate {
+        try db.execute(
+          sql: "INSERT INTO removed_items VALUES (?, ?, ?, 1, 2, NULL)",
+          arguments: [owner, alias.recordKey, UUID().recordKey])
+      }
     }
     try Self.completeReceive(next)
     #expect(try next.reconcile(batch).drafts.isEmpty)

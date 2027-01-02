@@ -331,7 +331,10 @@ struct RecordFirstTests: RecordReviewFixture {
     let check = try await storage.beginSyncMissingPhotoCheck()
     try await storage.finishSyncMissingPhotoCheck(
       check, epoch: epoch, pending: [capture.photoID.recordKey])
-    let original = try await storage.originalURL(for: capture)
+    let original = try await relocateOriginal(storage, capture: capture)
+    if fault != "foreign" {
+      try await storage.access { try $0.rememberPendingCapture(capture) }
+    }
     if fault == "metadata" {
       try await storage.write { db, owner in
         try db.execute(
