@@ -18,6 +18,7 @@ struct MainTabs: View {
   private let daysCommand: DaysNavigationCommand?
   private let daysCommandTab: TabKey
   private let daysCovered: Bool
+  private let daysPageAbove: Bool
   private let patternNotice: AppNotice?
   var syncSettings: RecordSyncSettings?
   var syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)?
@@ -85,7 +86,8 @@ struct MainTabs: View {
     daysImage: @escaping DaysImage = { _, _ in nil },
     daysActions: DaysReviewActions = .init(), daysInitialViewer: String? = nil,
     daysCommand: DaysNavigationCommand? = nil, daysCommandTab: TabKey = .days,
-    daysCovered: Bool = false, syncSettings: RecordSyncSettings? = nil,
+    daysCovered: Bool = false, daysPageAbove: Bool = false,
+    syncSettings: RecordSyncSettings? = nil,
     syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)? = nil,
     syncSignInAvailable: Bool = false,
     onWriteSaved: @escaping (RecordWriteCompletion) -> Void = { _ in }
@@ -100,6 +102,7 @@ struct MainTabs: View {
     self.daysCommand = daysCommand
     self.daysCommandTab = daysCommandTab
     self.daysCovered = daysCovered
+    self.daysPageAbove = daysPageAbove
     self.syncSettings = syncSettings
     self.syncNoticeAction = syncNoticeAction
     self.syncSignInAvailable = syncSignInAvailable
@@ -1548,7 +1551,7 @@ struct MainTabs: View {
       reselected: daysReselections,
       covered: daysCovered || mealFlow != nil || showsPatternMeal || reviewRemoval.presenting
         || arrangement != nil || reviewPlace != nil,
-      hasPageAbove: arrangement != nil,
+      hasPageAbove: arrangement != nil || daysPageAbove,
       actions: daysContent == nil ? liveReviewActions : daysActions,
       reviewVisibilityChanged: { [visible = $daysShowingReview] in visible.wrappedValue = $0 },
       railBackChanged: { [visible = $daysRailBack] in visible.wrappedValue = $0 },

@@ -172,6 +172,7 @@
           daysActions: sample.reviewActions, daysInitialViewer: sample.content.start.viewer,
           daysCommand: sample.command, daysCommandTab: sample.commandTab,
           daysCovered: sample.covered || partialUpdate,
+          daysPageAbove: sample.arrangement != nil,
           syncSettings: syncSection(sample),
           syncNoticeAction: { destination in
             switch destination {

@@ -1206,9 +1206,9 @@ private struct DaysReviewWords: View {
           metadataLine {
             memoLine(memo).padding(.vertical, Tokens.Space.space5 / 2)
           }
-          feelingLine
+          feelingLine()
         } else {
-          metadataLine { feelingLine }
+          metadataLine { feelingLine(besideMenu: true) }
         }
       } else {
         metadataLine {
@@ -1219,7 +1219,7 @@ private struct DaysReviewWords: View {
         if let memo = dish.memo, !memo.isEmpty {
           memoLine(memo).padding(.bottom, Tokens.Space.space2)
         }
-        feelingLine
+        feelingLine()
       }
     }
     .padding(.horizontal, Tokens.Layout.screenMargin)
@@ -1275,8 +1275,8 @@ private struct DaysReviewWords: View {
       .accessibilityIdentifier("days.review.memo")
   }
 
-  private var feelingLine: some View {
-    DishFeelingLine(feeling: dish.feeling) { feeling(line) }
+  private func feelingLine(besideMenu: Bool = false) -> some View {
+    DishFeelingLine(feeling: dish.feeling, besideMenu: besideMenu) { feeling(line) }
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .global)
       } action: {

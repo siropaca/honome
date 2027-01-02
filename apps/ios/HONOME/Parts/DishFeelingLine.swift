@@ -4,6 +4,8 @@ import SwiftUI
 /// Opens the feeling chooser from the label and its expansion arrow.
 struct DishFeelingLine: View {
   let feeling: DishFeeling?
+  /// Whether the dish's 「…」 is in this row, as for a dish whose name stands in the photo's place.
+  var besideMenu = false
   let open: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -19,8 +21,8 @@ struct DishFeelingLine: View {
         Chevron(direction: .down).foregroundStyle(.inkSecondary)
       }
       .frame(height: token.lineHeight * token.scale(at: textSize))
-      .padding(.top, Tokens.Space.scaled(Tokens.Space.space1, at: textSize))
-      .frame(minHeight: Tokens.Touch.touchLeast, alignment: .topLeading)
+      .padding(.top, besideMenu ? 0 : Tokens.Space.scaled(Tokens.Space.space1, at: textSize))
+      .frame(minHeight: Tokens.Touch.touchLeast, alignment: besideMenu ? .leading : .topLeading)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

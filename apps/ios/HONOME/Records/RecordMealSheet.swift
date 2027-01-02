@@ -446,7 +446,7 @@ struct RecordMealSheet: View {
   }
 
   private func feelingLine(_ print: RecordMealPrint, actions: DishSheetActions) -> some View {
-    DishFeelingLine(feeling: print.feeling) {
+    DishFeelingLine(feeling: print.feeling, besideMenu: print.photoAbsent) {
       cancelAutoOpening()
       if canEditDishes, travel.acceptsAction { openFeeling(print.id, actions: actions) }
     }
