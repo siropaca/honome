@@ -201,22 +201,16 @@ extension RecordStorage {
 extension RecordStore {
   /// Reads visible items in reverse capture order with their originals and photo links.
   func recordItems(_ db: Database, meal: String, lead: String? = nil) throws -> [RecordItemView] {
-    // Later attachments must not change the dish's creation order.
     let rows = try Row.fetchAll(
       db,
       sql: """
         SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.saved_at, saved.basis, saved.counts_as_latest,
-          coalesce(source.original_sha256, original.sha256) AS original_sha256, l.state, m.pair_op,
+          \(Self.creationPhotoDigest), l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           \(Self.itemEditColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
         JOIN memberships saved USING (account_id, item_id, save_id)
-        LEFT JOIN item_photos created ON created.account_id = i.account_id
-          AND created.item_id = i.item_id AND created.save_id = i.save_id AND created.ordinal = 0
-        LEFT JOIN photos original ON original.account_id = created.account_id
-          AND original.photo_id = created.photo_id
-        LEFT JOIN photo_sources source ON source.account_id = created.account_id
-          AND source.photo_id = created.photo_id
+        \(Self.creationPhotoJoins)
         \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? \(lead == nil ? "" : "AND m.item_id = ?")
@@ -376,29 +370,6 @@ extension RecordStore {
     try latestMealAnchor(db, through: atMs)?.mealId
   }
 
-  func latestMealAnchor(_ db: Database, through atMs: Int64) throws -> MealAnchor? {
-    let rows = try Row.fetchCursor(
-      db,
-      sql: """
-        SELECT m.meal_id, i.item_id, i.at, i.offset_min, i.wall_time, s.counts_as_latest
-        FROM items i CROSS JOIN record_memberships m USING (account_id, item_id)
-        JOIN memberships s USING (account_id, item_id)
-        WHERE i.account_id = ? AND i.at <= ? AND m.lead_id = m.item_id AND NOT EXISTS (
-          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
-        ) ORDER BY i.at DESC, i.item_id DESC
-        """, arguments: [owner, atMs])
-    return try latestMealItem {
-      try rows.next().map { row in
-        MealAnchor(
-          id: row["item_id"], mealId: row["meal_id"],
-          capture: .init(
-            atMs: row["at"], offsetMinutes: row["offset_min"], position: nil,
-            wallTime: row["wall_time"]),
-          countsAsLatest: row["counts_as_latest"])
-      }
-    }
-  }
-
   /// Returns the shared place winner with known ancestry, including a wrong-meal parent if present.
   func decisionWinner(_ db: Database, meal: String) throws -> PlaceRecordBody? {
     let rows = try Row.fetchAll(
@@ -548,28 +519,14 @@ extension RecordStore {
     if shownMealID != nil {
       selection = items.isEmpty ? nil : candidateKey
     } else if let candidateKey {
-      let merged = links.sources(for: candidateKey).placeOrder.count > 1
+      let candidates = try mealCandidates(db, meals: [candidateKey], links: links)
       selection = mealCandidate(
-        capture: capture, items: domainItems(items, meal: candidateKey),
-        mergedMealIDs: merged ? [candidateKey] : [])
+        capture: capture, items: candidates.items, mergedMealIDs: candidates.mergedMealIDs)
     } else {
       selection = nil
     }
     let previous = try selection.flatMap { try displayedPlaceDecision(db, meal: $0, links: links) }
     return (selection, items, previous)
-  }
-
-  /// Supplies the domain meal rule with the bounded local query's candidates.
-  private func domainItems(_ items: [RecordItemView], meal: String) -> [MealItem] {
-    return items.map {
-      .init(
-        id: $0.id.recordKey, mealId: meal,
-        capture: .init(
-          atMs: $0.atMs, offsetMinutes: $0.offsetMinutes,
-          position: $0.position?.point, wallTime: $0.wallTime),
-        savedAtMs: $0.savedAtMs, originalSha256: $0.originalSha256, removed: false,
-        countsAsLatest: $0.countsAsLatest, basis: $0.membershipBasis)
-    }
   }
 
   /// Computes the visible choice without modifying the draft or another meal.

@@ -7,6 +7,8 @@ import Foundation
 /// The hour at which a new day starts.
 public let dayStartHour = 5
 
+package let recordOffsetMinuteRange = -840...840
+
 /// Minutes from the start of the day (5:00): a day's 0:00 to 4:59 come after its 23:59. Times
 /// within a day are compared this way.
 /// - Parameters:
@@ -124,7 +126,9 @@ func recordLocalTimeMs(atMs: Int64?, offsetMinutes: Int?, wallTime: String?) -> 
       return Int64((date.timeIntervalSince1970 * 1_000).rounded()) + milliseconds
     }
   }
-  guard let atMs, let offsetMinutes, (-840...840).contains(offsetMinutes) else { return nil }
+  guard let atMs, let offsetMinutes, recordOffsetMinuteRange.contains(offsetMinutes) else {
+    return nil
+  }
   let (localMs, overflow) = atMs.addingReportingOverflow(Int64(offsetMinutes) * 60_000)
   return overflow ? nil : localMs
 }
