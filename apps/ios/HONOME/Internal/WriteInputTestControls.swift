@@ -1,4 +1,5 @@
 #if INTERNAL && targetEnvironment(simulator)
+  import HONOMEDesign
   import SwiftUI
   import UIKit
   import UniformTypeIdentifiers
@@ -14,6 +15,8 @@
         inputButton("extend") { mark("extend") }
         inputButton("commit") { withField { $0.unmarkText() } }
       }
+      // The outer screen of a Duo has no safe area on top, and iOS keeps the touches on its very edge.
+      .padding(.top, Tokens.Space.space6)
     }
 
     private func paste(_ field: DishNameField) {
