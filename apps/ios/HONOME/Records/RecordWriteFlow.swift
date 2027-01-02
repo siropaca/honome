@@ -44,7 +44,6 @@ final class RecordWriteFlow {
   private var alert: RecordWritePageState.Alert?
   private(set) var saving = false
   private(set) var fadingSavedPage = false
-  private var failureWasDiscard = false
   var problem: LocalizedStringResource?
   struct Saved: Equatable {
     let completion: RecordWriteCompletion
@@ -53,7 +52,7 @@ final class RecordWriteFlow {
 
   private(set) var saved: Saved?
   var slipFrame = CGRect.zero
-  var captureInput: ((Bool) -> (name: String, composing: Bool)?)?
+  var captureInput: (() -> String?)?
 
   #if INTERNAL && targetEnvironment(simulator)
     var nameCheckpointed: Bool { session?.nameCheckpointed == true }
@@ -86,8 +85,12 @@ final class RecordWriteFlow {
   ) async {
     guard !isBusy, let owner, canPresent() else { return }
     if let revision, !windows.canRestoreWrite(revision: revision, in: owner) { return }
-    guard windows.claimWrite(in: owner) else {
-      if revision == nil, windows.admitsEditing(in: owner) { problem = .dishEditingElsewhere }
+    switch windows.claimWrite(in: owner) {
+    case .acquired: break
+    case .editingElsewhere:
+      if revision == nil { problem = .dishEditingElsewhere }
+      return
+    case .unavailable:
       return
     }
     opening = true
@@ -108,8 +111,7 @@ final class RecordWriteFlow {
     do {
       let opened = try await storage.openWriteDraft(expectedRevision: revision)
       guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
-      if opened.discardedUnreadable { problem = .dishDraftUnreadable }
-      if revision != nil, opened.draft == nil { return }
+      if revision != nil, opened.draft == nil, !opened.discardedUnreadable { return }
       if let mealID, let draft = opened.draft {
         guard case .add(to: let target) = draft.payload.entry, target.mealID == mealID else {
           problem = .writeDraftPending
@@ -187,6 +189,7 @@ final class RecordWriteFlow {
       status = nil
       band.clearNotice()
       session = .init(storage: storage, payload: input, revision: opened.revision)
+      if opened.discardedUnreadable { problem = .dishDraftUnreadable }
       if let job {
         owner.tracker?.restore(id: job.itemID, window: job.window)
       } else if let newMeasurement {
@@ -267,7 +270,7 @@ final class RecordWriteFlow {
       changePlace: openPicker, closePlace: closePicker, selectPlace: selectPlace,
       openLocationSettings: CLLocationPermission.openSettings, close: close, save: save,
       resume: { [weak self] in self?.alert = nil }, discard: discard, retry: retry,
-      copyFailed: copyFailed, closeAfterFailure: discard)
+      copyFailed: copyFailed, keepDraftAndClose: keepDraftAndClose)
   }
 
   private var acceptsInput: Bool { session != nil && operation == nil && alert == nil }
@@ -393,9 +396,9 @@ final class RecordWriteFlow {
   }
 
   /// Pulls committed input directly when the field’s deferred delegate update has not run.
-  private func settleName(endingComposition: Bool = true) {
-    guard let input = captureInput?(endingComposition), !input.composing else { return }
-    changeName(singleLineItemName(input.name))
+  private func settleName() {
+    guard let input = captureInput?() else { return }
+    changeName(singleLineItemName(input))
   }
 
   private func close() {
@@ -409,14 +412,11 @@ final class RecordWriteFlow {
   }
 
   private func save() {
-    guard acceptsInput, !picking, let session, captureInput?(false)?.composing != true else {
-      return
-    }
-    settleName(endingComposition: false)
-    guard state?.saveNote == nil else { return }
+    guard acceptsInput, !picking, let session else { return }
+    settleName()
+    guard RecordWritePageState.previewName(session.payload.items[0].name) != nil else { return }
     let origin = slipFrame
     saving = true
-    failureWasDiscard = false
     let pressed = RecordClock.milliseconds()
     operation = Task {
       let execution = RecordSyncExecution {}
@@ -437,7 +437,7 @@ final class RecordWriteFlow {
         transaction.disablesAnimations = true
         withTransaction(transaction) { finish() }
       } catch RecordEditError.operationTooLarge {
-        problem = .dishTextTooLong
+        alert = .tooLong
       } catch RecordStoreError.mealStillLoading {
         problem = .writeMealLoading
       } catch RecordStoreError.wrongSession {
@@ -457,23 +457,45 @@ final class RecordWriteFlow {
   private func discard() {
     guard operation == nil, let session else { return }
     alert = nil
-    failureWasDiscard = true
     operation = Task {
       defer { operation = nil }
-      do {
-        try await session.discard()
-        finish()
-      } catch RecordStoreError.wrongSession {
-        finish()
-      } catch {
-        alert = .saveFailed
+      await discard(session)
+    }
+  }
+
+  private func discard(_ session: RecordWriteSession) async {
+    do {
+      try await session.discard()
+      finish()
+    } catch RecordStoreError.wrongSession {
+      finish()
+    } catch {
+      if session.payload.hasName {
+        alert = .discardFailed
+      } else {
+        await finishKeepingDraft(session)
       }
     }
   }
 
+  private func keepDraftAndClose() {
+    guard operation == nil, let session else { return }
+    operation = Task {
+      defer { operation = nil }
+      await finishKeepingDraft(session)
+    }
+  }
+
+  private func finishKeepingDraft(_ session: RecordWriteSession) async {
+    await storage.closeWriteDraft()
+    // Releasing the writing slot asks the window to recover the next draft immediately.
+    windows.deferWriteRecovery(revision: session.revision)
+    finish()
+  }
+
   private func retry() {
     alert = nil
-    if failureWasDiscard { discard() } else { save() }
+    save()
   }
 
   private func copyFailed() {
@@ -482,7 +504,7 @@ final class RecordWriteFlow {
   }
 
   func checkpoint() async {
-    if acceptsInput, !picking { settleName(endingComposition: false) }
+    if acceptsInput, !picking { settleName() }
     try? await session?.checkpoint()
   }
 
@@ -494,18 +516,18 @@ final class RecordWriteFlow {
     guard let session else { return true }
     if acceptsInput, !picking { settleName() }
     let task = Task {
-      do {
-        if session.payload.hasName {
+      if session.payload.hasName {
+        do {
           try await session.checkpoint()
           await storage.closeWriteDraft()
-        } else {
-          try await session.discard()
+          finish()
+        } catch RecordStoreError.wrongSession {
+          finish()
+        } catch {
+          alert = .saveFailed
         }
-        finish()
-      } catch RecordStoreError.wrongSession {
-        finish()
-      } catch {
-        alert = .saveFailed
+      } else {
+        await discard(session)
       }
     }
     operation = task

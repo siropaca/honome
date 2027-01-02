@@ -1,5 +1,6 @@
 #if INTERNAL
   import HONOMEAPI
+  import HONOMEDomain
   import HONOMEStore
   import SwiftUI
 
@@ -30,10 +31,14 @@
           closePlace: closePlace,
           selectPlace: choosePlace,
           close: {
-            if state.hasNameInput { state.alert = .discard } else { state.focusName = false }
+            if isRecordable(photoCount: 0, name: state.name) {
+              state.alert = .discard
+            } else {
+              state.focusName = false
+            }
           },
           resume: dismissAlert, discard: clearName, retry: dismissAlert,
-          copyFailed: dismissAlert, closeAfterFailure: clearName),
+          copyFailed: dismissAlert),
         freezesMotion: LaunchOptions.freezesPatternMotion
       )
       #if targetEnvironment(simulator)

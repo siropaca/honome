@@ -12,13 +12,14 @@ struct RecordWritePage: View {
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @State private var regions = CameraRegions()
-  @State private var composing = false
+  @State private var markedName: String?
   @State private var placeHeight: CGFloat = 0
   @State private var nameLabelHeight: CGFloat = 0
   @State private var exampleHeight: CGFloat = 0
   @State private var windowBottom: CGFloat?
 
   private var focusName: Bool { state.focusName && state.alert == nil && state.picker == nil }
+  private var previewName: String? { RecordWritePageState.previewName(markedName ?? state.name) }
 
   var body: some View {
     GeometryReader { safe in
@@ -181,8 +182,8 @@ struct RecordWritePage: View {
         HStack(spacing: Tokens.Space.space3) {
           slot(width: Tokens.PhotoOverlay.slipSummarySide)
           RecordStripName(
-            text: Text(verbatim: state.previewName ?? String(localized: .dishUnnamed)),
-            muted: state.previewName == nil)
+            text: Text(verbatim: previewName ?? String(localized: .dishUnnamed)),
+            muted: previewName == nil)
           Spacer(minLength: 0)
         }
         .contentShape(.rect)
@@ -218,7 +219,7 @@ struct RecordWritePage: View {
   }
 
   @ViewBuilder private func slot(width: CGFloat) -> some View {
-    if let name = state.previewName {
+    if let name = previewName {
       DishSlip(name: name, width: width)
     } else {
       EmptyPhotoFrame(width: width)
@@ -236,17 +237,17 @@ struct RecordWritePage: View {
         editable: !state.saving, freezesMotion: freezesMotion,
         maximumHeight: maximumHeight - nameLabelHeight - Tokens.Line.hairline - 2
           * Tokens.Space.space1
-          - ((state.focusName || state.previewName == nil)
+          - ((state.focusName || previewName == nil)
             ? exampleHeight + Tokens.Space.space1 : 0),
         change: actions.changeName,
         focusChanged: { focused in
           if state.picker == nil, state.alert == nil, !state.saving { actions.focusName(focused) }
         },
-        compositionChanged: { composing = $0 }
+        markedNameChanged: { markedName = $0 }
       )
       .frame(maxWidth: .infinity)
       PaperRule()
-      if state.focusName || state.previewName == nil {
+      if state.focusName || previewName == nil {
         Text(.writeExample)
           .textStyle(Tokens.Typography.caption)
           .foregroundStyle(.inkSecondary)
@@ -259,15 +260,15 @@ struct RecordWritePage: View {
 
   private var saveFooter: some View {
     VStack(spacing: Tokens.Space.space2) {
-      if let note = state.saveNote {
-        Text(note)
+      if previewName == nil {
+        Text(.writeNeed)
           .textStyle(Tokens.Typography.caption)
           .foregroundStyle(.inkSecondary)
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
       }
       WideButton(title: Text(.previewSave), waiting: state.saving, action: actions.save)
-        .disabled(state.saveNote != nil || composing)
+        .disabled(previewName == nil)
         .accessibilityIdentifier("write.save")
     }
   }
@@ -289,7 +290,11 @@ struct RecordWritePage: View {
             case .saveFailed:
               KeptWordsAlert.failed(
                 words: state.name, message: .dishFailedNote, retry: actions.retry,
-                copyFailed: actions.copyFailed, close: actions.closeAfterFailure)
+                copyFailed: actions.copyFailed, close: actions.discard)
+            case .discardFailed:
+              KeptWordsAlert.discardFailed(resume: actions.resume, close: actions.keepDraftAndClose)
+            case .tooLong:
+              KeptWordsAlert.tooLong(words: state.name, resume: actions.resume)
             }
           host.present(notice, animated: !freezesMotion)
           return

@@ -478,6 +478,40 @@ struct ArrangePrint: View {
   }
 }
 
+/// Shares the selection mark's geometry on photos and on the paper name squares.
+struct ArrangePickBadge: View {
+  static let diameter = Tokens.Space.space6
+  static let inset = Tokens.PhotoOverlay.arrangePickInset
+
+  let chosen: Bool
+  let onPhoto: Bool
+
+  private var fill: Color {
+    if onPhoto {
+      return .black.opacity(
+        chosen ? Tokens.Opacity.arrangePickSelected : Tokens.Opacity.arrangePickIdle)
+    }
+    return chosen ? .ink : .clear
+  }
+
+  var body: some View {
+    Circle()
+      .fill(fill)
+      .overlay {
+        Circle().strokeBorder(
+          onPhoto ? Color.white : .inkSecondary,
+          lineWidth: onPhoto ? Tokens.Line.noteRule : Tokens.Line.hairline)
+      }
+      .overlay {
+        if chosen {
+          HonomeIcon(.check, size: .notice).foregroundStyle(onPhoto ? Color.white : .paper)
+        }
+      }
+      .frame(width: Self.diameter, height: Self.diameter)
+      .padding(Self.inset)
+  }
+}
+
 struct ArrangeDishName: View {
   let name: String
   var lines: Int?

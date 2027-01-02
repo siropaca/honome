@@ -24,9 +24,29 @@ enum KeptWordsAlert {
     let alert = make(.dishFailed, message)
     addAction(to: alert, .dishFailedAgain, preferred: true, retry)
     if !words.isEmpty {
-      addCopy(to: alert, .dishFailedCopy, words: words, failed: copyFailed, copied: close)
+      addCopy(
+        to: alert, .dishFailedCopy, words: words, id: "record.words.copyAndClose",
+        failed: copyFailed, copied: close)
     }
-    addAction(to: alert, .dishFailedClose, style: .destructive, close)
+    addAction(to: alert, .dishFailedClose, style: .destructive, id: "record.words.close", close)
+    return alert
+  }
+
+  static func discardFailed(
+    resume: @escaping () -> Void, close: @escaping () -> Void
+  ) -> UIAlertController {
+    let alert = make(.dishDiscardFailed, .dishDiscardFailedNote)
+    addAction(to: alert, .dishDiscardFailedClose, id: "record.words.keepDraft", close)
+    addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
+    return alert
+  }
+
+  static func tooLong(words: String, resume: @escaping () -> Void) -> UIAlertController {
+    let alert = make(.dishTextTooLong)
+    addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
+    addCopy(
+      to: alert, .dishCopyAll, words: words, id: "record.words.copyAll", preferred: true,
+      failed: resume, copied: resume)
     return alert
   }
 
@@ -59,9 +79,10 @@ enum KeptWordsAlert {
 
   static func addCopy(
     to alert: UIAlertController, _ title: LocalizedStringResource, words: String,
-    preferred: Bool = false, failed: @escaping () -> Void, copied: @escaping () -> Void
+    id: String? = nil, preferred: Bool = false, failed: @escaping () -> Void,
+    copied: @escaping () -> Void
   ) {
-    addAction(to: alert, title, preferred: preferred) {
+    addAction(to: alert, title, preferred: preferred, id: id) {
       if copy(words) { copied() } else { failed() }
     }
   }

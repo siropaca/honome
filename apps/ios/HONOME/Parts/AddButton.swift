@@ -39,7 +39,7 @@ struct AddButton: View {
 
   var body: some View {
     Group {
-      if let ways, !ways.entries.isEmpty {
+      if let ways {
         Menu {
           ways
         } label: {

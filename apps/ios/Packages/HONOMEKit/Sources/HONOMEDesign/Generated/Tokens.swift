@@ -94,6 +94,7 @@ public enum Tokens {
   /// Photo overlay geometry (surface.ts).
   public enum PhotoOverlay {
     public static let zoomMarkDiameter: CGFloat = 28
+    public static let arrangePickInset: CGFloat = 7
     public static let stripPrintSeam: CGFloat = 1.5
     public static let watermarkShare: CGFloat = 0.4
     public static let watermarkMinimumSide: CGFloat = 48

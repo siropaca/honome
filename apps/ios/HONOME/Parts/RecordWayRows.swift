@@ -8,34 +8,35 @@ struct RecordWayRows: View {
     case earlierMeal
   }
 
-  struct Entry: Identifiable {
-    let id: String
-    let title: LocalizedStringResource
-    let icon: HonomeIconName
-    let action: () -> Void
+  enum Way: String, Identifiable {
+    case write, shoot
+
+    var id: String { "record.\(rawValue)" }
+
+    var label: (title: LocalizedStringResource, icon: HonomeIconName) {
+      switch self {
+      case .write: (.recordNoPhoto, .edit)
+      case .shoot: (.recordShoot, .camera)
+      }
+    }
   }
 
   let origin: Origin
-  var shoot: (() -> Void)?
-  var write: (() -> Void)?
   var canSelect: () -> Bool = { true }
+  let choose: (Way) -> Void
 
-  var entries: [Entry] {
-    var rows: [Entry] = []
-    if let write {
-      rows.append(.init(id: "record.write", title: .recordNoPhoto, icon: .edit, action: write))
+  private var ways: [Way] {
+    switch origin {
+    case .strip, .currentMeal: [.write, .shoot]
+    case .earlierMeal: [.write]
     }
-    // The photo picker belongs here, before the camera, when it is available.
-    if origin != .earlierMeal, let shoot {
-      rows.append(.init(id: "record.shoot", title: .recordShoot, icon: .camera, action: shoot))
-    }
-    return rows
   }
 
   var body: some View {
-    ForEach(entries) { row in
-      MenuRow(title: row.title, icon: row.icon, id: row.id) {
-        if canSelect() { row.action() }
+    ForEach(ways) { way in
+      let label = way.label
+      MenuRow(title: label.title, icon: label.icon, id: way.id) {
+        if canSelect() { choose(way) }
       }
     }
   }

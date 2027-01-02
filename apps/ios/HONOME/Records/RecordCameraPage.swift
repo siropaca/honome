@@ -301,5 +301,4 @@ extension View {
     .frame(height: room, alignment: .top)
     .position(x: layout.frame.midX, y: top + room / 2)
   }
-
 }

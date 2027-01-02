@@ -610,7 +610,7 @@
 
     func ways(for origin: RecordWayRows.Origin) -> RecordWayRows? {
       guard offersWriting else { return nil }
-      return RecordWayRows(origin: origin, shoot: {}, write: {})
+      return RecordWayRows(origin: origin, choose: { _ in })
     }
 
     func keptDetail(_ meal: DaysMeal) -> String? {

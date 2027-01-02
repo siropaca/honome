@@ -189,6 +189,21 @@ struct RecordWriteDraftTests: RecordReviewFixture {
       } == 0)
   }
 
+  @Test func reopeningAClosedBlankEditorReleasesItsOldMeasurement() async throws {
+    let storage = try openStorage()
+    let opening = try await storage.openWriteDraft()
+    let old = try await storage.beginWriteDraftLocation(
+      openedAt: fixtureTime, expectedRevision: opening.revision)
+    await storage.closeWriteDraft()
+
+    let reopened = try await storage.openWriteDraft()
+    #expect(reopened.draft == nil)
+    let new = try await storage.beginWriteDraftLocation(
+      openedAt: fixtureTime + 1, expectedRevision: reopened.revision)
+    #expect(new != old)
+    #expect(try await storage.locationJobs(atMs: fixtureTime + 1, itemID: old).isEmpty)
+  }
+
   @Test func recoversInputAcrossEditorsByLatestUpdateAfterPhotoRecovery() async throws {
     let storage = try openStorage()
     let capture = try cap()

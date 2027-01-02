@@ -30,7 +30,6 @@ final class RecordBandModel {
   var keptPlaceChanged = false
   var notice: Notice?
   var toast: AppNotice?
-  var startCamera: (() -> Void)?
   var onRemovalCommitted: (([UUID]) -> Void)?
   var printFrame: CGRect = .zero
   var inFlight: Set<UUID> = []

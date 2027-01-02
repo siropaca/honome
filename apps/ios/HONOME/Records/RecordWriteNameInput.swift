@@ -12,7 +12,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
   let maximumHeight: CGFloat
   let change: (String) -> Void
   let focusChanged: (Bool) -> Void
-  let compositionChanged: (Bool) -> Void
+  let markedNameChanged: (String?) -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -66,7 +66,7 @@ struct RecordWriteNameInput: UIViewRepresentable {
     private var requestedFocus: Bool?
     private var pendingReport: Task<Void, Never>?
     private var reportedNames: [String] = []
-    private var lastComposition = false
+    private var lastMarkedName: String?
 
     init(_ input: RecordWriteNameInput) { self.input = input }
 
@@ -156,10 +156,6 @@ struct RecordWriteNameInput: UIViewRepresentable {
       pendingReport = Task { @MainActor [weak self, weak textView] in
         guard let self, let field = textView as? DishNameField, !Task.isCancelled else { return }
         let composing = field.markedTextRange != nil
-        if lastComposition != composing {
-          lastComposition = composing
-          input.compositionChanged(composing)
-        }
         if !composing {
           reconcile(field)
           let text = field.text ?? ""
@@ -167,6 +163,11 @@ struct RecordWriteNameInput: UIViewRepresentable {
             reportedNames.append(text)
             input.change(text)
           }
+        }
+        let markedName = composing ? (field.text ?? "") : nil
+        if lastMarkedName != markedName {
+          lastMarkedName = markedName
+          input.markedNameChanged(markedName)
         }
         if pendingFocus == nil, input.focused != field.isFirstResponder {
           input.focusChanged(field.isFirstResponder)
@@ -195,6 +196,5 @@ struct RecordWriteNameInput: UIViewRepresentable {
       field.selectedRange = NSRange(location: min(caret, words.utf16.count), length: 0)
       field.refreshHint()
     }
-
   }
 }

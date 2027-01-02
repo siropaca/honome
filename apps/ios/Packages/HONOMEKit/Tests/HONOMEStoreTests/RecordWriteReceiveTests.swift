@@ -169,7 +169,7 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     let observations = try await storage.observeQueuedRecordOperations(excludingCameraSaves: true)
     var iterator = observations.makeAsyncIterator()
     #expect(try await iterator.next() == [])
-    let completed = try await saveWrittenItem(storage, surface: .sheet)
+    let completed = try await saveWrittenItem(storage)
     let pending = try await queued(storage)
     #expect(pending.map(\.kind) == ["place", "write"])
     #expect(try await storage.syncStatus().unsyncedItemCount == 1)
@@ -540,23 +540,19 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
   }
 
   private func writeDraft(
-    _ storage: RecordStorage, name: String, at: Int64,
-    surface: PlaceRecordBodyDecisionSurface? = nil
+    _ storage: RecordStorage, name: String, at: Int64
   ) async throws -> Int64 {
     let prior = try await storage.openWriteDraft().revision
     let item = try await storage.beginWriteDraftLocation(openedAt: at, expectedRevision: prior)
     let payload = RecordWriteDraftPayload(
       openedAt: at, offsetMinutes: 540, entry: .plus(currentMeal: nil),
       items: [.init(name: name)], selectedPlace: .home, mealChoice: .new,
-      measurementItemID: item, placeSurface: surface)
+      measurementItemID: item)
     return try await storage.updateWriteDraft(payload, expectedRevision: prior, updatedAt: at)
   }
 
-  private func saveWrittenItem(
-    _ storage: RecordStorage, surface: PlaceRecordBodyDecisionSurface? = nil
-  ) async throws -> RecordWriteCompletion {
-    let revision = try await writeDraft(
-      storage, name: "Written dish", at: fixtureTime, surface: surface)
+  private func saveWrittenItem(_ storage: RecordStorage) async throws -> RecordWriteCompletion {
+    let revision = try await writeDraft(storage, name: "Written dish", at: fixtureTime)
     return try await storage.completeWriteDraft(expectedRevision: revision, atMs: fixtureTime + 1)
   }
 

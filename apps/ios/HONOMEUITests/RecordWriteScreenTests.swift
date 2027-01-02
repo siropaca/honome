@@ -33,6 +33,54 @@ final class RecordWriteScreenTests: XCTestCase {
     XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
+  func testCloseAndCopyCanLeaveTheDraftWhenStorageIsFull() {
+    continueAfterFailure = false
+    for action in ["record.words.close", "record.words.copyAndClose"] {
+      let app = launch(extra: ["-record-test-write-full"])
+      let name = openWriter(in: app)
+      name.typeText("Toast")
+      tap(app.buttons["write.save"])
+      tap(app.alerts.buttons[action])
+
+      let failure = app.alerts.firstMatch
+      XCTAssertTrue(
+        waitFor { failure.exists && failure.label == String(localized: .dishDiscardFailed) })
+      tap(failure.buttons["record.words.keepDraft"])
+      XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+      XCTAssertTrue(waitFor { app.buttons["record.add"].isHittable && !failure.exists })
+      XCTAssertEqual(openWriter(in: app).value as? String, "Toast")
+      app.terminate()
+    }
+  }
+
+  func testClosingAnEmptyDraftWithFullStorageDoesNotShowAnAlert() {
+    continueAfterFailure = false
+    let app = launch(extra: ["-record-test-write-full"])
+    let name = openWriter(in: app)
+    tap(app.buttons["write.close"])
+    XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+    _ = openWriter(in: app)
+    XCTAssertFalse(app.buttons["write.save"].isEnabled)
+  }
+
+  func testUnreadableDraftOpensAnEmptyWriterWithOneNotice() {
+    continueAfterFailure = false
+    let app = launch(extra: ["-record-test-unreadable-write-draft"])
+    permitSystemQuestion()
+    let notice = app.alerts.firstMatch
+    XCTAssertTrue(notice.waitForExistence(timeout: 12))
+    XCTAssertEqual(notice.label, String(localized: .dishDraftUnreadable))
+    tap(notice.buttons.firstMatch)
+    let name = app.textViews["write.name"]
+    XCTAssertTrue(waitFor { name.exists && name.isHittable })
+    XCTAssertFalse(app.buttons["write.save"].isEnabled)
+    tap(app.buttons["write.close"])
+    XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+    _ = openWriter(in: app)
+    XCTAssertFalse(app.alerts.firstMatch.exists)
+  }
+
   func testWritingResumesAfterTermination() {
     let app = launch()
     let name = openWriter(in: app)

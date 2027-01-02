@@ -86,8 +86,7 @@ extension RecordStore {
         ? nil : initialWriteLocation(db, payload: payload, item: item, save: save)
       try ensureSavedMeal(db, meal: target.meal)
       let (viewed, choice, place) = try writeSavePlace(
-        db, target: target, location: location, surface: payload.placeSurface ?? .preview,
-        save: save, atMs: atMs)
+        db, target: target, location: location, save: save, atMs: atMs)
       let kept = choice == .kept ? viewed : nil
       let body = WriteRecordBody(
         owner: owner, op: save, changedAt: now, saveId: save,
@@ -245,9 +244,9 @@ extension RecordStore {
 
   private func writeSavePlace(
     _ db: Database, target: WriteSaveTarget, location: SaveRecordBodyLocation?,
-    surface: PlaceRecordBodyDecisionSurface, save: String, atMs: Int64
+    save: String, atMs: Int64
   ) throws -> (PlaceRecordBody?, WriteRecordBodyMembershipChoice, PlaceRecordBody?) {
-    guard surface == .preview || surface == .sheet else { throw RecordStoreError.invalidSave }
+    let surface: PlaceRecordBodyDecisionSurface = .preview
     let previous = target.previous
     let viewed = previous?.decision.mealId == target.meal ? previous : nil
     if target.selectedPlace == nil, let previous, viewed == nil {

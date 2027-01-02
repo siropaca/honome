@@ -24,6 +24,8 @@ final class RecordWindowFlows {
     }
   }
 
+  enum WriteClaim: Equatable { case acquired, editingElsewhere, unavailable }
+
   private struct Window {
     let flow: RecordFlow
     var foreground = false
@@ -83,8 +85,10 @@ final class RecordWindowFlows {
 
   /// Registers a window before its finder can accept input.
   func attach(_ flow: RecordFlow) {
-    windows[ObjectIdentifier(flow)] = Window(flow: flow)
+    let id = ObjectIdentifier(flow)
+    windows[id] = Window(flow: flow)
     if holdingCaptures { flow.holdNewCaptures(true) }
+    flow.canOpenCamera = { [weak self] in self?.writeOwner != id }
     flow.captureDecisionFinished = { [weak self, weak flow] in
       if let flow { self?.captureDecisionFinished(in: flow) }
     }
@@ -117,13 +121,14 @@ final class RecordWindowFlows {
   }
 
   /// Holds the account’s single writing slot through both the cover and its last write.
-  func claimWrite(in flow: RecordFlow) -> Bool {
+  func claimWrite(in flow: RecordFlow) -> WriteClaim {
     let id = ObjectIdentifier(flow)
-    guard admitsEditing(in: flow), writeOwner == nil, rescueOwners[id] == nil,
-      cameraPresenter(for: flow)?.showingCamera != true
-    else { return false }
+    guard admitsEditing(in: flow), rescueOwners[id] == nil,
+      cameraPresenter(for: flow)?.blocksWriting != true
+    else { return .unavailable }
+    guard writeOwner == nil else { return .editingElsewhere }
     writeOwner = id
-    return true
+    return .acquired
   }
 
   func canRestoreWrite(revision: Int64, in flow: RecordFlow) -> Bool {

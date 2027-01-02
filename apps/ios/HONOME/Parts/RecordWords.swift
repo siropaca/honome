@@ -22,7 +22,8 @@ nonisolated enum RecordWords {
 
   /// Uses the same counted notice on both the live review and its fixed examples.
   static func writeAddedNotice(count: Int, timed: Bool = true) -> AppNotice {
-    AppNotice(message: .writeAdded, text: self.count(count, .writeAdded), timed: timed)
+    AppNotice(
+      message: .writeAdded, text: self.count(count, .writeAdded), timed: timed, ground: .photo)
   }
 
   /// Places a new meal's location and its sync status beneath the save confirmation.

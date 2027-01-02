@@ -92,9 +92,10 @@ export const emptyPhotoFrame = {
 /** A thin handle with room above the first row of a sheet. */
 export const grabber = { width: 36, height: 5, levelHeight: 28 } as const
 
-/** The zoom backdrop and the visible paper edge between overlapping strip prints. */
+/** Marks and edges drawn over photographs and written names. */
 export const photoOverlay = {
   zoomMarkDiameter: 28,
+  arrangePickInset: 7,
   stripPrintSeam: 1.5,
   watermarkShare: 0.4,
   watermarkMinimumSide: 48,

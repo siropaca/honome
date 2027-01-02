@@ -98,12 +98,12 @@ final class RecordFlowTests: XCTestCase {
       windows.attach(flow)
       windows.update(flow, foreground: true, photos: [])
     }
-    XCTAssertTrue(windows.claimWrite(in: first))
+    XCTAssertEqual(windows.claimWrite(in: first), .acquired)
     windows.update(first, foreground: false, photos: [])
-    XCTAssertFalse(windows.claimWrite(in: second))
+    XCTAssertEqual(windows.claimWrite(in: second), .editingElsewhere)
     XCTAssertFalse(windows.canRestoreEditing(in: second))
     windows.releaseWrite(in: first)
-    XCTAssertTrue(windows.claimWrite(in: second))
+    XCTAssertEqual(windows.claimWrite(in: second), .acquired)
   }
 
   func testWritingCommitsOnlyLatestInputAndLeavesNoRecoverableDraft() async throws {
@@ -467,6 +467,37 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertEqual(reads, 2)
     XCTAssertTrue(restarted.syncRecoveryReady)
     XCTAssertEqual(restarted.draft?.capture.context, capture)
+  }
+
+  func testCameraAndWriterClaimsExcludeEachOtherDuringPreparation() async throws {
+    let source = try fixture()
+    let capture = try await take(open(source), in: source)
+    let gate = WriteGate()
+    gate.enabled = false
+    let flow = RecordFlow(
+      band: .init(storage: source.band.storage), locationDriver: LocationFixture(),
+      before: { operation in
+        if operation == .reopen, gate.enabled { await gate.wait() }
+      })
+    let windows = RecordWindowFlows()
+    windows.attach(flow)
+    flow.setScene(.active)
+    windows.update(flow, foreground: true, photos: [])
+
+    XCTAssertEqual(windows.claimWrite(in: flow), .acquired)
+    await flow.openCamera()
+    XCTAssertFalse(flow.showingCamera)
+    windows.releaseWrite(in: flow)
+    guard !flow.showingCamera else { return }
+
+    gate.enabled = true
+    let opening = Task { await flow.openCamera() }
+    await until { gate.continuation != nil }
+    XCTAssertEqual(windows.claimWrite(in: flow), .unavailable)
+    gate.continuation?.resume()
+    await opening.value
+    XCTAssertEqual(flow.draft?.capture.context.itemID, capture.itemID)
+    XCTAssertTrue(flow.showingCamera)
   }
 
   /// A returning foreground task can join a load just as the inactive window's claim is refused.

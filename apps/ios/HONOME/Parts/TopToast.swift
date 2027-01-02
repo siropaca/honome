@@ -6,7 +6,7 @@ struct TopToast: View {
   /// Let go with the finger heading this far up, the toast closes.
   private static let swipeDistance: CGFloat = 24
   let notice: AppNotice
-  var ground: GlassPanel.Ground = .page
+  var ground: GlassPanel.Ground?
   let close: () -> Void
   @GestureState private var dragging = false
   @State private var lift: CGFloat = 0
@@ -38,7 +38,7 @@ struct TopToast: View {
         .frame(width: target + Tokens.Space.space1, height: 0)
     }
     .foregroundStyle(.ink)
-    .modifier(GlassPanel(ground: ground))
+    .modifier(GlassPanel(ground: ground ?? (notice.ground == .photo ? .photoNotice : .page)))
     .overlay(alignment: .topTrailing) {
       Button(action: dismiss) {
         HonomeIcon(.close, size: .row)

@@ -9,11 +9,11 @@ struct RecordWritePresentation: View {
     if let state = flow.state {
       RecordWritePage(state: state, actions: flow.actions, slipFrame: { flow.slipFrame = $0 })
         .onAppear {
-          flow.captureInput = { [accountWindow] commit in
+          flow.captureInput = { [accountWindow] in
             guard let window = accountWindow?.window, let field = Self.nameField(in: window)
             else { return nil }
-            if commit, field.markedTextRange != nil { field.unmarkText() }
-            return (field.text, field.markedTextRange != nil)
+            if field.markedTextRange != nil { field.unmarkText() }
+            return field.markedTextRange == nil ? field.text : nil
           }
           flow.presented()
         }
@@ -24,6 +24,11 @@ struct RecordWritePresentation: View {
           await flow.loadShopCatalog(flow.shopSearchRequest)
         }
         #if INTERNAL && targetEnvironment(simulator)
+          .overlay(alignment: .topLeading) {
+            if ProcessInfo.processInfo.arguments.contains("-write-test-input") {
+              WriteInputTestControls()
+            }
+          }
           .overlay {
             if RecordTestStorage.id != nil, flow.nameCheckpointed {
               UITestSignal("tests.write.nameCheckpointed", String(state.name.utf8.count))

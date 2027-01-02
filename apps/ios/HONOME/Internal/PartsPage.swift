@@ -94,9 +94,9 @@
           HStack {
             AddButton(
               stripHeight: Tokens.Touch.touchLeast + AddButton.inset,
-              ways: RecordWayRows(origin: .strip, shoot: {}, write: {}))
+              ways: RecordWayRows(origin: .strip, choose: { _ in }))
             Menu {
-              RecordWayRows(origin: .earlierMeal, shoot: {}, write: {})
+              RecordWayRows(origin: .earlierMeal, choose: { _ in })
             } label: {
               Label {
                 Text(.mealAdd)

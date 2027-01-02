@@ -156,10 +156,9 @@
             )
             .overlay(alignment: .bottomTrailing) {
               if pose == "menu" {
-                ForEach(RecordWayRows(origin: .strip, shoot: {}).entries) { row in
-                  patternMenu(row.title, icon: row.icon)
-                    .padding(.trailing, 20).padding(.bottom, 116)
-                }
+                let label = RecordWayRows.Way.shoot.label
+                patternMenu(label.title, icon: label.icon)
+                  .padding(.trailing, 20).padding(.bottom, 116)
               }
             }
           } else if family == "meal" {

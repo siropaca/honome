@@ -1028,11 +1028,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
         words: words, message: words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote,
         retry: { [weak self] in self?.done() }, copyFailed: copyFailed, close: discard)
     case .discardFailed:
-      alert = KeptWordsAlert.make(.dishDiscardFailed, .dishDiscardFailedNote)
-      KeptWordsAlert.addAction(to: alert, .dishDiscardFailedClose) { [weak self] in
+      alert = KeptWordsAlert.discardFailed(resume: resume) { [weak self] in
         self?.close(keepsDraft: true)
       }
-      KeptWordsAlert.addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
     case .busy, .draftUnreadable:
       alert = KeptWordsAlert.make(problem == .busy ? .dishEditingElsewhere : .dishDraftUnreadable)
       KeptWordsAlert.addAction(to: alert, .mealOk, style: .cancel, resume)
@@ -1055,10 +1053,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
           copied: closeGone)
       }
     case .tooLong:
-      alert = KeptWordsAlert.make(.dishTextTooLong)
-      KeptWordsAlert.addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
-      KeptWordsAlert.addCopy(
-        to: alert, .dishCopyAll, words: words, preferred: true, failed: resume, copied: resume)
+      alert = KeptWordsAlert.tooLong(words: words, resume: resume)
     }
     present(alert, animated: !request.staticFixture)
   }

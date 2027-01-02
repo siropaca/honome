@@ -142,9 +142,6 @@ struct ArrangeMeal: View {
     }
   }
 
-  private let selectionDiameter = Tokens.Space.space6
-  private let selectionInset: CGFloat = 7
-
   private var hasPanel: Bool {
     selection.scope != .none || !snapshot.neighbors.isEmpty
   }
@@ -374,21 +371,7 @@ struct ArrangeMeal: View {
           }
           .overlay(alignment: .bottomTrailing) {
             if !asking || chosen {
-              let outlinedSlip = dish.cover.photoAbsent && !chosen
-              let fill = Color.black.opacity(
-                chosen ? Tokens.Opacity.arrangePickSelected : Tokens.Opacity.arrangePickIdle)
-              Circle()
-                .fill(outlinedSlip ? .clear : fill)
-                .overlay {
-                  Circle().strokeBorder(
-                    outlinedSlip ? Color.ink : .white,
-                    lineWidth: outlinedSlip ? Tokens.Line.hairline : Tokens.Line.noteRule)
-                }
-                .overlay {
-                  if chosen { HonomeIcon(.check, size: .notice).foregroundStyle(.white) }
-                }
-                .frame(width: selectionDiameter, height: selectionDiameter)
-                .padding(selectionInset)
+              ArrangePickBadge(chosen: chosen, onPhoto: !dish.cover.photoAbsent)
             }
           }
         if !dish.cover.photoAbsent {
@@ -445,8 +428,8 @@ struct ArrangeMeal: View {
       let titleSpans = headings.values.map { $0.minY...$0.maxY }
       let photoSpans = cells.flatMap { id, frame -> [ClosedRange<CGFloat>] in
         let photoBottom = frame.minY + frame.width
-        let circleBottom = photoBottom - selectionInset
-        let circle = (circleBottom - selectionDiameter)...circleBottom
+        let circleBottom = photoBottom - ArrangePickBadge.inset
+        let circle = (circleBottom - ArrangePickBadge.diameter)...circleBottom
         if selection.contains(id) { return [circle, photoBottom...max(photoBottom, frame.maxY)] }
         return selection.question == nil ? [circle] : []
       }

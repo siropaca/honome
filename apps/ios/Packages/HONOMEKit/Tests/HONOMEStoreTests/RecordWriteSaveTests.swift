@@ -56,8 +56,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
   @Test(arguments: [false, true])
   func measurementAndSaveUseTheSameItem(fixFirst: Bool) async throws {
     let storage = try openStorage()
-    let (revision, preparedID) = try await prepare(
-      storage, place: .newShop(name: "Fixture shop"), surface: .sheet)
+    let (revision, preparedID) = try await prepare(storage, place: .newShop(name: "Fixture shop"))
     let item = try #require(preparedID)
     let fixTime = recordDate(fixtureTime + 1)
     let fix = try #require(
@@ -83,7 +82,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     #expect(body.location?.state == (fixFirst ? .fixed : .pending))
     #expect(body.location?.position?.lat == 1)
     let paired = try await pairedPlace(storage, with: body)
-    #expect(paired.decision.surface == .sheet && paired.shop?.position == nil)
+    #expect(paired.decision.surface == .preview && paired.shop?.position == nil)
     #expect(paired.decision.kind == .shop && paired.saveId == body.saveId)
     if !fixFirst {
       #expect(
@@ -649,8 +648,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
   private func prepare(
     _ storage: RecordStorage, at: Int64 = fixtureTime, offset: Int = 540,
     entry: RecordWriteDraftPayload.Entry = .plus(currentMeal: nil), name: String = "Fixture",
-    choice: RecordWriteDraftPayload.MealChoice = .new, place: RecordWriteDraftPayload.Place? = nil,
-    surface: PlaceRecordBodyDecisionSurface? = nil
+    choice: RecordWriteDraftPayload.MealChoice = .new, place: RecordWriteDraftPayload.Place? = nil
   ) async throws -> (Int64, UUID?) {
     let current = try await storage.openWriteDraft().revision
     let measurement: UUID?
@@ -662,8 +660,7 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     }
     let input = RecordWriteDraftPayload(
       openedAt: at, offsetMinutes: offset, entry: entry, items: [.init(name: name)],
-      selectedPlace: place, mealChoice: choice, measurementItemID: measurement,
-      placeSurface: surface)
+      selectedPlace: place, mealChoice: choice, measurementItemID: measurement)
     return (
       try await storage.updateWriteDraft(input, expectedRevision: current, updatedAt: at),
       measurement

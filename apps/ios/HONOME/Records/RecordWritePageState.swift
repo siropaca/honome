@@ -19,7 +19,7 @@ struct RecordWritePageState {
     }
   }
 
-  enum Alert: Equatable { case discard, saveFailed }
+  enum Alert: Equatable { case discard, saveFailed, discardFailed, tooLong }
 
   var name: String
   var meal: Meal
@@ -30,16 +30,8 @@ struct RecordWritePageState {
   var focusName = true
   var saving = false
 
-  var hasNameInput: Bool { isRecordable(photoCount: 0, name: name) }
-
-  var previewName: String? {
+  static func previewName(_ name: String) -> String? {
     try? normalizeItemName(name, unnamedLabel: String(localized: .dishUnnamed))
-  }
-
-  var saveNote: LocalizedStringResource? {
-    if previewName == nil { return .writeNeed }
-    if name.utf8.count > itemEditTextByteLimit { return .dishTextTooLong }
-    return nil
   }
 }
 
@@ -58,5 +50,5 @@ struct RecordWritePageActions {
   var discard: () -> Void = {}
   var retry: () -> Void = {}
   var copyFailed: () -> Void = {}
-  var closeAfterFailure: () -> Void = {}
+  var keepDraftAndClose: () -> Void = {}
 }

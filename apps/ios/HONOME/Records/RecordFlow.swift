@@ -47,12 +47,14 @@ final class RecordFlow {
   var reduceMotion = false
   var fadingSavedCamera = false
   var captureDecisionFinished: (() -> Void)?
+  var canOpenCamera: () -> Bool = { true }
   /// Records that the automatic preview has been presented or there is nothing to show.
   private(set) var recoveryReady = false
   /// Allows the account worker to start after local recovery and a settled presentation attempt.
   private(set) var syncRecoveryReady = false
   /// A visible exposure still belongs to the current UI until it is saved or retaken.
   var awaitsCaptureDecision: Bool { showingCamera && draftContext != nil }
+  var blocksWriting: Bool { showingCamera || opening || openingFinder }
   var hasProtectionFailure: Bool { (camera ?? drainingCamera)?.phase == .protectionFailed }
   private var finderPosition: CapturePosition?
   private var draftContext: CaptureContext?
@@ -72,6 +74,7 @@ final class RecordFlow {
   private var finderRegion: (fix: CaptureLocation, value: Region?)?
   private var pendingFlight: PendingFlight?
   private var opening = false
+  private var openingFinder = false
   private var cameraOpenAt: TimeInterval?
   private var recoveryTask: Task<RecoveryLoad, Never>?
   private var startedRecovery = false
@@ -177,9 +180,6 @@ final class RecordFlow {
       driver = device
       location = device
     }
-    band.startCamera = { [weak self] in
-      Task { await self?.openCamera() }
-    }
     let session = RecordLocationSession(
       storage: band.storage, driver: location, resolver: resolver,
       onState: { [weak self] id, state in
@@ -274,7 +274,7 @@ final class RecordFlow {
 
   /// Opens the live finder or retries the storage preparation from launch.
   func openCamera() async {
-    guard !replacementPaused, !holdsNewCaptures, !showingCamera, !opening,
+    guard canOpenCamera(), !replacementPaused, !holdsNewCaptures, !blocksWriting,
       !rollFlow.askingPermission
     else { return }
     band.clearNotice()
@@ -282,6 +282,8 @@ final class RecordFlow {
       reopenRequested = true
       return
     }
+    openingFinder = true
+    defer { openingFinder = false }
     guard await loadRecoveryForPresentation(allowFinder: true) else {
       band.say(.recoveryFailed)
       return
@@ -304,7 +306,8 @@ final class RecordFlow {
 
   /// Automatic presentation belongs to the active scene and may be cancelled during a read.
   private func presentationInterrupted(allowFinder: Bool) -> Bool {
-    replacementPaused || holdsNewCaptures || Task.isCancelled || (!allowFinder && !active)
+    !canOpenCamera() || replacementPaused || holdsNewCaptures || Task.isCancelled
+      || (!allowFinder && !active)
   }
 
   /// Completes presentation by opening a cover or exhausting the automatic draft candidates.

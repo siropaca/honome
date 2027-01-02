@@ -42,24 +42,28 @@ public enum SurfaceMotion {
 
 /// A notice shared by account pages and the tab shell.
 public struct AppNotice: Equatable, Identifiable {
+  public enum Ground { case page, photo }
+
   public let id: UUID
   public let message: LocalizedStringResource
   public let text: String?
   public let detail: LocalizedStringResource?
   public let timed: Bool
+  public let ground: Ground
   public let writtenAt: TimeInterval
   public let clock = ToastClock()
 
   /// Captures the ordering of successive notices at their originating operation.
   public init(
     id: UUID = UUID(), message: LocalizedStringResource, text: String? = nil,
-    detail: LocalizedStringResource? = nil, timed: Bool = false
+    detail: LocalizedStringResource? = nil, timed: Bool = false, ground: Ground = .page
   ) {
     self.id = id
     self.message = message
     self.text = text
     self.detail = detail
     self.timed = timed
+    self.ground = ground
     writtenAt = ProcessInfo.processInfo.systemUptime
   }
 

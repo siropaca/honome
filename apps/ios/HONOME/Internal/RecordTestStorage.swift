@@ -176,24 +176,53 @@
           }
           try await storage.finishSyncRead(
             through: position.cursor, atMs: RecordClock.milliseconds())
-          if args.contains("-record-test-arrangement-full") {
-            try await storage.write { db, _ in
-              db.add(
-                function: DatabaseFunction("fixture_arrangement_full", argumentCount: 0) {
-                  _ -> Int in
-                  throw DatabaseError(resultCode: .SQLITE_FULL)
-                })
+          try await installFullStorageFixture(in: storage, arguments: args)
+          if args.contains("-record-test-unreadable-write-draft") {
+            try await storage.write { db, owner in
               try db.execute(
                 sql: """
-                  CREATE TEMP TRIGGER fail_arrangement_space BEFORE INSERT ON outbox
-                  WHEN NEW.kind = 'arrange'
-                  BEGIN SELECT fixture_arrangement_full(); END
-                  """)
+                  INSERT OR IGNORE INTO write_drafts (account_id, revision, updated_at, payload)
+                  VALUES (?, 1, ?, ?)
+                  """, arguments: [owner, RecordClock.milliseconds(), Data("{}".utf8)])
             }
           }
         } catch { return nil }
       }
       return storage
+    }
+
+    private static func installFullStorageFixture(in storage: RecordStorage, arguments: [String])
+      async throws
+    {
+      let arrangement = arguments.contains("-record-test-arrangement-full")
+      let writing = arguments.contains("-record-test-write-full")
+      guard arrangement || writing else { return }
+      try await storage.write { db, _ in
+        db.add(
+          function: DatabaseFunction("fixture_storage_full", argumentCount: 0) {
+            _ -> Int in
+            throw DatabaseError(resultCode: .SQLITE_FULL)
+          })
+        if arrangement {
+          try db.execute(
+            sql: """
+              CREATE TEMP TRIGGER fail_arrangement_space BEFORE INSERT ON outbox
+              WHEN NEW.kind = 'arrange'
+              BEGIN SELECT fixture_storage_full(); END
+              """)
+        }
+        if writing {
+          try db.execute(
+            sql: """
+              CREATE TEMP TRIGGER fail_write_save_space BEFORE INSERT ON outbox
+              WHEN NEW.kind = 'write'
+              BEGIN SELECT fixture_storage_full(); END;
+              CREATE TEMP TRIGGER fail_write_discard_space BEFORE INSERT ON write_drafts
+              WHEN NEW.payload IS NULL
+              BEGIN SELECT fixture_storage_full(); END;
+              """)
+        }
+      }
     }
 
     /// Seeds the projected rows for written dishes without opening the separate entry flow.

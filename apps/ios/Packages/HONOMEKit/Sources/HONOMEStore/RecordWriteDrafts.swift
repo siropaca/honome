@@ -70,7 +70,6 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
   public let entry: Entry
   public var items: [Item]
   public var selectedPlace: Place?
-  public var placeSurface: PlaceRecordBodyDecisionSurface?
   public var mealChoice: MealChoice
   public var field: Field?
   public internal(set) var measurementItemID: UUID?
@@ -81,14 +80,13 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
   public init(
     openedAt: Int64, offsetMinutes: Int, entry: Entry, items: [Item] = [.init()],
     selectedPlace: Place? = nil, mealChoice: MealChoice, field: Field? = nil,
-    measurementItemID: UUID? = nil, placeSurface: PlaceRecordBodyDecisionSurface? = nil
+    measurementItemID: UUID? = nil
   ) {
     self.openedAt = openedAt
     self.offsetMinutes = offsetMinutes
     self.entry = entry
     self.items = items
     self.selectedPlace = selectedPlace
-    self.placeSurface = placeSurface
     self.mealChoice = mealChoice
     self.field = field
     self.measurementItemID = measurementItemID
@@ -175,6 +173,7 @@ struct RecordWriteMeasurement {
   let itemID: UUID
   let openedAt: Int64
   var fix: RecordDraftFix?
+  var editorClosed = false
 
   init(itemID: UUID, openedAt: Int64, fix: RecordDraftFix? = nil) {
     self.itemID = itemID
@@ -233,13 +232,17 @@ extension RecordStorage {
   /// Reopens the current input without rekeying it, or consumes one unreadable-draft notice.
   public func openWriteDraft(expectedRevision: Int64? = nil) throws -> RecordWriteDraftOpening {
     let activeID = activeWriteMeasurement?.itemID
+    let abandonedID = activeWriteMeasurement?.editorClosed == true ? activeID : nil
     let (opened, cancelled): (RecordWriteDraftOpening, UUID?) = try access { store in
       try store.write { db, _ in
         let row = try store.writeDraftRow(db)
         let revision: Int64 = row?["revision"] ?? 0
         if let expectedRevision { _ = try checkedDraftRevision(row, expected: expectedRevision) }
         guard let row, (row["payload"] as Data?) != nil else {
-          return (.init(draft: nil, revision: revision, discardedUnreadable: false), nil)
+          return (
+            .init(draft: nil, revision: revision, discardedUnreadable: false),
+            try store.discardWriteFix(db, item: abandonedID)
+          )
         }
         if let draft = try? StoredWriteDraft.read(row) {
           return (.init(draft: draft, revision: revision, discardedUnreadable: false), nil)
@@ -254,7 +257,7 @@ extension RecordStorage {
     }
     if let payload = opened.draft?.payload {
       activeWriteMeasurement = RecordWriteMeasurement(payload)
-    } else if opened.discardedUnreadable {
+    } else if opened.discardedUnreadable || abandonedID != nil {
       activeWriteMeasurement = nil
       if let cancelled { notifyLocation(.cancelled(cancelled)) }
     }
@@ -265,6 +268,7 @@ extension RecordStorage {
   /// Releases the editor when presentation is cancelled or its input was checkpointed.
   public func closeWriteDraft() {
     writeDraftIsOpen = false
+    activeWriteMeasurement?.editorClosed = true
   }
 
   /// Registers a new plus-entry window before the first name makes its draft recoverable.

@@ -183,7 +183,7 @@ struct MainTabs: View {
         } else {
           NowStrip(
             records: recordBand, openMeal: openMeal,
-            write: { Task { await openWriting() } },
+            recordingWays: stripRecordingWays,
             historyLoading: daysLive?.content.state == .loading,
             example: model.selectedTab == .days
               ? daysLive?.content.example?.first?.meals.first : nil,
@@ -1108,10 +1108,22 @@ struct MainTabs: View {
   private func mealRecordingWays(_ meal: UUID, current: Bool, sheet: Bool = false)
     -> RecordWayRows
   {
-    RecordWayRows(
-      origin: current ? .currentMeal : .earlierMeal,
-      shoot: current ? { Task { await openCamera(fromReview: meal) } } : nil,
-      write: { Task { await openWriting(addingTo: meal, fromSheet: sheet) } })
+    RecordWayRows(origin: current ? .currentMeal : .earlierMeal) { way in
+      switch way {
+      case .shoot: Task { await openCamera(fromReview: meal) }
+      case .write: Task { await openWriting(addingTo: meal, fromSheet: sheet) }
+      }
+    }
+  }
+
+  private var stripRecordingWays: RecordWayRows? {
+    guard let recordFlow else { return nil }
+    return RecordWayRows(origin: .strip) { way in
+      switch way {
+      case .shoot: Task { await recordFlow.openCamera() }
+      case .write: Task { await openWriting() }
+      }
+    }
   }
 
   private func reviewIsOpen(_ meal: UUID, on tab: TabKey) -> Bool {
@@ -1728,7 +1740,7 @@ private struct TabNotice: View {
         screenWidth: geometry.size.width + edges.leading + edges.trailing)
       ZStack(alignment: .topLeading) {
         if visible, let toast = latest {
-          TopToast(notice: toast, ground: toast.message == .writeAdded ? .photoNotice : .page) {
+          TopToast(notice: toast) {
             dismiss(toast)
           }
           .frame(maxWidth: Tokens.Layout.controlMaxWidth)
