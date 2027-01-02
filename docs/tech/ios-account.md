@@ -126,7 +126,7 @@
 
 ### 端末のデータベースとキーチェーン
 
-- データベースは Application Support の `honome.sqlite`。GRDB の `DatabasePool` (WAL) で開き、読み取りが書き込みを待たないようにする。書き込みは `synchronous=FULL` と `fullfsync` で確定し、記録に関わる確定のあとは WAL を `F_FULLFSYNC` で書き切る (電源断に備えるため)。実機から取り出すときは `-wal` も一緒に取る。表は [`v1.sql`](../../apps/ios/Packages/HONOMEKit/Sources/HONOMEStore/Migrations/v1.sql)。このインストール、世代、覚えたアカウント、いつどのアカウントでログインしていたか、最低のビルド番号の答えを持つ
+- データベースは Application Support の `honome.sqlite`。GRDB の `DatabasePool` (WAL) で開き、読み取りが書き込みを待たないようにする。書き込みは `synchronous=FULL` と `fullfsync` で確定し、記録に関わる確定のあとは WAL を `F_FULLFSYNC` で書き切る (電源断に備えるため)。アプリが裏へ回るときは、別の接続で WAL をデータベースに移す。そのわずかな間は書き込みができないので、保存は失敗にせず、5 秒まで待つ。実機から取り出すときは `-wal` も一緒に取る。表は [`v1.sql`](../../apps/ios/Packages/HONOMEKit/Sources/HONOMEStore/Migrations/v1.sql)。このインストール、世代、覚えたアカウント、いつどのアカウントでログインしていたか、最低のビルド番号の答えを持つ
   - ファイルの保護は `completeUntilFirstUserAuthentication`。キーチェーンと同じく、再起動のあと 1 度ロックを解けば、裏でも読めるようにするため
   - iCloud のバックアップに含める。戻した端末では、鍵がなくアカウントだけがあるので、バックアップから戻したと見分けられる
   - 新しいファイルは、別の名前で作り終えてから、正しい名前に移す。作りかけのファイルを、使えるものと見ないため

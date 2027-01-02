@@ -113,6 +113,8 @@ public struct SQLiteAccountDatabase: AccountDatabase {
   private static var connectionConfiguration: Configuration {
     var configuration = Configuration()
     configuration.foreignKeysEnabled = true
+    // The background checkpoint briefly holds the write lock on its own connection.
+    configuration.busyMode = .timeout(5)
     configuration.prepareDatabase { db in
       try db.execute(sql: "PRAGMA synchronous = FULL; PRAGMA fullfsync = ON")
       guard try Int.fetchOne(db, sql: "PRAGMA foreign_keys") == 1,

@@ -61,6 +61,11 @@ final class RecordWriteInputTests: XCTestCase {
     let checkpoint = app.staticTexts["tests.write.nameCheckpointed:12"]
     XCTAssertFalse(checkpoint.exists)
     XCUIDevice.shared.press(.home)
+    // Returning before the app leaves the screen would cancel the switch on a busy machine.
+    XCTAssertTrue(
+      waitFor(timeout: 15) {
+        app.state == .runningBackground || app.state == .runningBackgroundSuspended
+      })
     app.activate()
     XCTAssertTrue(checkpoint.waitForExistence(timeout: 12))
     app.terminate()

@@ -71,6 +71,31 @@ struct AccountWALTests {
     try reopened.queue.close()
   }
 
+  /// The background checkpoint holds the write lock on its own connection for a moment.
+  @Test func recordWritesWaitForAnotherConnectionToReleaseTheWriteLock() async throws {
+    let workspace = ReviewWorkspace()
+    let files = SQLiteAccountFiles(folder: workspace.directory)
+    let database = try #require(
+      files.create(build: 478, at: .now, restoring: nil) as? SQLiteAccountDatabase)
+    let other = try DatabaseQueue(path: files.file.path)
+    let locked = AsyncStream<Void>.makeStream()
+    let holder = Task {
+      try await other.write { _ in
+        locked.continuation.finish()
+        Thread.sleep(forTimeInterval: 0.3)
+      }
+    }
+    for await _ in locked.stream {}
+    try await database.queue.write { db in
+      try db.execute(sql: "INSERT INTO meals VALUES ('fixture', 'one')")
+    }
+    try await holder.value
+    let count = try await database.queue.read { db in
+      try Int.fetchOne(db, sql: "SELECT count(*) FROM meals")
+    }
+    #expect(count == 1)
+  }
+
   @Test func heatAndLowPowerPausePreviewBackfill() {
     #expect(RecordStorage.permitsPreviewBackfill(lowPower: false, thermalState: .nominal))
     #expect(RecordStorage.permitsPreviewBackfill(lowPower: false, thermalState: .fair))
