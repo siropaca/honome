@@ -107,7 +107,22 @@ public struct OriginalPhoto: Codable, Equatable, Sendable {
 
   /// Hashes the unchanged original bytes.
   static func digest(_ bytes: Data) -> String {
-    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    hex(SHA256.hash(data: bytes))
+  }
+
+  static func digest(file: URL) throws -> (sha256: String, byteCount: Int) {
+    var hash = SHA256()
+    var byteCount = 0
+    try DurableRecordFiles.readChunks(of: file) { data in
+      try Task.checkCancellation()
+      hash.update(data: data)
+      byteCount += data.count
+    }
+    return (hex(hash.finalize()), byteCount)
+  }
+
+  private static func hex(_ digest: SHA256Digest) -> String {
+    digest.map { String(format: "%02x", $0) }.joined()
   }
 }
 

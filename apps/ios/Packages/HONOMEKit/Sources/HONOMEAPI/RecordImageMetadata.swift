@@ -2,18 +2,18 @@ import Foundation
 import ImageIO
 
 /// Observations read from the file independently of capture recovery or import policy.
-package struct RecordImageMetadata {
-  package struct Position {
-    package let latitude: Double
-    package let longitude: Double
-    package let accuracyM: Double?
-    package let measuredAt: Date?
+public struct RecordImageMetadata: Sendable {
+  public struct Position: Sendable {
+    public let latitude: Double
+    public let longitude: Double
+    public let accuracyM: Double?
+    public let measuredAt: Date?
   }
 
   /// The wall clock on a UTC scale, before applying any offset or fractional seconds.
-  package let wallSecond: Date?
-  package let offsetMinutes: Int?
-  package let position: Position?
+  public let wallSecond: Date?
+  public let offsetMinutes: Int?
+  public let position: Position?
   private let subsecond: String?
   private let gpsDate: String?
   private let gpsTime: String?
@@ -23,12 +23,12 @@ package struct RecordImageMetadata {
     return wallSecond.addingTimeInterval(Double(-offsetMinutes) * 60)
   }
 
-  package var at: Date? {
+  public var at: Date? {
     let fraction = subsecond.flatMap { Double("0." + $0) } ?? 0
     return atWholeSecond?.addingTimeInterval(fraction)
   }
 
-  package var wallTime: String? {
+  public var wallTime: String? {
     guard let second = wallTimeWithoutFraction else { return nil }
     guard let subsecond else { return second }
     let milliseconds = String((subsecond + "000").prefix(3))

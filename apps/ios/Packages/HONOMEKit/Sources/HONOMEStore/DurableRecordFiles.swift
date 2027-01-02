@@ -36,10 +36,21 @@ enum DurableRecordFiles {
     validate: (URL) throws -> Void = { _ in },
     beforeRename: () throws -> Void = {}
   ) throws {
+    try replace(at: destination, validate: validate, beforeRename: beforeRename) { temporary in
+      try data.write(to: temporary, options: .withoutOverwriting)
+    }
+  }
+
+  static func replace(
+    at destination: URL,
+    validate: (URL) throws -> Void = { _ in },
+    beforeRename: () throws -> Void = {},
+    write: (URL) throws -> Void
+  ) throws {
     let directory = destination.deletingLastPathComponent()
     let temporary = directory.appending(path: ".\(UUID().uuidString.lowercased()).pending")
     defer { try? FileManager.default.removeItem(at: temporary) }
-    try data.write(to: temporary, options: .withoutOverwriting)
+    try write(temporary)
     try protect(temporary)
     try validate(temporary)
     let handle = try FileHandle(forWritingTo: temporary)
@@ -53,8 +64,24 @@ enum DurableRecordFiles {
     try handle.close()
     closed = true
     try beforeRename()
-    guard rename(temporary.path, destination.path) == 0 else { throw posix() }
+    try renameFile(temporary, to: destination)
     try syncDirectory(directory)
+  }
+
+  static func renameFile(_ source: URL, to destination: URL, exclusive: Bool = false) throws {
+    let result =
+      exclusive
+      ? renamex_np(source.path, destination.path, UInt32(RENAME_EXCL))
+      : rename(source.path, destination.path)
+    guard result == 0 else { throw posix() }
+  }
+
+  static func readChunks(of file: URL, consume: (Data) throws -> Void) throws {
+    let input = try FileHandle(forReadingFrom: file)
+    defer { try? input.close() }
+    while let bytes = try input.read(upToCount: 1 << 20), !bytes.isEmpty {
+      try consume(bytes)
+    }
   }
 
   /// Captures the current POSIX error without attaching private paths.

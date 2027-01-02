@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -27,6 +28,7 @@ public struct RecordImageFile {
 
   package static let previewLongEdge = 512
   private static let conversionLongEdgeLimit = 4096
+  private static let thumbnailContext = CIContext(options: [.cacheIntermediates: false])
   private static let originalMediaTypes: [UTType: String] = [
     .heic: "image/heic", .jpeg: "image/jpeg", .png: "image/png",
   ]
@@ -85,7 +87,7 @@ public struct RecordImageFile {
   public func thumbnail(_ size: ThumbnailSize) -> CGImage? {
     let limit = size.longEdge(width: pixelWidth, height: pixelHeight)
     guard limit > 0 else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(
+    let thumbnail = CGImageSourceCreateThumbnailAtIndex(
       source, primaryIndex,
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -93,6 +95,42 @@ public struct RecordImageFile {
         kCGImageSourceShouldCacheImmediately: true,
         kCGImageSourceThumbnailMaxPixelSize: limit,
       ] as CFDictionary)
+    let target = min(limit, max(pixelWidth, pixelHeight))
+    let renderedEdge = thumbnail.map { max($0.width, $0.height) } ?? 0
+    guard primaryIndex > 0, type == .heic || type == .heif,
+      renderedEdge < target - 1,
+      let corrected = heifThumbnail(limit: limit),
+      max(corrected.width, corrected.height) > renderedEdge
+    else { return thumbnail }
+    return corrected
+  }
+
+  // Image I/O can size a later HEIF image's thumbnail against the first image's dimensions.
+  private func heifThumbnail(limit: Int) -> CGImage? {
+    let longEdge = max(pixelWidth, pixelHeight)
+    let decodeLimit = Self.conversionLongEdgeLimit
+    let factors = [1, 2, 4, 8].filter { longEdge <= decodeLimit * $0 }
+    guard let factor = factors.last(where: { longEdge / $0 >= limit }) ?? factors.first,
+      (1...8).contains(orientation),
+      let image = CGImageSourceCreateImageAtIndex(
+        source, primaryIndex,
+        [
+          kCGImageSourceSubsampleFactor: factor,
+          kCGImageSourceShouldCache: false,
+        ] as CFDictionary),
+      max(image.width, image.height) <= decodeLimit
+    else { return nil }
+
+    let oriented = CIImage(cgImage: image).oriented(forExifOrientation: Int32(orientation))
+    let extent = oriented.extent
+    let scale = min(1, CGFloat(limit) / max(extent.width, extent.height))
+    let translated = oriented.transformed(
+      by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+    let resized = translated.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    let bounds = CGRect(
+      x: 0, y: 0, width: max(1, (extent.width * scale).rounded()),
+      height: max(1, (extent.height * scale).rounded()))
+    return Self.thumbnailContext.createCGImage(resized, from: bounds)
   }
 
   package func isReadable(_ rule: Validation) -> Bool {
