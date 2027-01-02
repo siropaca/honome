@@ -190,7 +190,7 @@
 | `name`          | 名前か null。写真があるので、なくてよい                                                                                                                                                                  |
 | `photo`         | `save` と同じ欄に、`image/png` を足し、`at` に null を許す。時刻は上の表の写真の側。`saveId` は `pick` の `op`                                                                                           |
 | `source`        | 選んだ写真の出どころ。`installId` (写真を選んだ iPhone)、`localId` (カメラロールの写真の ID。空で返ったら null)、`originalSha256` と `originalType` (変えたときだけ)                                     |
-| `pairedPlaceId` | 対の `place` の `op`。対がなければ null。`save` と同じく、サーバーは対がそろわない `pick` を断る                                                                                                         |
+| `pairedPlaceId` | 対の `place` の `op`。対がなければ null。`save` と同じく、サーバーは、はじめて受け取る `pick` に対がそろわなければ断る。受け取ったあとに原本だけを送り直すときは、`pick` だけでよい                      |
 | `location`      | 写真の位置と地域名 (`position.source` は `photo`)。なければ `unavailable`。**「品を足す」で足した品も、写真の位置を持つ**。食事への分け方と店の位置には、所属の `basis` が自動か分け直しのものだけを使う |
 | `membership`    | 食事、`basis`、`rule`、`countsAsLatest`。`basis` は、自動 (`automatic`)、「品を足す」(`chosen`)、ページで分けた (`split`)、移した (`moved`)、まとめた (`merged`)                                         |
 

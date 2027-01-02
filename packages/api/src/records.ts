@@ -1135,11 +1135,8 @@ export function readRecordsCommitRequest(input: unknown): RequestRead<
   }
   const anchor = bodies.find(canPairPlace)
   const place = bodies.find((body) => body.kind === 'place')
-  if (
-    (anchor?.kind === 'write' || anchor?.kind === 'pick') &&
-    !place &&
-    anchor.pairedPlaceId !== null
-  )
+  // A photo record may come alone: the commit accepts that only to send its original again.
+  if (anchor?.kind === 'write' && !place && anchor.pairedPlaceId !== null)
     return { ok: false, code: 'content_mismatch', op: anchor.op }
   if (
     anchor &&

@@ -223,31 +223,20 @@ extension RecordStore {
       readySaves: readySaves
     ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
-        if let paired = readable.body.pairedPlaceID {
-          if readable.repair {
-            // The server requires the original pair even when a pick only verifies its bytes.
-            if case .pick = readable.body {
-              if let place = try syncRepairPlace(db, body: readable.body) {
-                return [syncBatch(readable, paired: place, epoch: epoch)]
-              }
-              ignored.insert(readable.wire.op)
-              continue
-            }
-          } else {
-            let pair = try Row.fetchOne(
-              db,
-              sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
-              arguments: [owner, paired]
-            ).flatMap { QueuedSyncOperation($0, owner: owner) }
-            if let pair, case .place = pair.body {
-              return [syncBatch(readable, paired: pair.wire, epoch: epoch)]
-            }
-            switch readable.body {
-            case .write, .pick:
-              ignored.insert(readable.wire.op)
-              continue
-            default: break
-            }
+        if let paired = readable.body.pairedPlaceID, !readable.repair {
+          let pair = try Row.fetchOne(
+            db,
+            sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
+            arguments: [owner, paired]
+          ).flatMap { QueuedSyncOperation($0, owner: owner) }
+          if let pair, case .place = pair.body {
+            return [syncBatch(readable, paired: pair, epoch: epoch)]
+          }
+          switch readable.body {
+          case .write, .pick:
+            ignored.insert(readable.wire.op)
+            continue
+          default: break
           }
         }
         return [syncBatch(readable, paired: nil, epoch: epoch)]
@@ -259,10 +248,10 @@ extension RecordStore {
   }
 
   private func syncBatch(
-    _ operation: QueuedSyncOperation, paired: RecordsCommitRequestOperationsItem?, epoch: String
+    _ operation: QueuedSyncOperation, paired: QueuedSyncOperation?, epoch: String
   ) -> RecordSyncBatch {
     var wires = [operation.wire]
-    if let paired { wires.append(paired) }
+    if let paired { wires.append(paired.wire) }
     var prepare: PhotosPrepareRequest?
     let record = operation.body.photoRecord
     if let record, operation.repair {
@@ -410,15 +399,8 @@ extension RecordStore {
       throw RecordSyncError.sessionChanged
     }
     let excluded = database.feelingRounds.excludedOps(ticket: ticket)
-    let repairPlace = try syncRepairPlace(db, request: request)
-    for (index, op) in request.operations.enumerated() {
+    for op in request.operations {
       guard !excluded.contains(op.op) else { throw RecordSyncError.sessionChanged }
-      if index == 1, let repairPlace {
-        guard op.op == repairPlace.op, op.kind == repairPlace.kind, op.body == repairPlace.body,
-          op.digest == repairPlace.digest
-        else { throw RecordSyncError.sessionChanged }
-        continue
-      }
       let current = try Bool.fetchOne(
         db,
         sql: """
@@ -436,30 +418,5 @@ extension RecordStore {
         ])
       guard current == true else { throw RecordSyncError.sessionChanged }
     }
-  }
-
-  private func syncRepairPlace(
-    _ db: Database, request: RecordsCommitRequest
-  ) throws -> RecordsCommitRequestOperationsItem? {
-    guard request.recordFirst != true, request.operations.count == 2,
-      let primary = request.operations.first, primary.kind == .pick,
-      let body = try? SyncRecordBody(
-        kind: "pick", op: primary.op, body: Data(primary.body.utf8), owner: owner)
-    else { return nil }
-    guard let place = try syncRepairPlace(db, body: body) else {
-      throw RecordSyncError.sessionChanged
-    }
-    return place
-  }
-
-  private func syncRepairPlace(
-    _ db: Database, body: SyncRecordBody
-  ) throws -> RecordsCommitRequestOperationsItem? {
-    guard case .pick(let pick) = body, let pair = pick.pairedPlaceId,
-      let raw = try pairedSyncPlaceBytes(
-        db, pair: pair, save: pick.op, meal: pick.membership.mealId, requiresDigest: true),
-      let text = String(data: raw, encoding: .utf8)
-    else { return nil }
-    return .init(op: pair, kind: .place, body: text, digest: OriginalPhoto.digest(raw))
   }
 }

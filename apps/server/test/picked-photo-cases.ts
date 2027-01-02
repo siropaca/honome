@@ -113,6 +113,18 @@ export async function pickedPhotoCases(t: TestContext, db: Db) {
           ['pick', 1, wire.body],
         ],
       )
+      // Its original can follow alone, because the place may have been erased since then.
+      for (const [recordFirst, result] of [
+        [false, 'needPhoto'],
+        [true, 'committed'],
+      ] as const) {
+        const alone = await accepted(await commit([wire], recordFirst))
+        assert.deepEqual(
+          alone.results.map((receipt) => receipt.result),
+          [result],
+        )
+        assert.equal(alone.high, 2)
+      }
       assert.deepEqual((await head()).pendingPhotoIds, [paired.photo.photoId])
     },
   )

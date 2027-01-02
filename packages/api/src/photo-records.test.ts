@@ -249,6 +249,7 @@ test('commit accepts solo photo records and only pairs picks with their own plac
   const [attach] = attachments
   for (const operations of [
     [command(solo)],
+    [command(paired)],
     [command(attach)],
     [command(paired), command(place)],
     [command(place), command(paired)],
@@ -259,7 +260,6 @@ test('commit accepts solo photo records and only pairs picks with their own plac
       )
   }
   for (const operations of [
-    [command(paired)],
     [command({ ...paired, pairedPlaceId: null }), command(place)],
     [command({ ...paired, pairedPlaceId: solo.op }), command(place)],
     [

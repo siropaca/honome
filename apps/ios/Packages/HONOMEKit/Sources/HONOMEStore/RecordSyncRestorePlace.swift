@@ -43,15 +43,37 @@ extension RecordStore {
     _ db: Database, pair: String?, save: String, meal: String, item: String, atMs: Int64
   ) throws -> Bool {
     guard let pair else { return true }
-    guard let raw = try pairedSyncPlaceBytes(db, pair: pair, save: save, meal: meal) else {
+    let queued = try Data.fetchOne(
+      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, pair])
+    let streamed = try Row.fetchOne(
+      db, sql: "SELECT raw, digest FROM inbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, pair])
+    let raw: Data
+    if let queued {
+      raw = queued
+    } else if let streamedRaw: Data = streamed?["raw"] {
+      raw = streamedRaw
+    } else {
+      do {
+        raw = try APICodec.encoder().encode(readDecision(db, id: pair, meal: meal))
+      } catch RecordStoreError.staleRevision {
+        return false
+      } catch RecordStoreError.invalidSave {
+        return false
+      }
+    }
+    if queued == nil, let digest: String = streamed?["digest"], OriginalPhoto.digest(raw) != digest
+    {
       return false
     }
-    if try Data.fetchOne(
-      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
-      arguments: [owner, pair]) == nil
-    {
+    guard let decoded = try? SyncRecordBody(kind: "place", op: pair, body: raw, owner: owner),
+      case .place(let place) = decoded, place.saveId == save, place.decision.mealId == meal
+    else { return false }
+
+    if queued == nil {
       try enqueue(
-        db, bytes: raw, op: pair, kind: "place", save: save, meal: meal, atMs: atMs,
+        db, bytes: raw, op: pair, kind: place.kind, save: save, meal: meal, atMs: atMs,
         items: [item])
     } else {
       try db.execute(
@@ -66,40 +88,6 @@ extension RecordStore {
         arguments: [owner, pair, item])
     }
     return true
-  }
-
-  func pairedSyncPlaceBytes(
-    _ db: Database, pair: String, save: String, meal: String, requiresDigest: Bool = false
-  ) throws -> Data? {
-    let queued = try Data.fetchOne(
-      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
-      arguments: [owner, pair])
-    let streamed = try Row.fetchOne(
-      db, sql: "SELECT raw, digest FROM inbox WHERE account_id = ? AND op = ?",
-      arguments: [owner, pair])
-    let raw: Data
-    if let queued {
-      raw = queued
-    } else if let streamedRaw: Data = streamed?["raw"] {
-      raw = streamedRaw
-    } else {
-      if requiresDigest, (streamed?["digest"] as String?) == nil { return nil }
-      do {
-        raw = try APICodec.encoder().encode(readDecision(db, id: pair, meal: meal))
-      } catch RecordStoreError.staleRevision {
-        return nil
-      } catch RecordStoreError.invalidSave {
-        return nil
-      }
-    }
-    if queued == nil, let digest: String = streamed?["digest"], OriginalPhoto.digest(raw) != digest
-    {
-      return nil
-    }
-    guard let decoded = try? SyncRecordBody(kind: "place", op: pair, body: raw, owner: owner),
-      case .place(let place) = decoded, place.saveId == save, place.decision.mealId == meal
-    else { return nil }
-    return raw
   }
 
   /// Requests one original entry for each previously redacted shop now used by a live record.
