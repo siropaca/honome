@@ -21,12 +21,15 @@ public struct RecordPosition: Codable, Sendable, Equatable {
 public struct RecordCapture: Codable, Sendable, Equatable {
   public let atMs: Int64
   public let offsetMinutes: Int?
+  public let wallTime: String?
   public let position: RecordPosition?
 
   /// Creates capture data from the values observed at capture.
-  public init(atMs: Int64, offsetMinutes: Int?, position: RecordPosition?) {
+  public init(atMs: Int64, offsetMinutes: Int?, position: RecordPosition?, wallTime: String? = nil)
+  {
     self.atMs = atMs
     self.offsetMinutes = offsetMinutes
+    self.wallTime = wallTime
     self.position = position
   }
 }
@@ -38,6 +41,7 @@ public struct MealItem: Codable, Sendable {
   public let leadId: String?
   public let atMs: Int64
   public let offsetMinutes: Int?
+  public let wallTime: String?
   public let position: RecordPosition?
   public let removed: Bool
   public let clockSource: String?
@@ -52,6 +56,7 @@ public struct MealItem: Codable, Sendable {
     self.leadId = leadId
     self.atMs = capture.atMs
     self.offsetMinutes = capture.offsetMinutes
+    self.wallTime = capture.wallTime
     self.position = capture.position
     self.removed = removed
     self.clockSource = clockSource
@@ -113,11 +118,15 @@ public func mealCandidate(
     !$0.removed && ($0.leadId ?? $0.id) == $0.id && (band || $0.atMs <= capture.atMs)
   }
   var newestFirst = eligible.sorted { $1.precedes($0) }.makeIterator()
-  guard let day = dayOf(atMs: capture.atMs, offsetMinutes: capture.offsetMinutes),
+  guard
+    let day = recordDayClock(
+      atMs: capture.atMs, offsetMinutes: capture.offsetMinutes, wallTime: capture.wallTime)?.day,
     let latest = latestMealItem(next: { newestFirst.next() }),
     latest.atMs <= capture.atMs,
     capture.atMs - latest.atMs <= 10_800_000,
-    day == dayOf(atMs: latest.atMs, offsetMinutes: latest.offsetMinutes)
+    day
+      == recordDayClock(
+        atMs: latest.atMs, offsetMinutes: latest.offsetMinutes, wallTime: latest.wallTime)?.day
   else { return nil }
   let meal = latest.mealId
   guard !band, let position = capture.position else { return meal }

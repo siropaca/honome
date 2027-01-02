@@ -98,11 +98,16 @@ public struct RecordItemView: Equatable, Sendable {
   public let pairOp: UUID?
   public let atMs: Int64
   public let offsetMinutes: Int?
+  public let wallTime: String?
   public let position: CapturePosition?
   public let locating: Bool
   public let editFields: CurrentItemFields
   let nameOp: String?
   let clockSource: String
+
+  public var clock: RecordDayClock? {
+    recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)
+  }
 
   public var isGrouped: Bool { members.count > 1 }
   public var isWrittenWithoutPhoto: Bool {
@@ -196,7 +201,7 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, i.at, i.offset_min, i.clock_source, l.state, m.pair_op,
+        SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source, l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           \(Self.itemEditColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
@@ -226,7 +231,7 @@ extension RecordStore {
         id: id, members: group.members, photos: group.photos,
         editItemID: editItemID,
         pairOp: (row["pair_op"] as String?).flatMap(UUID.init(uuidString:)), atMs: row["at"],
-        offsetMinutes: row["offset_min"], position: position,
+        offsetMinutes: row["offset_min"], wallTime: row["wall_time"], position: position,
         locating: (row["state"] as String?) == "pending",
         editFields: dish?.fields ?? Self.itemEditFields(row),
         nameOp: nameOp, clockSource: row["clock_source"])
@@ -359,7 +364,7 @@ extension RecordStore {
     let rows = try Row.fetchCursor(
       db,
       sql: """
-        SELECT m.meal_id, i.item_id, i.at, i.offset_min, i.clock_source
+        SELECT m.meal_id, i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source
         FROM items i CROSS JOIN record_memberships m USING (account_id, item_id)
         WHERE i.account_id = ? AND i.at <= ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
@@ -369,7 +374,9 @@ extension RecordStore {
       try rows.next().map { row in
         MealItem(
           id: row["item_id"], mealId: row["meal_id"],
-          capture: .init(atMs: row["at"], offsetMinutes: row["offset_min"], position: nil),
+          capture: .init(
+            atMs: row["at"], offsetMinutes: row["offset_min"], position: nil,
+            wallTime: row["wall_time"]),
           removed: false, clockSource: row["clock_source"])
       }
     }
@@ -471,7 +478,8 @@ extension RecordStore {
       finderRegion = entry.draft.finderRegion
     }
     let captured = RecordCapture(
-      atMs: context.atMs, offsetMinutes: context.offsetMinutes, position: position?.point)
+      atMs: context.atMs, offsetMinutes: context.offsetMinutes, position: position?.point,
+      wallTime: context.wallTime)
     let option = try mealJoiningOption(
       db, capture: captured, shownMealID: shownJoinMealID ?? intent.shownJoinMealID)
     let selection = option.meal
@@ -541,7 +549,8 @@ extension RecordStore {
         id: $0.id.recordKey, mealId: meal,
         capture: .init(
           atMs: $0.atMs, offsetMinutes: $0.offsetMinutes,
-          position: $0.position?.point), removed: false, clockSource: $0.clockSource)
+          position: $0.position?.point, wallTime: $0.wallTime), removed: false,
+        clockSource: $0.clockSource)
     }
   }
 
@@ -607,11 +616,7 @@ extension RecordStore {
   ) -> Int64? {
     var candidates = [latestAt, latestAt.map { $0 + 10_800_001 }]
     if request.online { candidates += pendingScopes.map { $0 + 8000 } }
-    if let offset = request.offsetMinutes, (-840...840).contains(offset) {
-      let day: Int64 = 86_400_000
-      let shifted = request.nowMs + Int64(offset - 300) * 60_000
-      candidates.append(request.nowMs + day - (shifted % day + day) % day)
-    }
+    candidates.append(recordDayEnd(atMs: request.nowMs, offsetMinutes: request.offsetMinutes))
     return candidates.compactMap { $0 }.filter { $0 > request.nowMs }.min()
   }
 }

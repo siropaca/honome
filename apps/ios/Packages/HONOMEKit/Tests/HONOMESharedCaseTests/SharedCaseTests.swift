@@ -20,12 +20,30 @@ private func dateLabelText(_ label: DayLabel) -> String {
   }
 }
 
+private func readPhotoOffsets(_ input: JSONValue) throws -> JSONValue {
+  struct Input: Decodable {
+    let photos: [PhotoOffsetInput]
+    let records: [PhotoOffsetReference]
+    let nowMs: Int64
+  }
+  let value = try input.read(Input.self)
+  let result = inferPhotoOffsets(photos: value.photos, records: value.records, nowMs: value.nowMs)
+  #expect(
+    inferPhotoOffsets(photos: value.photos.reversed(), records: value.records, nowMs: value.nowMs)
+      == result)
+  #expect(
+    inferPhotoOffsets(photos: value.photos, records: value.records.reversed(), nowMs: value.nowMs)
+      == result)
+  return try .write(result)
+}
+
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
   "resolveRecordArrangements": readRecordArrangements,
   "pairNameChoices": readPairNameChoices,
   "adjacentRecordMeals": readAdjacentRecordMeals,
+  "inferPhotoOffsets": readPhotoOffsets,
   "displayedMemo": { input in
     struct Input: Decodable { let text: String? }
     return displayedMemo(try input.read(Input.self).text).map(JSONValue.string) ?? .null
@@ -237,11 +255,14 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
   },
   "recordDayClock": { input in
     struct Input: Decodable {
-      let atMs: Int64
+      let atMs: Int64?
       let offsetMinutes: Int?
+      let wallTime: String?
     }
     let value = try input.read(Input.self)
-    return try .write(recordDayClock(atMs: value.atMs, offsetMinutes: value.offsetMinutes))
+    return try .write(
+      recordDayClock(atMs: value.atMs, offsetMinutes: value.offsetMinutes, wallTime: value.wallTime)
+    )
   },
   "recordDayMealOrder": { input in
     struct Input: Decodable {

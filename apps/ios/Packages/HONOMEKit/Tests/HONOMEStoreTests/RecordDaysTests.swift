@@ -40,6 +40,27 @@ struct RecordDaysTests: RecordReviewFixture {
     #expect(shown == (band.band == .current ? band.meal?.id : nil))
   }
 
+  @Test func wallTimeWithoutOffsetReachesDaysReviewBandAndCamera() async throws {
+    let storage = try openStorage()
+    let at = Int64(1_798_830_000_000)
+    let wall = "2027-01-02T04:00:00"
+    let capture = CaptureContext(
+      itemID: try rid(at), photoID: try rid(at), atMs: at, offsetMinutes: nil, timeZone: nil,
+      position: nil, appVersion: "1", build: 478, installID: install,
+      clockSource: .exif, wallTime: wall)
+    let first = try await take(storage, capture)
+    let next = try cap(at + 60_000)
+    let request = req(next.atMs)
+    let days = try await storage.daysSnapshot(request)
+    let section = try #require(days.days.first)
+    let clock = try #require(section.meals.first?.clock)
+    #expect(section.day == DayKey(y: 2027, m: 1, d: 1))
+    #expect(clock.hour == 4 && clock.minute == 0)
+    #expect(try await storage.mealSnapshot(id: first.mealID)?.clock == clock)
+    #expect(try await storage.recordSnapshot(request).band == .current)
+    #expect(try await take(storage, next).mealID == first.mealID)
+  }
+
   @Test func initialPartialListStillRestoresAndTombstonesAreNotEmpty() async throws {
     let storage = try openStorage()
     let capture = try cap()

@@ -323,7 +323,8 @@ extension RecordStore {
         position: location.position,
         resolvedRegion: winner == nil ? location.region : nil,
         meal: meal, save: save, atMs: atMs)
-      let day = recordDayKey(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
+      let day = recordDayKey(
+        atMs: context.atMs, offsetMinutes: context.offsetMinutes, wallTime: context.wallTime)
       let kept = choice == .kept ? viewed : nil
       let body = SaveRecordBody(
         owner: owner, op: save, changedAt: now, saveId: save,
@@ -592,7 +593,8 @@ protocol RecordSavedMembershipFields {
 extension SaveRecordBodyMembership: RecordSavedMembershipFields {}
 extension WriteRecordBodyMembership: RecordSavedMembershipFields {}
 
-func recordDayKey(atMs: Int64, offsetMinutes: Int?) -> String? {
-  dayOf(atMs: atMs, offsetMinutes: offsetMinutes)
-    .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }
+func recordDayKey(atMs: Int64, offsetMinutes: Int?, wallTime: String?) -> String? {
+  guard let day = recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)?.day
+  else { return nil }
+  return String(format: "%04d-%02d-%02d", day.y, day.m, day.d)
 }

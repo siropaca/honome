@@ -367,7 +367,9 @@ final class RecordWriteFlow {
       return .choose(join, joins: joins)
     case .add(let copy):
       if copy.wasCurrent, meal?.join.earlier == false { return .addToCurrent }
-      let day = dayOf(atMs: copy.startedAt, offsetMinutes: copy.startedOffsetMinutes)
+      let day = recordDayClock(
+        atMs: copy.startedAt, offsetMinutes: copy.startedOffsetMinutes,
+        wallTime: copy.startedWallTime)?.day
       let today = RecordWords.today()
       let title =
         day.map { RecordWords.dayTitle($0, today: today) } ?? String(localized: .mealEarlier)

@@ -1,4 +1,4 @@
-import { dayId, dayOf } from './dates.ts'
+import { dayId, recordDayClock } from './dates.ts'
 
 /** Version persisted with the displayed membership. */
 export const mealRule = 3
@@ -14,6 +14,7 @@ export interface RecordPosition {
 export interface RecordCapture {
   readonly atMs: number
   readonly offsetMinutes: number | null
+  readonly wallTime?: string | null
   readonly position: RecordPosition | null
 }
 
@@ -84,7 +85,11 @@ export function mealCandidate(input: {
   readonly mergedMealIds?: readonly string[]
 }): string | null {
   const { items, capture, band } = input
-  const day = dayOf(new Date(capture.atMs), capture.offsetMinutes)
+  const day = recordDayClock(
+    capture.atMs,
+    capture.offsetMinutes,
+    capture.wallTime,
+  )?.day
   if (!day) return null
   const eligible = items.filter(
     (item) =>
@@ -99,7 +104,11 @@ export function mealCandidate(input: {
     capture.atMs - latest.atMs > 10800000
   )
     return null
-  const latestDay = dayOf(new Date(latest.atMs), latest.offsetMinutes)
+  const latestDay = recordDayClock(
+    latest.atMs,
+    latest.offsetMinutes,
+    latest.wallTime,
+  )?.day
   if (!latestDay || dayId(day) !== dayId(latestDay)) return null
   if (band || !capture.position) return latest.mealId
 

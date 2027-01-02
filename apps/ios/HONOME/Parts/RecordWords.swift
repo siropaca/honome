@@ -54,7 +54,7 @@ nonisolated enum RecordWords {
     line([day, clock], separator: style == .review ? separator : " ")
   }
 
-  /// Formats a stored clock when the recorded offset is available.
+  /// Formats a stored local capture clock.
   static func time(_ clock: RecordDayClock?) -> String {
     guard let clock else { return "" }
     return clockTime(hour: clock.hour, minute: clock.minute)
@@ -82,9 +82,7 @@ nonisolated enum RecordWords {
 
   /// Formats the earliest capture in the band without deriving meal membership.
   static func timeDetail(_ meal: RecordMealView, in snapshot: RecordSnapshot) -> String? {
-    guard let first = meal.items.last,
-      let clock = recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
-    else { return nil }
+    guard let clock = meal.items.last?.clock else { return nil }
     return bandWhen(clock: time(clock), day: clock.day, today: snapshot.today)
   }
 
@@ -103,14 +101,19 @@ nonisolated enum RecordWords {
     when(day: day == .today ? nil : day.map(dayWords), clock: clock, style: .compact)
   }
 
-  /// Formats the recovery notice in the recorded offset, using the 5:00 day boundary.
+  /// Formats the recovery notice with the local capture clock.
   static func takenAt(_ capture: CaptureContext, now: Date = .now) -> String? {
-    guard let clock = recordDayClock(atMs: capture.atMs, offsetMinutes: capture.offsetMinutes)
+    guard
+      let clock = recordDayClock(
+        atMs: capture.atMs, offsetMinutes: capture.offsetMinutes, wallTime: capture.wallTime)
     else { return nil }
-    let today = dayOf(
-      atMs: Int64((now.timeIntervalSince1970 * 1000).rounded()),
-      offsetMinutes: capture.offsetMinutes)
-    return takenAt(dayHeading(clock.day, today: today), clock: time(clock))
+    let referenceDay =
+      if let offset = capture.offsetMinutes {
+        dayOf(atMs: Int64((now.timeIntervalSince1970 * 1000).rounded()), offsetMinutes: offset)
+      } else {
+        today(now: now)
+      }
+    return takenAt(dayHeading(clock.day, today: referenceDay), clock: time(clock))
   }
 
   /// Adds the recovery notice to the same compact date and time used by the live preview.

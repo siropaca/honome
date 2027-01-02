@@ -47,9 +47,7 @@ public struct RecordArrangementMeal: Sendable {
     return [first, second]
   }
 
-  fileprivate var firstDay: DayKey? {
-    items.first.flatMap { dayOf(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes) }
-  }
+  public var firstDay: DayKey? { items.first?.clock?.day }
 }
 
 public struct RecordArrangementNameChoice: Equatable, Sendable {

@@ -1,5 +1,4 @@
 import HONOMEDesign
-import HONOMEDomain
 import HONOMEStore
 import SwiftUI
 
@@ -18,13 +17,8 @@ struct RecordArrangementEntry {
     dish: UUID?, band: RecordBandModel,
     retry: (RecordArrangementSelectionChange, ArrangeMealOperation)? = nil
   ) {
-    let day = source.items.first.flatMap {
-      dayOf(atMs: $0.atMs, offsetMinutes: $0.offsetMinutes)
-    }
-    let adjacent = adjacent.filter { _, meal in
-      guard let day, let first = meal.items.first else { return false }
-      return dayOf(atMs: first.atMs, offsetMinutes: first.offsetMinutes) == day
-    }
+    let day = source.firstDay
+    let adjacent = adjacent.filter { _, meal in day != nil && meal.firstDay == day }
     if retry == nil {
       guard
         source.items.count > 1 || source.items.contains(where: \.isGrouped)

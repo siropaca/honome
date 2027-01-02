@@ -10,6 +10,7 @@ public struct RecordDayItem: Equatable, Sendable {
   public let isWrittenWithoutPhoto: Bool
   public let atMs: Int64
   public let offsetMinutes: Int?
+  public let wallTime: String?
 }
 
 public enum RecordDaysPlace: Equatable, Sendable {
@@ -121,7 +122,7 @@ extension RecordStorage {
       bufferingPolicy: .bufferingNewest(1))
     let observation = DatabaseRegionObservation(
       tracking:
-        SQLRequest<Row>(sql: "SELECT item_id, at, offset_min, clock_source FROM items"),
+        SQLRequest<Row>(sql: "SELECT item_id, at, offset_min, wall_time, clock_source FROM items"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id, pair_op FROM arranged_items"),
       SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
@@ -208,7 +209,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT m.meal_id, i.item_id, i.method, face.photo_id, face.item_id AS photo_item_id,
-          a.pair_op, i.at, i.offset_min, \(Self.groupPhotoAbsence)
+          a.pair_op, i.at, i.offset_min, i.wall_time, \(Self.groupPhotoAbsence)
         FROM record_memberships m JOIN items i USING (account_id, item_id)
         LEFT JOIN arranged_items a USING (account_id, item_id)
         \(Self.groupFaces)
@@ -237,13 +238,12 @@ extension RecordStore {
       else { continue }
       let photo: String? = row["photo_id"]
       let at: Int64 = row["at"]
-      let localOffset: Int? = row["offset_min"]
       grouped[meal, default: []].append(
         .init(
           id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)),
           sourceItemID: Self.groupFaceSource(row), method: method,
           isWrittenWithoutPhoto: row["written_without_photo"], atMs: at,
-          offsetMinutes: localOffset))
+          offsetMinutes: row["offset_min"], wallTime: row["wall_time"]))
       if pending.contains(item) { locating.insert(meal) }
     }
     let latest = try latestMealAnchor(db, through: .max)
@@ -256,7 +256,8 @@ extension RecordStore {
     for (key, items) in grouped {
       let place = links.sources(for: key).placeOrder.lazy.compactMap { places[$0] }.first
       guard let id = UUID(uuidString: key), let first = items.first else { continue }
-      let clock = recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes)
+      let clock = recordDayClock(
+        atMs: first.atMs, offsetMinutes: first.offsetMinutes, wallTime: first.wallTime)
       let meal = RecordDayMeal(
         id: id, items: items, clock: clock,
         place: place ?? (locating.contains(key) ? .locating : .unknown),
@@ -386,7 +387,7 @@ extension RecordStore {
         ($0.id.recordKey, $0.editFields.feeling)
       })
     return .init(
-      id: id, clock: recordDayClock(atMs: first.atMs, offsetMinutes: first.offsetMinutes),
+      id: id, clock: first.clock,
       place: place, items: items,
       appearances: try dayItemAppearances(db, itemIDs: items.map(\.id), pairFeelings: pairFeelings),
       memo: try displayedMealMemo(db, meal: id.recordKey, links: links),

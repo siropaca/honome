@@ -2,15 +2,17 @@ public struct RecordMealStart: Decodable, Sendable {
   public let mealId: String
   public let atMs: Int64?
   public let offsetMinutes: Int?
+  public let wallTime: String?
 
-  public init(mealId: String, atMs: Int64?, offsetMinutes: Int?) {
+  public init(mealId: String, atMs: Int64?, offsetMinutes: Int?, wallTime: String? = nil) {
     self.mealId = mealId
     self.atMs = atMs
     self.offsetMinutes = offsetMinutes
+    self.wallTime = wallTime
   }
 
   fileprivate var day: DayKey? {
-    atMs.flatMap { dayOf(atMs: $0, offsetMinutes: offsetMinutes) }
+    recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)?.day
   }
 }
 

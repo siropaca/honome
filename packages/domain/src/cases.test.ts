@@ -25,6 +25,7 @@ import {
 } from './dates.ts'
 import { diagnosticOwner } from './diagnosticOwner.ts'
 import { feelingQuestion } from './feelingQuestion.ts'
+import { inferPhotoOffsets } from './inferPhotoOffsets.ts'
 import {
   displayedMemo,
   finalizeMemo,
@@ -120,8 +121,22 @@ function checkNameArrival(input: RecordArrangementInput): void {
   }
 }
 
+/** Verifies that neither photo order nor record order affects the inferred clocks. */
+function readPhotoOffsets(
+  input: unknown,
+): ReturnType<typeof inferPhotoOffsets> {
+  const value = input as Parameters<typeof inferPhotoOffsets>[0]
+  const result = inferPhotoOffsets(value)
+  const photos = [...value.photos].reverse()
+  const records = [...value.records].reverse()
+  assert.deepEqual(inferPhotoOffsets({ ...value, photos }), result)
+  assert.deepEqual(inferPhotoOffsets({ ...value, records }), result)
+  return result
+}
+
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  inferPhotoOffsets: readPhotoOffsets,
   adjacentRecordMeals: (input) => {
     const value = input as Parameters<typeof adjacentRecordMeals>[0]
     const result = adjacentRecordMeals(value)
@@ -247,8 +262,12 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     return dayOf(new Date(value.atMs), value.offsetMinutes)
   },
   recordDayClock: (input) => {
-    const value = input as { atMs: number; offsetMinutes: number | null }
-    return recordDayClock(value.atMs, value.offsetMinutes)
+    const value = input as {
+      atMs: number | null
+      offsetMinutes: number | null
+      wallTime?: string
+    }
+    return recordDayClock(value.atMs, value.offsetMinutes, value.wallTime)
   },
   recordDayMealOrder: (input) => {
     const values = input as {

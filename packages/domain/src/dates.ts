@@ -31,7 +31,6 @@ export interface DayKey {
 export function dayOf(at: Date): DayKey
 export function dayOf(at: Date, offsetMinutes: number | null): DayKey | null
 export function dayOf(at: Date, offsetMinutes?: number | null): DayKey | null {
-  if (offsetMinutes === null) return null
   if (offsetMinutes === undefined) {
     const shifted = new Date(at.getTime() - dayStartHour * 3600000)
     return {
@@ -40,17 +39,7 @@ export function dayOf(at: Date, offsetMinutes?: number | null): DayKey | null {
       d: shifted.getDate(),
     }
   }
-  if (!Number.isInteger(offsetMinutes) || Math.abs(offsetMinutes) > 840)
-    return null
-  const shifted = new Date(
-    at.getTime() + (offsetMinutes - dayStartHour * 60) * 60000,
-  )
-  if (!Number.isFinite(shifted.getTime())) return null
-  return {
-    y: shifted.getUTCFullYear(),
-    m: shifted.getUTCMonth() + 1,
-    d: shifted.getUTCDate(),
-  }
+  return recordDayClock(at.getTime(), offsetMinutes)?.day ?? null
 }
 
 /**
@@ -143,21 +132,74 @@ export function weekdayOf(day: DayKey): string {
   return weekdays[new Date(day.y, day.m - 1, day.d).getDay()] ?? ''
 }
 
-/** The capture clock, with an explicit recorded offset independent of the device zone. */
-export function recordDayClock(atMs: number, offsetMinutes: number | null) {
-  const day = dayOf(new Date(atMs), offsetMinutes)
-  if (day === null || offsetMinutes === null) return null
-  const withinDay =
-    (((atMs + offsetMinutes * 60000) % 86400000) + 86400000) % 86400000
-  const hour = Math.floor(withinDay / 3600000)
-  const minute = Math.floor(withinDay / 60000) % 60
+/** Expresses a local clock on a UTC scale so wall times can be compared without a time zone. */
+export function recordLocalTimeMs(
+  atMs: number | null,
+  offsetMinutes: number | null,
+  wallTime?: string | null,
+): number | null {
+  if (
+    wallTime &&
+    /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{3})?$/.test(
+      wallTime,
+    )
+  ) {
+    const iso = `${wallTime.length === 19 ? `${wallTime}.000` : wallTime}Z`
+    const parsed = new Date(iso)
+    if (
+      !iso.startsWith('0000-') &&
+      Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString() === iso
+    )
+      return parsed.getTime()
+  }
+  if (
+    atMs === null ||
+    !Number.isFinite(atMs) ||
+    offsetMinutes === null ||
+    !Number.isInteger(offsetMinutes) ||
+    Math.abs(offsetMinutes) > 840
+  )
+    return null
+  return atMs + offsetMinutes * 60_000
+}
+
+/** Reads the local capture clock, using the recorded instant and offset when wall time is absent. */
+export function recordDayClock(
+  atMs: number | null,
+  offsetMinutes: number | null,
+  wallTime?: string | null,
+) {
+  const localMs = recordLocalTimeMs(atMs, offsetMinutes, wallTime)
+  if (localMs === null) return null
+  const local = new Date(localMs)
+  const shifted = new Date(localMs - dayStartHour * 3_600_000)
+  if (!Number.isFinite(local.getTime()) || !Number.isFinite(shifted.getTime()))
+    return null
+  const hour = local.getUTCHours()
+  const minute = local.getUTCMinutes()
   return {
-    day,
+    day: {
+      y: shifted.getUTCFullYear(),
+      m: shifted.getUTCMonth() + 1,
+      d: shifted.getUTCDate(),
+    },
     hour,
     minute,
     minuteOfDay: minuteOfDay(hour, minute),
-    msWithinMinute: withinDay % 60000,
+    msWithinMinute: local.getUTCSeconds() * 1_000 + local.getUTCMilliseconds(),
   }
+}
+
+/** Returns the next recording-day boundary at the given fixed offset. */
+export function recordDayEnd(
+  atMs: number,
+  offsetMinutes: number | null,
+): number | null {
+  const clock = recordDayClock(atMs, offsetMinutes)
+  if (!clock) return null
+  const elapsed = clock.minuteOfDay * 60_000 + clock.msWithinMinute
+  return atMs + (86_400_000 - elapsed)
 }
 
 interface RecordDayMealOrder {

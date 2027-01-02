@@ -7,7 +7,8 @@ import HONOMELocation
 public struct RecordWriteMealSnapshot: Codable, Equatable, Sendable {
   public let mealID: UUID
   public let startedAt: Int64
-  public let startedOffsetMinutes: Int
+  public let startedOffsetMinutes: Int?
+  public let startedWallTime: String?
   public let lastAt: Int64
   public let lastOffsetMinutes: Int
   public let wasCurrent: Bool
@@ -17,13 +18,14 @@ public struct RecordWriteMealSnapshot: Codable, Equatable, Sendable {
   public var place: RecordMealPlace { decision.map { .decided($0, shop: shop) } ?? .unknown }
 
   public init(
-    mealID: UUID, startedAt: Int64, startedOffsetMinutes: Int, lastAt: Int64,
+    mealID: UUID, startedAt: Int64, startedOffsetMinutes: Int?, lastAt: Int64,
     lastOffsetMinutes: Int, wasCurrent: Bool, decision: PlaceRecordBodyDecision?,
-    shop: PlaceRecordBodyShop?
+    shop: PlaceRecordBodyShop?, startedWallTime: String? = nil
   ) {
     self.mealID = mealID
     self.startedAt = startedAt
     self.startedOffsetMinutes = startedOffsetMinutes
+    self.startedWallTime = startedWallTime
     self.lastAt = lastAt
     self.lastOffsetMinutes = lastOffsetMinutes
     self.wasCurrent = wasCurrent
@@ -377,9 +379,10 @@ extension RecordStore {
     let earlier = current != option.meal
     let snapshot = RecordWriteMealSnapshot(
       mealID: id, startedAt: first.atMs,
-      startedOffsetMinutes: first.offsetMinutes ?? offsetMinutes,
+      startedOffsetMinutes: first.offsetMinutes ?? (first.wallTime == nil ? offsetMinutes : nil),
       lastAt: last.atMs, lastOffsetMinutes: last.offsetMinutes ?? offsetMinutes,
-      wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop)
+      wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop,
+      startedWallTime: first.wallTime)
     return .init(
       snapshot: snapshot,
       join: .init(mealID: id, count: option.items.count + 1, earlier: earlier),

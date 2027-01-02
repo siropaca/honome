@@ -96,11 +96,7 @@ public struct FeelingQuestionResult: Codable, Equatable, Sendable {
 }
 
 package func feelingQuestionDayEnd(_ question: FeelingQuestionState) -> Int64? {
-  let offsetFromDayStart = (Int64(question.offsetMin) - Int64(dayStartHour) * 60) * 60_000
-  let shifted = (question.askedAtMs % dayMs) + offsetFromDayStart
-  let elapsed = ((shifted % dayMs) + dayMs) % dayMs
-  let (at, overflow) = question.askedAtMs.addingReportingOverflow(dayMs - elapsed)
-  return overflow ? nil : at
+  recordDayEnd(atMs: question.askedAtMs, offsetMinutes: question.offsetMin)
 }
 
 private func questionEnd(_ input: FeelingQuestionInput, dayEndAtMs: Int64?) -> FeelingQuestionResult

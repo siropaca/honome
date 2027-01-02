@@ -98,6 +98,120 @@
         "msWithinMinute": 0
       },
       "name": "Winter offset after a repeated hour"
+    },
+    {
+      "name": "Wall time before five uses the previous day",
+      "input": {
+        "atMs": 1835449200000,
+        "offsetMinutes": null,
+        "wallTime": "2028-02-29T04:59:59.999"
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 28
+        },
+        "hour": 4,
+        "minute": 59,
+        "minuteOfDay": 1439,
+        "msWithinMinute": 59999
+      }
+    },
+    {
+      "name": "Wall time at five starts the new day",
+      "input": {
+        "atMs": 1835362800000,
+        "offsetMinutes": null,
+        "wallTime": "2028-02-29T05:00:00"
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 29
+        },
+        "hour": 5,
+        "minute": 0,
+        "minuteOfDay": 0,
+        "msWithinMinute": 0
+      }
+    },
+    {
+      "name": "Wall time and a negative recorded offset give the same clock",
+      "input": {
+        "atMs": 1793514600000,
+        "offsetMinutes": -300,
+        "wallTime": "2026-11-01T01:30:00"
+      },
+      "expected": {
+        "day": {
+          "y": 2026,
+          "m": 10,
+          "d": 31
+        },
+        "hour": 1,
+        "minute": 30,
+        "minuteOfDay": 1230,
+        "msWithinMinute": 0
+      }
+    },
+    {
+      "name": "Wall time takes precedence over the comparison instant",
+      "input": {
+        "atMs": 1798909200000,
+        "offsetMinutes": null,
+        "wallTime": "2027-01-01T00:30:02.100"
+      },
+      "expected": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 31
+        },
+        "hour": 0,
+        "minute": 30,
+        "minuteOfDay": 1170,
+        "msWithinMinute": 2100
+      }
+    },
+    {
+      "name": "Malformed wall time falls back to the recorded offset",
+      "input": {
+        "atMs": 1835402400000,
+        "offsetMinutes": 180,
+        "wallTime": "2027-02-29T07:08:00"
+      },
+      "expected": {
+        "day": {
+          "y": 2028,
+          "m": 2,
+          "d": 29
+        },
+        "hour": 5,
+        "minute": 0,
+        "minuteOfDay": 0,
+        "msWithinMinute": 0
+      }
+    },
+    {
+      "name": "Wall time can stand alone",
+      "input": {
+        "atMs": null,
+        "offsetMinutes": null,
+        "wallTime": "2027-01-01T00:00:00"
+      },
+      "expected": {
+        "day": {
+          "y": 2026,
+          "m": 12,
+          "d": 31
+        },
+        "hour": 0,
+        "minute": 0,
+        "minuteOfDay": 1140,
+        "msWithinMinute": 0
+      }
     }
   ]
 }

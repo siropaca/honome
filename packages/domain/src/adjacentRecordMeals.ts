@@ -1,9 +1,10 @@
-import { dayId, dayOf } from './dates.ts'
+import { dayId, recordDayClock } from './dates.ts'
 
 interface MealStart {
   readonly mealId: string
   readonly atMs: number | null
   readonly offsetMinutes: number | null
+  readonly wallTime?: string | null
 }
 
 export interface AdjacentRecordMealsInput {
@@ -27,12 +28,20 @@ export function adjacentRecordMeals(
   if (!complete) return empty
   const selected = meals.find((meal) => meal.mealId === mealId)
   if (!selected || selected.atMs === null) return empty
-  const day = dayOf(new Date(selected.atMs), selected.offsetMinutes)
+  const day = recordDayClock(
+    selected.atMs,
+    selected.offsetMinutes,
+    selected.wallTime,
+  )?.day
   if (!day) return empty
   const selectedDay = dayId(day)
   const sameDay = meals.flatMap((meal) => {
     if (meal.atMs === null) return []
-    const day = dayOf(new Date(meal.atMs), meal.offsetMinutes)
+    const day = recordDayClock(
+      meal.atMs,
+      meal.offsetMinutes,
+      meal.wallTime,
+    )?.day
     return day && dayId(day) === selectedDay
       ? [{ mealId: meal.mealId, atMs: meal.atMs }]
       : []

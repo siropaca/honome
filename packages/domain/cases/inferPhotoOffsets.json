@@ -1,0 +1,318 @@
+{
+  "function": "inferPhotoOffsets",
+  "cases": [
+    {
+      "name": "Japan takes precedence over measured evidence and the selection zone",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-01-02T10:00:00",
+            "offsetMinutes": null,
+            "isInJapan": true,
+            "selectedTimeZone": "Etc/GMT+8"
+          },
+          {
+            "id": "known",
+            "wallTime": "2027-01-02T10:00:00",
+            "offsetMinutes": -480,
+            "isInJapan": true,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [
+          {
+            "atMs": 1798902000000,
+            "offsetMinutes": -300,
+            "wallTime": null
+          }
+        ],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1798851600000,
+          "offsetMinutes": 540
+        }
+      }
+    },
+    {
+      "name": "A meal photographed abroad stays fifteen minutes apart after returning",
+      "input": {
+        "photos": [
+          {
+            "id": "known",
+            "wallTime": "2027-06-01T19:00:00",
+            "offsetMinutes": -420,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          },
+          {
+            "id": "target",
+            "wallTime": "2027-06-01T19:15:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1811902500000,
+          "offsetMinutes": -420
+        }
+      }
+    },
+    {
+      "name": "A record without wall time supplies its local time from the offset",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-06-01T20:00:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [
+          {
+            "atMs": 1811875500000,
+            "offsetMinutes": 60,
+            "wallTime": null
+          }
+        ],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1811876400000,
+          "offsetMinutes": 60
+        }
+      }
+    },
+    {
+      "name": "Nearest local clock wins, regardless of the actual instant",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-06-01T19:00:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          },
+          {
+            "id": "near",
+            "wallTime": "2027-06-01T19:01:00",
+            "offsetMinutes": -480,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [
+          {
+            "atMs": 1811844180000,
+            "offsetMinutes": 540,
+            "wallTime": "2027-06-01T19:03:00"
+          }
+        ],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1811905200000,
+          "offsetMinutes": -480
+        }
+      }
+    },
+    {
+      "name": "Ties prefer a record, then an earlier wall time, then a smaller offset",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-01-02T01:00:00.500",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          },
+          {
+            "id": "photo",
+            "wallTime": "2027-01-02T00:59:59.500",
+            "offsetMinutes": -480,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [
+          {
+            "atMs": 1798855201500,
+            "offsetMinutes": -60,
+            "wallTime": "2027-01-02T01:00:01.500"
+          },
+          {
+            "atMs": 1798847999500,
+            "offsetMinutes": 60,
+            "wallTime": "2027-01-02T00:59:59.500"
+          },
+          {
+            "atMs": 1798855199500,
+            "offsetMinutes": -60,
+            "wallTime": "2027-01-02T00:59:59.500"
+          }
+        ],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1798855200500,
+          "offsetMinutes": -60
+        }
+      }
+    },
+    {
+      "name": "Five separates days and inferred offsets never supply evidence",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-01-02T05:00:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT+8"
+          },
+          {
+            "id": "earlier",
+            "wallTime": "2027-01-02T04:59:00",
+            "offsetMinutes": 240,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          },
+          {
+            "id": "domestic",
+            "wallTime": "2027-01-02T05:01:00",
+            "offsetMinutes": null,
+            "isInJapan": true,
+            "selectedTimeZone": "Etc/GMT-9"
+          },
+          {
+            "id": "undated",
+            "wallTime": null,
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT-9"
+          }
+        ],
+        "records": [
+          {
+            "atMs": 1798866000000,
+            "offsetMinutes": null,
+            "wallTime": "2027-01-02T05:00:00"
+          }
+        ],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1798894800000,
+          "offsetMinutes": -480
+        },
+        "domestic": {
+          "atMs": 1798833660000,
+          "offsetMinutes": 540
+        }
+      }
+    },
+    {
+      "name": "The selection zone uses the offset on the photographed date",
+      "input": {
+        "photos": [
+          {
+            "id": "summer",
+            "wallTime": "2027-07-02T19:00:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "EST5EDT"
+          },
+          {
+            "id": "winter",
+            "wallTime": "2027-01-02T19:00:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "EST5EDT"
+          }
+        ],
+        "records": [],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "summer": {
+          "atMs": 1814569200000,
+          "offsetMinutes": -240
+        },
+        "winter": {
+          "atMs": 1798934400000,
+          "offsetMinutes": -300
+        }
+      }
+    },
+    {
+      "name": "Repeated and skipped local times use the pre-transition offset",
+      "input": {
+        "photos": [
+          {
+            "id": "repeated",
+            "wallTime": "2026-11-01T01:30:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "EST5EDT"
+          },
+          {
+            "id": "skipped",
+            "wallTime": "2026-03-08T02:30:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "EST5EDT"
+          }
+        ],
+        "records": [],
+        "nowMs": 1861876800000
+      },
+      "expected": {
+        "repeated": {
+          "atMs": 1793511000000,
+          "offsetMinutes": -240
+        },
+        "skipped": {
+          "atMs": 1772955000000,
+          "offsetMinutes": -300
+        }
+      }
+    },
+    {
+      "name": "A future inference is capped at the comparison time",
+      "input": {
+        "photos": [
+          {
+            "id": "target",
+            "wallTime": "2027-01-02T23:59:00",
+            "offsetMinutes": null,
+            "isInJapan": false,
+            "selectedTimeZone": "Etc/GMT+8"
+          }
+        ],
+        "records": [],
+        "nowMs": 1798927200000
+      },
+      "expected": {
+        "target": {
+          "atMs": 1798927200000,
+          "offsetMinutes": -480
+        }
+      }
+    }
+  ]
+}

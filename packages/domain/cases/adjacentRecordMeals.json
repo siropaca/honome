@@ -371,6 +371,35 @@
         "previous": null,
         "next": null
       }
+    },
+    {
+      "name": "An inferred instant can be on a different day from the meal wall time",
+      "input": {
+        "mealId": "selected",
+        "complete": true,
+        "meals": [
+          {
+            "mealId": "selected",
+            "atMs": 1798867800000,
+            "offsetMinutes": null,
+            "wallTime": "2027-01-02T04:30:00"
+          },
+          {
+            "mealId": "previous",
+            "atMs": 1798862400000,
+            "offsetMinutes": 0
+          },
+          {
+            "mealId": "next-day",
+            "atMs": 1798868400000,
+            "offsetMinutes": 0
+          }
+        ]
+      },
+      "expected": {
+        "previous": "previous",
+        "next": null
+      }
     }
   ]
 }

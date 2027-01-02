@@ -619,7 +619,7 @@ final class DaysLive {
     let starts = day.meals.map {
       RecordMealStart(
         mealId: $0.id.uuidString, atMs: $0.items.first?.atMs,
-        offsetMinutes: $0.items.first?.offsetMinutes)
+        offsetMinutes: $0.items.first?.offsetMinutes, wallTime: $0.items.first?.wallTime)
     }
     let neighbors = adjacentRecordMeals(mealId: id.uuidString, complete: complete, meals: starts)
     return (

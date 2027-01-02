@@ -37,6 +37,7 @@ private struct WriteSaveTarget {
   let meal: String
   let atMs: Int64
   let offsetMinutes: Int?
+  let wallTime: String?
   let clock: WriteRecordBodyItemClockSource
   let action: WriteRecordBodyMembershipAction
   let basis: WriteRecordBodyMembershipBasis
@@ -92,13 +93,15 @@ extension RecordStore {
         owner: owner, op: save, changedAt: now, saveId: save,
         item: .init(
           at: recordDate(target.atMs), offsetMin: target.offsetMinutes, zone: nil,
-          clockSource: target.clock, wallTime: nil, itemId: item, saveId: save, savedAt: now,
+          clockSource: target.clock, wallTime: target.wallTime, itemId: item, saveId: save,
+          savedAt: now,
           appVersion: build.version, build: build.number, installId: install),
         name: .init(value: name),
         membership: .init(
           itemId: item, op: save, mealId: target.meal, saveId: save,
           action: target.action, basis: target.basis, rule: mealRule,
-          dayKey: recordDayKey(atMs: target.atMs, offsetMinutes: target.offsetMinutes),
+          dayKey: recordDayKey(
+            atMs: target.atMs, offsetMinutes: target.offsetMinutes, wallTime: target.wallTime),
           shownDecisionId: viewed?.op, choice: choice, decidedAt: now),
         location: try location.map { try recordWireCopy($0) },
         pairedPlaceId: place?.op,
@@ -178,7 +181,7 @@ extension RecordStore {
       let keepEmpty = joined?.last == nil && joined != nil && joined?.previous == nil
       return .init(
         meal: joined?.meal ?? newMeal, atMs: payload.openedAt, offsetMinutes: payload.offsetMinutes,
-        clock: .opened, action: joined?.last == nil ? .new : .add, basis: basis,
+        wallTime: nil, clock: .opened, action: joined?.last == nil ? .new : .add, basis: basis,
         previous: joined?.previous,
         selectedPlace: selected ?? (keepEmpty ? RecordPlace.noPlace : nil))
     case .add(let snapshot):
@@ -193,6 +196,8 @@ extension RecordStore {
           ? payload.offsetMinutes
           : (destination.last == nil
             ? snapshot.startedOffsetMinutes : destination.last?.offsetMinutes),
+        wallTime: snapshot.wasCurrent
+          ? nil : (destination.last == nil ? snapshot.startedWallTime : destination.last?.wallTime),
         clock: snapshot.wasCurrent ? .opened : .meal,
         action: destination.last == nil ? .new : .add, basis: .chosen,
         previous: destination.previous, selectedPlace: nil)

@@ -98,14 +98,7 @@ public func dayNote(_ day: DayKey, today: DayKey?) -> String {
 
 /// Resolves the capture day with the recorded offset and the 5:00 boundary.
 public func dayOf(atMs: Int64, offsetMinutes: Int?) -> DayKey? {
-  guard let offsetMinutes, (-840...840).contains(offsetMinutes) else { return nil }
-  var calendar = Calendar(identifier: .gregorian)
-  calendar.timeZone = .gmt
-  let shifted = Date(
-    timeIntervalSince1970: Double(atMs) / 1000 + Double(offsetMinutes - dayStartHour * 60) * 60)
-  let parts = calendar.dateComponents([.year, .month, .day], from: shifted)
-  guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-  return DayKey(y: year, m: month, d: day)
+  recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes)?.day
 }
 
 /// Capture clock values used by the day list and meal review.
@@ -117,19 +110,53 @@ public struct RecordDayClock: Equatable, Codable, Sendable {
   public let msWithinMinute: Int
 }
 
-/// Reads a capture day and its local clock from the recorded offset.
-public func recordDayClock(atMs: Int64, offsetMinutes: Int?) -> RecordDayClock? {
-  guard let offsetMinutes, let day = dayOf(atMs: atMs, offsetMinutes: offsetMinutes) else {
-    return nil
+/// Expresses a local clock on a UTC scale so wall times can be compared without a time zone.
+func recordLocalTimeMs(atMs: Int64?, offsetMinutes: Int?, wallTime: String?) -> Int64? {
+  if let wallTime,
+    let parts = wallTime.wholeMatch(
+      of: /([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{3}))?/),
+    !wallTime.hasPrefix("0000-")
+  {
+    let iso = String(parts.1) + "Z"
+    let style = Date.ISO8601FormatStyle()
+    if let date = try? style.parse(iso), style.format(date) == iso {
+      let milliseconds = parts.2.flatMap { Int64($0) } ?? 0
+      return Int64((date.timeIntervalSince1970 * 1_000).rounded()) + milliseconds
+    }
   }
+  guard let atMs, let offsetMinutes, (-840...840).contains(offsetMinutes) else { return nil }
+  let (localMs, overflow) = atMs.addingReportingOverflow(Int64(offsetMinutes) * 60_000)
+  return overflow ? nil : localMs
+}
+
+/// Reads the local capture clock, using the recorded instant and offset when wall time is absent.
+public func recordDayClock(atMs: Int64?, offsetMinutes: Int?, wallTime: String? = nil)
+  -> RecordDayClock?
+{
+  guard
+    let localMs = recordLocalTimeMs(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)
+  else { return nil }
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .gmt
+  let shifted = Date(timeIntervalSince1970: Double(localMs) / 1_000 - Double(dayStartHour) * 3_600)
+  let parts = calendar.dateComponents([.year, .month, .day], from: shifted)
+  guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
   let duration: Int64 = 86_400_000
-  let withinDay =
-    ((atMs % duration + Int64(offsetMinutes) * 60_000) % duration + duration) % duration
+  let withinDay = (localMs % duration + duration) % duration
   let hour = Int(withinDay / 3_600_000)
   let minute = Int((withinDay / 60_000) % 60)
   return .init(
-    day: day, hour: hour, minute: minute, minuteOfDay: minuteOfDay(hour: hour, minute: minute),
+    day: .init(y: year, m: month, d: day),
+    hour: hour, minute: minute, minuteOfDay: minuteOfDay(hour: hour, minute: minute),
     msWithinMinute: Int(withinDay % 60_000))
+}
+
+/// Returns the next recording-day boundary at the given fixed offset.
+package func recordDayEnd(atMs: Int64, offsetMinutes: Int?) -> Int64? {
+  guard let clock = recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes) else { return nil }
+  let elapsed = Int64(clock.minuteOfDay * 60_000 + clock.msWithinMinute)
+  let (end, overflow) = atMs.addingReportingOverflow(86_400_000 - elapsed)
+  return overflow ? nil : end
 }
 
 public struct RecordDayMealOrder: Sendable {

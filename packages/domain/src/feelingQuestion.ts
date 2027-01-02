@@ -1,4 +1,4 @@
-import { dayStartHour } from './dates.ts'
+import { recordDayEnd } from './dates.ts'
 import { type FeelingAnswer, feelingForAnswer } from './itemEdits.ts'
 
 const dayMs = 24 * 60 * 60 * 1000
@@ -48,15 +48,6 @@ export interface FeelingQuestionResult {
   readonly refreshAtMs: number | null
 }
 
-/** Pins the next 05:00 to the offset recorded when the question was first shown. */
-function dayEnd(question: FeelingQuestionState): number {
-  const shifted =
-    (question.askedAtMs % dayMs) +
-    (question.offsetMin - dayStartHour * 60) * 60_000
-  const elapsed = ((shifted % dayMs) + dayMs) % dayMs
-  return question.askedAtMs + dayMs - elapsed
-}
-
 /** Closes an open question even when its meal is no longer visible. */
 function questionEnd(
   { question, nowMs, answeredAtMs }: FeelingQuestionInput,
@@ -92,7 +83,10 @@ export function feelingQuestion(
     startedHere,
     nextDayAtMs,
   } = input
-  const dayEndAtMs = question == null ? null : dayEnd(question)
+  const dayEndAtMs =
+    question == null
+      ? null
+      : recordDayEnd(question.askedAtMs, question.offsetMin)
   const end = questionEnd(input, dayEndAtMs)
   const firstAtMs = items.reduce<number | null>(
     (first, item) => (first === null ? item.atMs : Math.min(first, item.atMs)),
