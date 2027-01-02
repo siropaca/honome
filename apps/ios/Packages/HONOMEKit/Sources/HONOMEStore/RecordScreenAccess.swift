@@ -71,13 +71,9 @@ extension RecordStorage {
         sql: """
           SELECT EXISTS (
             SELECT 1 FROM item_photos p
-            CROSS JOIN record_memberships source USING (account_id, item_id)
-            CROSS JOIN record_memberships lead ON lead.account_id = source.account_id
-              AND lead.item_id = source.lead_id AND lead.lead_id = lead.item_id
+            \(RecordStore.liveRecordPhotoJoins)
             WHERE p.account_id = ? AND lead.item_id = ? AND p.photo_id = ?
-              AND (? IS NULL OR p.item_id = ?)
-              AND NOT EXISTS (SELECT 1 FROM removed_items r
-                WHERE r.account_id = p.account_id AND r.item_id IN (p.item_id, lead.item_id)))
+              AND (? IS NULL OR p.item_id = ?) AND \(RecordStore.liveRecordPhotoLead))
           """,
         arguments: [
           owner, itemID.recordKey, photoID.recordKey, sourceItemID?.recordKey,
@@ -115,6 +111,22 @@ extension RecordStorage {
         .flatMap(UUID.init(uuidString:))
     }
   }
+}
+
+extension RecordStore {
+  /// Resolves a link from `item_photos p` to its live displayed item, including grouped members.
+  static let liveRecordPhotoJoins = """
+    CROSS JOIN record_memberships source USING (account_id, item_id)
+    -- Seek by item even when SQLite prefers the covering index ordered by meal.
+    CROSS JOIN memberships lead INDEXED BY sqlite_autoindex_memberships_1
+      ON lead.account_id = p.account_id AND lead.item_id = source.lead_id
+      AND NOT EXISTS (SELECT 1 FROM removed_items r
+        WHERE r.account_id = p.account_id AND r.item_id IN (p.item_id, lead.item_id))
+    LEFT JOIN arranged_items placement ON placement.account_id = lead.account_id
+      AND placement.item_id = lead.item_id
+    """
+
+  static let liveRecordPhotoLead = "(placement.lead_id IS NULL OR placement.lead_id = lead.item_id)"
 }
 
 extension UUID {

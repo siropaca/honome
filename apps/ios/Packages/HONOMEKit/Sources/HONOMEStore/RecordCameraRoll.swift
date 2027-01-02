@@ -379,13 +379,17 @@ extension RecordStore {
   static func cameraRollAssetID(photo: String, install: String) -> String {
     """
     coalesce(
-      (SELECT nullif(j.local_id, '') FROM roll_jobs j
+      (SELECT j.local_id FROM roll_jobs j
         WHERE j.account_id = \(photo).account_id AND j.photo_id = \(photo).photo_id
-          AND j.install_id = \(install) AND j.state = 'written' AND j.uncertain = 0),
+          AND j.install_id = \(install) AND \(confirmedRollAsset(job: "j"))),
       (SELECT s.local_id FROM photo_sources s
         WHERE s.account_id = \(photo).account_id AND s.photo_id = \(photo).photo_id
           AND s.install_id = \(install)))
     """
+  }
+
+  static func confirmedRollAsset(job: String) -> String {
+    "\(job).state = 'written' AND \(job).uncertain = 0 AND \(job).local_id <> ''"
   }
 
   /// Finds a job isolated to one installation.
