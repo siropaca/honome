@@ -30,20 +30,15 @@ struct RecordMealControl: View {
     }
   }
 
-  /// `opens` adds the arrow of a title that opens what can be done with its meal.
-  static func fixedTitle(_ title: Text, ground: GlassPanel.Ground, opens: Bool = false)
-    -> some View
-  {
-    HStack(spacing: Tokens.Space.space1) {
-      title
-        .lineLimit(1)
-        .textStyle(
-          Tokens.Typography.footnoteStrong, placeCap: Tokens.Typography.compactControlTextCap)
-      if opens { Chevron(direction: .down) }
-    }
-    .padding(.horizontal, Tokens.Space.space4)
-    .frame(minHeight: Tokens.Touch.touchLeast)
-    .modifier(GlassPanel(ground: ground))
+  static func fixedTitle(_ title: Text, ground: GlassPanel.Ground) -> some View {
+    title
+      .lineLimit(1)
+      .textStyle(
+        Tokens.Typography.footnoteStrong, placeCap: Tokens.Typography.compactControlTextCap
+      )
+      .padding(.horizontal, Tokens.Space.space4)
+      .frame(minHeight: Tokens.Touch.touchLeast)
+      .modifier(GlassPanel(ground: ground))
   }
 
   /// Shows the ordinal as one text run and keeps it readable when large type hides it.

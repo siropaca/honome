@@ -45,6 +45,7 @@ struct RecordPickPageState {
     let title: Title
     var place: RecordWords.Place
     var placeNote: LocalizedStringResource?
+    /// When the meal began, as the days list shows it.
     var time: String?
     /// Earliest first.
     var dishes: [Dish]
@@ -72,9 +73,6 @@ struct RecordPickPageState {
     var print: RecordMealPrint?
   }
 
-  /// Where a meal's 「品をまとめる・分ける」 opens from. Stage 8 compares the two; one stays.
-  enum ArrangeFrom { case line, title }
-
   enum Alert {
     /// × was pressed with something written, chosen or divided.
     case discard
@@ -84,7 +82,6 @@ struct RecordPickPageState {
 
   /// Newest first.
   var meals: [Meal]
-  var arrangeFrom = ArrangeFrom.line
   var focusedDish: UUID?
   var notice: AppNotice?
   var saving = false

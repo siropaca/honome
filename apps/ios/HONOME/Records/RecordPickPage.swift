@@ -334,7 +334,7 @@ struct RecordPickPage: View {
             .summary(opened: dish.id == onRightPage?.id, bindingInset: $0)
           } ?? .row)
       }
-      if meal.canArrange, state.arrangeFrom == .line {
+      if meal.canArrange {
         ArrangeEntry(id: "pick.arrange") { actions.arrange(meal.id, nil) }
           .padding(.top, -gap(Tokens.Space.space2))
           // Its own touch height keeps the words clear of the rest of the fade.
@@ -372,21 +372,8 @@ struct RecordPickPage: View {
         joinSimilar: { actions.joinSimilar(dish.id) }))
   }
 
-  @ViewBuilder private func title(_ meal: RecordPickPageState.Meal) -> some View {
-    let opens = meal.canArrange && state.arrangeFrom == .title
-    let face = RecordMealControl.fixedTitle(
-      Text(verbatim: meal.title.words), ground: .page, opens: opens)
-    if opens {
-      Button {
-        actions.arrange(meal.id, nil)
-      } label: {
-        face
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("pick.title")
-    } else {
-      face
-    }
+  private func title(_ meal: RecordPickPageState.Meal) -> some View {
+    RecordMealControl.fixedTitle(Text(verbatim: meal.title.words), ground: .page)
   }
 
   /// The title of the meal being read. The next one pushes it up and takes its place. It is gone

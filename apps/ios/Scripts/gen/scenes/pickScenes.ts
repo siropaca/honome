@@ -261,10 +261,6 @@ interface PickScene {
   readonly arranging?: ArrangeStart
   /** What was just done there, in a toast. */
   readonly outcome?: Pick<ArrangeStep, 'kind' | 'count'>
-  /** Compared with the page without it: the time each meal began, beside its place. */
-  readonly startTimes?: boolean
-  /** Compared with the line under each meal: the meal's title opens 品をまとめる・分ける. */
-  readonly titleOpensArrange?: boolean
   /**
    * The photos go into a meal recorded before, or いまの食事: one found by their time and place, or the
    * one whose 品を足す was pressed.
@@ -393,12 +389,9 @@ const divided = arranged(
 export const pickScenes: Readonly<Record<string, PickScene>> = {
   one: { meals: [single] },
   'one-named': { meals: [singleNamed] },
-  'one-times': { meals: [single], startTimes: true },
   trip: { meals: trip },
   'trip-night': onNight,
   'trip-lunch': onLunch,
-  'trip-times': { ...onNight, startTimes: true },
-  'trip-title-menu': { ...onNight, titleOpensArrange: true },
   'split-chosen': {
     ...onLunch,
     arranging: { mealId: mealKey(lunch), chosen: cafe },

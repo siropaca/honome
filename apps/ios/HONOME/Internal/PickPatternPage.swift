@@ -131,8 +131,6 @@
     let arranging: StageSixArrangeFixture?
     let arrangements: [String: StageSixArrangeFixture]
     let outcome: ArrangeOutcomeFixture?
-    let startTimes: Bool?
-    let titleOpensArrange: Bool?
     enum AddsToMeal: String, Decodable { case found, asked }
     let addsToMeal: AddsToMeal?
     let undated: String?
@@ -195,7 +193,6 @@
               image: { photos.load($0, print: true)?.cgImage })
           }
         },
-        arrangeFrom: scene.titleOpensArrange == true ? .title : .line,
         focusedDish: scene.writing.flatMap { keys[$0] },
         notice: scene.outcome?.notice,
         unread: (scene.unread ?? []).map { photo in
@@ -275,7 +272,7 @@
         place: .init(name: meal.place, kind: meal.placeKind),
         placeNote: scene.undated != meal.id
           ? nil : scene.addsToMeal == nil ? .pickUndated : .pickUndatedNow,
-        time: scene.startTimes == true ? meal.time : nil,
+        time: meal.time,
         dishes: meal.dishes.map { dish in
           .init(
             print: print(dish),
