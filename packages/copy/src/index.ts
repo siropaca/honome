@@ -735,7 +735,7 @@ export const developmentCopy = {
   photoLastProgress: '最後に進んだ時刻',
   photoElapsed: 'かかった秒数',
   photoAttempt: '試した回数',
-  photoRetry: 'もう一度試す',
+  photoRetry: 'この写真を受け取り直す',
   /** Observed app and transfer events. */
   photoTimeline: '受け取りの記録',
   photoBackground: 'アプリが裏に回りました',
