@@ -290,7 +290,7 @@ struct RecordPickSaveTests: RecordReviewFixture {
 
   @Test(arguments: [
     "meals", "items", "photos", "item_photos", "memberships", "item_locations",
-    "photo_sources", "local_photos", "outbox", "outbox_items", "usage_events", "pick_drafts",
+    "photo_sources", "local_photos", "outbox", "outbox_items", "pick_drafts",
     "local_photos.save_group", "outbox.save_group",
   ])
   func errorAtEveryWriteRollsBackTheWholeDraft(table: String) async throws {
@@ -323,6 +323,30 @@ struct RecordPickSaveTests: RecordReviewFixture {
     try await storage.read { (db, _) throws -> Void in
       #expect(try String.fetchAll(db, sql: "SELECT name FROM usage_events") == ["pickSave"])
       #expect(try String.fetchOne(db, sql: "SELECT detail FROM usage_events") == nil)
+    }
+  }
+
+  @Test func usageFailureDoesNotBlockTheSave() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let revision = try await checkpoint(storage, plus([try photo(1, in: files)]))
+    try await storage.updateUsageConsent(
+      recorder: "fixture", revision: 1, granted: true, discard: false)
+    try await storage.write { db, _ in
+      try db.execute(
+        sql: """
+          CREATE TRIGGER fail_usage BEFORE INSERT ON usage_events BEGIN
+            SELECT RAISE(ABORT, 'fixture');
+          END;
+          """)
+    }
+    _ = try await save(
+      storage, revision: revision,
+      usage: .init(recorder: "fixture", revision: 1, wall: fixtureTime, uptimeMs: nil))
+    try await storage.read { (db, _) throws -> Void in
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM items") == 1)
+      #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM usage_events") == 0)
     }
   }
 

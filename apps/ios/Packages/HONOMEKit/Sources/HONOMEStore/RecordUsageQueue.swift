@@ -234,8 +234,7 @@ extension RecordStore {
 
   /// Enqueues approved events inside the record write, rolling back optional usage on failure.
   func recordEditUsage(
-    _ db: Database, events: [RecordEditUsageEvent], atMs: Int64, consent: RecordEditUsageConsent?,
-    mustCommit: Bool = false
+    _ db: Database, events: [RecordEditUsageEvent], atMs: Int64, consent: RecordEditUsageConsent?
   ) throws {
     guard let consent, let build, !events.isEmpty else { return }
     do {
@@ -253,7 +252,6 @@ extension RecordStore {
         return .commit
       }
     } catch {
-      if mustCommit { throw error }
       if !db.isInsideTransaction { throw EditUsageFailure.transactionAborted }
     }
   }

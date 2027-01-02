@@ -101,8 +101,7 @@ extension RecordStore {
             db, meals: meals, payload: payload, group: group, install: install, build: build,
             atMs: atMs)
           try recordEditUsage(
-            db, events: [.pickSave(added: payload.entry.meal != nil)], atMs: atMs, consent: usage,
-            mustCommit: true)
+            db, events: [.pickSave(added: payload.entry.meal != nil)], atMs: atMs, consent: usage)
           let revision = try retirePickDraft(db, row: row, atMs: atMs)
           fileAttempt = group.recordKey
           try writeSaveFile(db, saveGroup: group.recordKey)
