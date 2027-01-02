@@ -129,8 +129,8 @@
     "status": "review",
     "ok": "",
     "checked": "2027-01-02",
-    "checkedCommit": "24e90a3",
-    "commit": "24e90a3",
+    "checkedCommit": "a25ed47",
+    "commit": "a25ed47",
     "groups": [
       {
         "title": "今日の1枚を記録する",
@@ -311,6 +311,57 @@
             "id": "pick-merge-done",
             "caption": "7. 1つの食事になり、上で知らせる",
             "path": "/pick/merge-done"
+          }
+        ]
+      },
+      {
+        "title": "分かれ方を直す (記録した食事とまとめる)",
+        "shots": [
+          {
+            "id": "pick-late-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-evening-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-late-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-evening-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-late-library",
+            "caption": "3. 写真を2枚選び、右上の ✓ を押す",
+            "path": "/pick/library-late",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-late",
+            "caption": "4. 「品をまとめる・分ける」を押す",
+            "path": "/pick/late",
+            "tap": ["pick-arrange"]
+          },
+          {
+            "id": "pick-late-arrange",
+            "caption": "5. 記録した食事の「まとめる」を押す",
+            "path": "/pick/late-arrange",
+            "tap": ["arrange-merge-before"]
+          },
+          {
+            "id": "pick-late-ask",
+            "caption": "6. 確かめに「まとめる」と答える",
+            "path": "/pick/late-ask",
+            "tap": ["alert-yes"]
+          },
+          {
+            "id": "pick-late-done",
+            "caption": "7. 記録した食事に入り、場所もそろう",
+            "path": "/pick/late-done"
+          },
+          {
+            "id": "pick-late-chosen",
+            "caption": "5 で写真を選ぶと、その品だけを移せる",
+            "path": "/pick/late-chosen"
           }
         ]
       },
@@ -531,6 +582,11 @@
             "id": "pick-unread-all",
             "caption": "全部読めないときは「保存」を押せない",
             "path": "/pick/unread-all"
+          },
+          {
+            "id": "pick-cloud-mixed-ask",
+            "caption": "読み込み中と読めない写真が混ざるときの確かめ",
+            "path": "/pick/mixed-ask"
           }
         ]
       },
@@ -705,6 +761,57 @@
         ]
       },
       {
+        "title": "いまの食事に写真を足す",
+        "shots": [
+          {
+            "id": "pick-now-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-now-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-now-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-now-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-now-library",
+            "caption": "3. 写真を1枚選び、右上の ✓ を押す",
+            "path": "/pick/library-now",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-now",
+            "caption": "4. いまの食事に入る。「保存」を押す",
+            "path": "/pick/now",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-now-after",
+            "caption": "5. 日々に戻り、いまの食事に写真が増える",
+            "path": "/days/pick-now-after"
+          },
+          {
+            "id": "pick-now-undated-library",
+            "caption": "3 で、撮った日が分からない写真を選んだとき",
+            "path": "/pick/library-now-undated",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-now-undated",
+            "caption": "4. これもいまの食事に入る。「保存」を押す",
+            "path": "/pick/now-undated",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-now-undated-after",
+            "caption": "5. 日々に戻り、いまの食事に写真が増える",
+            "path": "/days/pick-now-undated-after"
+          }
+        ]
+      },
+      {
         "title": "名前だけの品に、あとから写真を付ける",
         "shots": [
           {
@@ -752,6 +859,60 @@
             "id": "pick-card-discard",
             "caption": "6 で × を押すと、破棄するかを確かめる",
             "path": "/days/pick-card-discard"
+          },
+          {
+            "id": "pick-card-loading",
+            "caption": "5 のあと、写真を読み込んでいる間",
+            "path": "/days/pick-card-loading"
+          },
+          {
+            "id": "pick-card-unread",
+            "caption": "5 のあと、写真を読み込めなかったとき",
+            "path": "/days/pick-card-unread"
+          },
+          {
+            "id": "pick-card-recorded",
+            "caption": "5 で、もう記録した写真を選んだとき",
+            "path": "/days/pick-card-recorded"
+          }
+        ]
+      },
+      {
+        "title": "途中でやめる、保存できない",
+        "shots": [
+          {
+            "id": "pick-close-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-close-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-close-library",
+            "caption": "3. 写真を1枚選び、右上の ✓ を押す",
+            "path": "/pick/library-one",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-close-page",
+            "caption": "4. 名前を入れたあと、× を押す",
+            "path": "/pick/one-named",
+            "tap": ["pick-close"]
+          },
+          {
+            "id": "pick-close-ask",
+            "caption": "5. 入力したものがあるときだけ、確かめる",
+            "path": "/pick/one-discard"
+          },
+          {
+            "id": "pick-save-failed",
+            "caption": "4 で「保存」を押し、保存できなかったとき",
+            "path": "/pick/one-failed"
           }
         ]
       },
@@ -1124,6 +1285,118 @@
             "device": "duo-book",
             "path": "/days/pick-card-picked?device=duo-book",
             "tags": ["Duo"]
+          },
+          {
+            "id": "pick-close-ask--dark",
+            "caption": "× を押したときの確かめ",
+            "theme": "dark",
+            "path": "/pick/one-discard?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-save-failed--dark",
+            "caption": "保存できなかったとき",
+            "theme": "dark",
+            "path": "/pick/one-failed?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-card-unread--dark",
+            "caption": "付ける写真を読み込めないとき",
+            "theme": "dark",
+            "path": "/days/pick-card-unread?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-card-recorded--dark",
+            "caption": "もう記録した写真を選んだとき",
+            "theme": "dark",
+            "path": "/days/pick-card-recorded?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-close-ask--se",
+            "caption": "× を押したときの確かめ",
+            "device": "se",
+            "path": "/pick/one-discard?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-save-failed--se",
+            "caption": "保存できなかったとき",
+            "device": "se",
+            "path": "/pick/one-failed?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-card-unread--se",
+            "caption": "付ける写真を読み込めないとき",
+            "device": "se",
+            "path": "/days/pick-card-unread?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-card-recorded--se",
+            "caption": "もう記録した写真を選んだとき",
+            "device": "se",
+            "path": "/days/pick-card-recorded?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-close-ask--outer",
+            "caption": "× を押したときの確かめ",
+            "device": "duo-outer",
+            "path": "/pick/one-discard?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-save-failed--outer",
+            "caption": "保存できなかったとき",
+            "device": "duo-outer",
+            "path": "/pick/one-failed?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-unread--outer",
+            "caption": "付ける写真を読み込めないとき",
+            "device": "duo-outer",
+            "path": "/days/pick-card-unread?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-recorded--outer",
+            "caption": "もう記録した写真を選んだとき",
+            "device": "duo-outer",
+            "path": "/days/pick-card-recorded?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-close-ask--open",
+            "caption": "× を押したときの確かめ",
+            "device": "duo-open",
+            "path": "/pick/one-discard?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-save-failed--open",
+            "caption": "保存できなかったとき",
+            "device": "duo-open",
+            "path": "/pick/one-failed?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-unread--open",
+            "caption": "付ける写真を読み込めないとき",
+            "device": "duo-open",
+            "path": "/days/pick-card-unread?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-recorded--open",
+            "caption": "もう記録した写真を選んだとき",
+            "device": "duo-open",
+            "path": "/days/pick-card-recorded?device=duo-open",
+            "tags": ["Duo"]
           }
         ]
       },
@@ -1274,6 +1547,55 @@
             "device": "duo-book",
             "path": "/pick/unread?device=duo-book&text=xxxl",
             "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-close-ask--xxxl",
+            "caption": "× を押したときの確かめ",
+            "path": "/pick/one-discard?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-save-failed--xxxl",
+            "caption": "保存できなかったとき",
+            "path": "/pick/one-failed?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card-unread--xxxl",
+            "caption": "付ける写真を読み込めないとき",
+            "path": "/days/pick-card-unread?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card-recorded--xxxl",
+            "caption": "もう記録した写真を選んだとき",
+            "path": "/days/pick-card-recorded?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card-loading--xxxl",
+            "caption": "付ける写真を読み込んでいる間",
+            "path": "/days/pick-card-loading?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-late-arrange--xxxl",
+            "caption": "記録した食事とまとめる",
+            "path": "/pick/late-arrange?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-late-chosen--xxxl",
+            "caption": "記録した食事へ移す",
+            "path": "/pick/late-chosen?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card-unread--se-xxxl",
+            "caption": "付ける写真を読み込めないとき",
+            "device": "se",
+            "path": "/days/pick-card-unread?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
           }
         ]
       }
