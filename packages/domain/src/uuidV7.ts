@@ -38,3 +38,27 @@ export function uuidV7(
     hex.slice(20),
   ].join('-')
 }
+
+/** Extracts the timestamp of a UUID v7, ignoring legacy identifiers. */
+function uuidV7Timestamp(id: string): number | null {
+  const match =
+    /^([\da-f]{8})-([\da-f]{4})-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/iu.exec(
+      id,
+    )
+  return match ? Number.parseInt(`${match[1]}${match[2]}`, 16) : null
+}
+
+/** Advances the UUID clock past items already at the same instant in the destination meal. */
+export function addedItemIdTimestamp(input: {
+  readonly nowMs: number
+  readonly atMs: number
+  readonly items: readonly { readonly itemId: string; readonly atMs: number }[]
+}): number {
+  let timestamp = input.nowMs
+  for (const item of input.items) {
+    if (item.atMs !== input.atMs) continue
+    const previous = uuidV7Timestamp(item.itemId)
+    if (previous !== null) timestamp = Math.max(timestamp, previous + 1)
+  }
+  return timestamp
+}

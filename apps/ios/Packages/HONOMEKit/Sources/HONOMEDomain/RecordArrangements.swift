@@ -10,17 +10,19 @@ public struct ArrangementSave: Decodable, Sendable {
   public let mealId: String
   public let method: ArrangementMethod
   public let name: String?
+  public let saveId: String?
   public let atMs: Int64
   public let offsetMinutes: Int?
 
   public init(
     itemId: String, mealId: String, method: ArrangementMethod, name: String?,
-    atMs: Int64, offsetMinutes: Int?
+    atMs: Int64, offsetMinutes: Int?, saveId: String? = nil
   ) {
     self.itemId = itemId
     self.mealId = mealId
     self.method = method
     self.name = name
+    self.saveId = saveId
     self.atMs = atMs
     self.offsetMinutes = offsetMinutes
   }
@@ -179,13 +181,62 @@ private struct GroupEdits {
 
   func pair<Value>(
     _ pair: String, live: Set<String>, _ field: KeyPath<ItemEdit, Value?>,
-    before: ArrangementOperation? = nil
+    before: ArrangementOperation? = nil, accepts: (Value) -> Bool = { _ in true }
   ) -> ArrangementItemEdit? {
     byPair[pair]?.first { edit in
-      edit.edit[keyPath: field] != nil && live.contains(edit.itemId)
+      guard let value = edit.edit[keyPath: field] else { return false }
+      return accepts(value) && live.contains(edit.itemId)
         && (before.map { edit.order < $0.order } ?? true)
     }
   }
+}
+
+private struct ResolvedName {
+  let itemId: String
+  let value: String?
+  let op: String?
+  let changedAt: Int64?
+
+  init?(_ edit: ArrangementItemEdit) {
+    guard let name = edit.edit.name else { return nil }
+    itemId = edit.itemId
+    value = name.value
+    op = edit.edit.op
+    changedAt = edit.edit.changedAt
+  }
+
+  init?(_ item: ArrangementSave, edits: GroupEdits) {
+    guard let name = item.name else { return nil }
+    itemId = item.itemId
+    value = name
+    op = item.saveId
+    changedAt = item.saveId.flatMap { edits.byOp[$0]?.edit.changedAt }
+  }
+}
+
+private func originalName(
+  _ item: ArrangementSave, photoItems: Set<String>, edits: GroupEdits
+) -> ResolvedName? {
+  let edit: ArrangementItemEdit?
+  if item.method != .written || photoItems.contains(item.itemId) {
+    edit = edits.original(item.itemId, \.name)
+  } else {
+    edit = edits.byItem[item.itemId]?.first {
+      $0.pairOp == nil && $0.edit.op != item.saveId
+        && isRecordable(photoCount: 0, name: $0.edit.name?.value)
+    }
+  }
+  return edit.flatMap(ResolvedName.init) ?? ResolvedName(item, edits: edits)
+}
+
+private func selectedName(
+  _ op: String?, members: [ArrangementSave], live: Set<String>, edits: GroupEdits
+) -> ResolvedName? {
+  guard let op else { return nil }
+  if let edit = edits.byOp[op], live.contains(edit.itemId), let name = ResolvedName(edit) {
+    return name
+  }
+  return members.first { $0.saveId == op }.flatMap { ResolvedName($0, edits: edits) }
 }
 
 private func applyItemGrouping(
@@ -260,19 +311,25 @@ private func arrangedDish(
 ) -> ArrangedDish {
   let first = lead.itemId
   let pair = members.count > 1 ? group.pair : nil
-  var name = edits.original(first, \.name)
+  let photoItems = Set(photos.map(\.itemId))
+  var name = originalName(lead, photoItems: photoItems, edits: edits)
   var feeling = edits.original(first, \.feeling)
   var memo = edits.original(first, \.memo).map { ($0.edit.memo?.value, $0.edit.changedAt) }
   if let pair, case .pair(_, let nameOp, let feelingOp) = pair.action {
     let live = Set(members.map(\.itemId))
-    let selectedName = nameOp.flatMap { edits.byOp[$0] }.flatMap {
-      live.contains($0.itemId) && $0.edit.name?.value != nil ? $0 : nil
+    let hasPhoto = !photos.isEmpty || members.contains { $0.method != .written }
+    func usable(_ value: String?) -> Bool {
+      hasPhoto ? value != nil : isRecordable(photoCount: 0, name: value)
     }
+    let selected = selectedName(nameOp, members: members, live: live, edits: edits)
     let chosenName =
-      selectedName
-      ?? members.lazy.compactMap { edits.original($0.itemId, \.name) }
-      .first { $0.edit.name?.value != nil }
-    name = edits.pair(pair.op, live: live, \.name) ?? chosenName
+      (usable(selected?.value) ? selected : nil)
+      ?? members.lazy.compactMap { originalName($0, photoItems: photoItems, edits: edits) }
+      .first { usable($0.value) }
+    let groupName = edits.pair(pair.op, live: live, \.name) {
+      hasPhoto || usable($0.value)
+    }
+    name = groupName.flatMap(ResolvedName.init) ?? chosenName
 
     let selectedFeeling = feelingOp.flatMap { edits.byOp[$0] }.flatMap {
       live.contains($0.itemId) && $0.edit.feeling?.answer != nil ? $0 : nil
@@ -289,10 +346,10 @@ private func arrangedDish(
   }
   return .init(
     members: members, photos: photos, editItemId: photos.first?.itemId ?? first,
-    mealId: mealId, pairOp: pair?.op, nameOp: name?.edit.op,
+    mealId: mealId, pairOp: pair?.op, nameOp: name?.op,
     feelingOp: feeling?.edit.op,
     fields: .init(
-      name: .init(value: name?.edit.name?.value, changedAt: name?.edit.changedAt),
+      name: .init(value: name?.value, changedAt: name?.changedAt),
       memo: .init(value: memo?.0, changedAt: memo?.1),
       feeling: .init(
         answer: feeling?.edit.feeling?.answer, changedAt: feeling?.edit.changedAt,

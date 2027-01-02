@@ -110,7 +110,7 @@ private func names(in items: [RecordItemView])
   -> (choices: [PairNameCandidate], defaultItemId: String?)
 {
   pairNameChoices(
-    items.map { .init(itemId: $0.id.recordKey, atMs: $0.atMs, name: $0.name, nameOp: nil) })
+    items.map { .init(itemId: $0.id.recordKey, atMs: $0.atMs, name: $0.name, nameOp: $0.nameOp) })
 }
 
 extension RecordItemView {
@@ -390,22 +390,16 @@ extension RecordStore {
     }
     let nameID = hasPrompt ? chosen?.recordKey : latest.defaultItemId
     let named = current.first { $0.id.recordKey == nameID }
+    let nameOp = latest.choices.first { $0.itemId == nameID }?.nameOp
     let withFeeling =
       named?.feelingAnswer != nil ? named : current.first { $0.feelingAnswer != nil }
-    let groupFields = try arrangedDishes(
-      db,
-      leads: [named, withFeeling].compactMap { item in
-        guard let item, item.pairOp != nil else { return nil }
-        return item.id.recordKey
-      })
-    let nameOp = try named.flatMap { item -> String? in
-      guard item.name != nil else { return nil }
-      return try groupFields[item.id.recordKey]?.nameOp
-        ?? arrangementFieldOp(db, item: item, field: "name")
-    }
     let feelingOp = try withFeeling.flatMap { item -> String? in
-      try groupFields[item.id.recordKey]?.feelingOp
-        ?? arrangementFieldOp(db, item: item, field: "feeling")
+      if item.pairOp != nil,
+        let op = try arrangedDishes(db, leads: [item.id.recordKey])[item.id.recordKey]?.feelingOp
+      {
+        return op
+      }
+      return try arrangementFeelingOp(db, item: item)
     }
 
     let memo = current.compactMap(\.memo).filter { !$0.isEmpty }.joined(separator: "\n")
@@ -418,14 +412,12 @@ extension RecordStore {
     return (nameOp, feelingOp)
   }
 
-  private func arrangementFieldOp(_ db: Database, item: RecordItemView, field: String) throws
-    -> String?
-  {
+  private func arrangementFeelingOp(_ db: Database, item: RecordItemView) throws -> String? {
     try String.fetchOne(
       db,
       sql: """
-        SELECT op FROM item_edits WHERE account_id = ? AND item_id = ? AND field = ?
+        SELECT op FROM item_edits WHERE account_id = ? AND item_id = ? AND field = 'feeling'
         ORDER BY changed_at DESC, op DESC LIMIT 1
-        """, arguments: [owner, item.id.recordKey, field])
+        """, arguments: [owner, item.id.recordKey])
   }
 }

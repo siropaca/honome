@@ -40,10 +40,12 @@ public struct MealItem: Codable, Sendable {
   public let offsetMinutes: Int?
   public let position: RecordPosition?
   public let removed: Bool
+  public let clockSource: String?
 
   /// Creates a projection from a persisted record.
   public init(
-    id: String, mealId: String, capture: RecordCapture, removed: Bool, leadId: String? = nil
+    id: String, mealId: String, capture: RecordCapture, removed: Bool, leadId: String? = nil,
+    clockSource: String? = nil
   ) {
     self.id = id
     self.mealId = mealId
@@ -52,12 +54,45 @@ public struct MealItem: Codable, Sendable {
     self.offsetMinutes = capture.offsetMinutes
     self.position = capture.position
     self.removed = removed
+    self.clockSource = clockSource
   }
 
   /// Orders captures by timestamp and then canonical item ID.
   fileprivate func precedes(_ other: Self) -> Bool {
     if atMs != other.atMs { return atMs < other.atMs }
     return id < other.id
+  }
+}
+
+/// Checks whether a dish can be saved with its photo links or canonical name.
+public func isRecordable(photoCount: Int, name: String?) -> Bool {
+  photoCount > 0 || name.map { !recordTrim($0).isEmpty } == true
+}
+
+/// Reads eligible items in descending capture order, falling back to additions per meal.
+package func latestMealItem(next: () throws -> MealItem?) rethrows -> MealItem? {
+  var latest: MealItem?
+  var additions: [String: MealItem] = [:]
+  while let item = try next() {
+    if item.clockSource == "meal" {
+      if latest == nil && additions[item.mealId] == nil { additions[item.mealId] = item }
+    } else {
+      additions.removeValue(forKey: item.mealId)
+      if latest == nil { latest = item }
+      // Older rows can only disqualify an addition that outranks the first ordinary item.
+      if additions.isEmpty { return latest }
+    }
+  }
+  return additions.values.max { $0.precedes($1) } ?? latest
+}
+
+/// Advances the UUID clock past items already at the same instant in the destination meal.
+public func addedItemIdTimestamp(
+  nowMs: Int64, atMs: Int64, items: [(itemId: UUID, atMs: Int64)]
+) -> Int64 {
+  items.reduce(nowMs) { timestamp, item in
+    guard item.atMs == atMs, let previous = uuidV7Timestamp(item.itemId) else { return timestamp }
+    return max(timestamp, previous + 1)
   }
 }
 
@@ -77,8 +112,9 @@ public func mealCandidate(
   let eligible = items.filter {
     !$0.removed && ($0.leadId ?? $0.id) == $0.id && (band || $0.atMs <= capture.atMs)
   }
+  var newestFirst = eligible.sorted { $1.precedes($0) }.makeIterator()
   guard let day = dayOf(atMs: capture.atMs, offsetMinutes: capture.offsetMinutes),
-    let latest = eligible.max(by: { $0.precedes($1) }),
+    let latest = latestMealItem(next: { newestFirst.next() }),
     latest.atMs <= capture.atMs,
     capture.atMs - latest.atMs <= 10_800_000,
     day == dayOf(atMs: latest.atMs, offsetMinutes: latest.offsetMinutes)

@@ -482,9 +482,8 @@ extension RecordStore {
       let confirmation = try removalConfirmation(db, target: .item(id))
     else { return nil }
     let meal = confirmation.mealID.recordKey
-    let displayed = try latestMealKey(db, through: .max)
-    let current = try currentBandMeal(
-      db, displayed: displayed, nowMs: request.nowMs, offset: request.offsetMinutes)
+    let displayed = try latestMealAnchor(db, through: .max)
+    let current = currentBandMeal(displayed, nowMs: request.nowMs, offset: request.offsetMinutes)
     return .init(
       mealID: confirmation.mealID, isCurrentMeal: current == meal,
       isLastItem: confirmation.clearsMealMemo, hasMealMemo: confirmation.hasMealMemo,

@@ -120,7 +120,7 @@ extension RecordStorage {
       bufferingPolicy: .bufferingNewest(1))
     let observation = DatabaseRegionObservation(
       tracking:
-        SQLRequest<Row>(sql: "SELECT item_id, at, offset_min FROM items"),
+        SQLRequest<Row>(sql: "SELECT item_id, at, offset_min, clock_source FROM items"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id FROM memberships"),
       SQLRequest<Row>(sql: "SELECT item_id, meal_id, lead_id, pair_op FROM arranged_items"),
       SQLRequest<Row>(sql: "SELECT item_id, photo_id, ordinal FROM item_photos"),
@@ -228,7 +228,6 @@ extension RecordStore {
           \(Self.itemLocationJoin) WHERE l.state = 'pending'
           """, arguments: [owner]))
     var locating: Set<String> = []
-    var latest: (meal: String, at: Int64)?
     while let row = try rows.next() {
       let meal: String = row["meal_id"]
       let item: String = row["item_id"]
@@ -244,9 +243,9 @@ extension RecordStore {
           sourceItemID: Self.groupFaceSource(row), method: method, atMs: at,
           offsetMinutes: localOffset))
       if pending.contains(item) { locating.insert(meal) }
-      latest = (meal, at)
     }
-    let current = try currentBandMeal(db, displayed: latest?.meal, nowMs: nowMs, offset: offset)
+    let latest = try latestMealAnchor(db, through: .max)
+    let current = currentBandMeal(latest, nowMs: nowMs, offset: offset)
     var links = try arrangementMealLinks(db)
     let places = try dayPlaces(db)
     let memos = try dayMemoExcerpts(db, liveMeals: Set(grouped.keys), links: links)
@@ -271,7 +270,7 @@ extension RecordStore {
       after: recordDate(nowMs), matching: DateComponents(hour: dayStartHour, minute: 0, second: 0),
       matchingPolicy: .nextTime
     ).map(recordMilliseconds)
-    let band = latest.map { $0.at + 10_800_001 }.flatMap { $0 > nowMs ? $0 : nil }
+    let band = latest.map { $0.atMs + 10_800_001 }.flatMap { $0 > nowMs ? $0 : nil }
     let members = try Row.fetchAll(
       db,
       sql: """

@@ -1,0 +1,82 @@
+{
+  "function": "addedItemIdTimestamp",
+  "cases": [
+    {
+      "name": "A time ahead of all tied items uses the current clock",
+      "input": {
+        "nowMs": 1050,
+        "atMs": 500,
+        "items": [
+          {
+            "itemId": "00000000-0406-7000-8000-000000000000",
+            "atMs": 500
+          },
+          {
+            "itemId": "00000000-07ee-7000-8000-000000000000",
+            "atMs": 501
+          }
+        ]
+      },
+      "expected": 1050
+    },
+    {
+      "name": "A clock that moved back still appends after all tied items",
+      "input": {
+        "nowMs": 980,
+        "atMs": 500,
+        "items": [
+          {
+            "itemId": "00000000-0407-7000-8000-000000000000",
+            "atMs": 500
+          },
+          {
+            "itemId": "00000000-0406-7000-8000-ffffffffffff",
+            "atMs": 500
+          },
+          {
+            "itemId": "00000000-07ee-7000-8000-000000000000",
+            "atMs": 499
+          }
+        ]
+      },
+      "expected": 1032
+    },
+    {
+      "name": "A tied timestamp carries into the higher UUID timestamp segment",
+      "input": {
+        "nowMs": 65535,
+        "atMs": 500,
+        "items": [
+          {
+            "itemId": "00000000-ffff-7000-8000-ffffffffffff",
+            "atMs": 500
+          }
+        ]
+      },
+      "expected": 65536
+    },
+    {
+      "name": "An empty meal uses the current clock",
+      "input": {
+        "nowMs": 980,
+        "atMs": 500,
+        "items": []
+      },
+      "expected": 980
+    },
+    {
+      "name": "Legacy IDs do not provide a UUID v7 timestamp",
+      "input": {
+        "nowMs": 980,
+        "atMs": 500,
+        "items": [
+          {
+            "itemId": "ffffffff-ffff-4000-8000-ffffffffffff",
+            "atMs": 500
+          }
+        ]
+      },
+      "expected": 980
+    }
+  ]
+}

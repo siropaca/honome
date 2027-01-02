@@ -197,7 +197,7 @@ extension RecordDraft {
 
 extension UUID {
   var recordKey: String { uuidString.lowercased() }
-  var isRecordID: Bool { uuid.6 >> 4 == 7 && uuid.8 >> 6 == 2 }
+  var isRecordID: Bool { uuidV7Timestamp(self) != nil }
 
   /// Creates a new operation identifier with the capture record's ID format.
   static func recordID(atMs: Int64) throws -> UUID {
@@ -230,6 +230,20 @@ extension CapturePosition {
 }
 
 extension RecordStore {
+  /// Creates the ID inside the caller's write transaction, after rereading the meal.
+  func nextAddedItemID(_ db: Database, meal: String, atMs: Int64, nowMs: Int64) throws -> UUID {
+    let ids = try String.fetchAll(
+      db,
+      sql: """
+        SELECT i.item_id FROM items i CROSS JOIN record_memberships m USING (account_id, item_id)
+        WHERE i.account_id = ? AND i.at = ? AND m.meal_id = ? AND NOT EXISTS (
+          SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
+        )
+        """, arguments: [owner, atMs, meal])
+    let items = ids.compactMap(UUID.init(uuidString:)).map { (itemId: $0, atMs: atMs) }
+    return try .recordID(atMs: addedItemIdTimestamp(nowMs: nowMs, atMs: atMs, items: items))
+  }
+
   /// Validates the shown target and writes one immutable save and its paired work.
   func save(capture: CaptureContext, shown: RecordSaveView, atMs: Int64) throws -> UUID {
     guard shown.mealID.isRecordID else { throw RecordStoreError.invalidSave }

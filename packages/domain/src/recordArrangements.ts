@@ -1,6 +1,10 @@
 import type { FeelingAnswer, ItemEdit } from './itemEdits.ts'
 import { type MealMemoEdit, resolveMealMemo } from './mealMemos.ts'
-import { type RecordPlaceDecision, winningPlace } from './recordRules.ts'
+import {
+  isRecordable,
+  type RecordPlaceDecision,
+  winningPlace,
+} from './recordRules.ts'
 
 interface OperationOrder {
   readonly op: string
@@ -51,6 +55,7 @@ export interface ArrangementSave {
   readonly mealId: string
   readonly method: ArrangementMethod
   readonly name: string | null
+  readonly saveId?: string
   readonly atMs: number
   readonly offsetMinutes: number | null
 }
@@ -226,17 +231,6 @@ function originalField(edits: GroupEdits, itemId: string, field: Field) {
   return edits.byItem.get(itemId)?.find((edit) => edit[field] !== undefined)
 }
 
-/** Reads a chosen edit if its source item survives. */
-function selectedField(
-  edits: GroupEdits,
-  items: ReadonlySet<string>,
-  op: string | null,
-  field: 'name' | 'feeling',
-) {
-  const edit = op === null ? undefined : edits.byOp.get(op)
-  if (edit && items.has(edit.itemId) && edit[field]?.value != null) return edit
-}
-
 /** Reads a surviving group edit, optionally before the next pair. */
 function pairField(
   edits: GroupEdits,
@@ -244,6 +238,7 @@ function pairField(
   pair: PairOperation,
   field: Field,
   before?: OperationOrder,
+  accepts: (edit: ArrangementItemEdit) => boolean = () => true,
 ) {
   return edits.byPair
     .get(pair.op)
@@ -251,8 +246,67 @@ function pairField(
       (edit) =>
         edit[field] !== undefined &&
         items.has(edit.itemId) &&
+        accepts(edit) &&
         (before === undefined || compareOperations(edit, before) < 0),
     )
+}
+
+interface ResolvedName {
+  readonly itemId: string
+  readonly value: string | null
+  readonly op: string | null
+}
+
+/** Keeps the displayed value and its edit ID together, including an explicit clear. */
+function editedName(
+  edit: ArrangementItemEdit | undefined,
+): ResolvedName | undefined {
+  return (
+    edit?.name && { itemId: edit.itemId, value: edit.name.value, op: edit.op }
+  )
+}
+
+/** Resolves a name supplied by the save itself. */
+function savedName(item: ArrangementSave): ResolvedName | undefined {
+  return item.name === null
+    ? undefined
+    : { itemId: item.itemId, value: item.name, op: item.saveId ?? null }
+}
+
+/** Written items without photo links only inherit names written on the original itself. */
+function originalName(
+  item: ArrangementSave,
+  photoItems: ReadonlySet<string>,
+  edits: GroupEdits,
+) {
+  if (item.method !== 'written' || photoItems.has(item.itemId)) {
+    return (
+      editedName(originalField(edits, item.itemId, 'name')) ?? savedName(item)
+    )
+  }
+  const ownEdit = edits.byItem
+    .get(item.itemId)
+    ?.find(
+      (edit) =>
+        edit.pairOp == null &&
+        edit.op !== item.saveId &&
+        isRecordable({ photoCount: 0, name: edit.name?.value ?? null }),
+    )
+  return editedName(ownEdit) ?? savedName(item)
+}
+
+/** Resolves the pinned name even when it refers to a write rather than an edit. */
+function selectedName(
+  op: string | null,
+  members: readonly ArrangementSave[],
+  live: ReadonlySet<string>,
+  edits: GroupEdits,
+): ResolvedName | undefined {
+  if (op === null) return undefined
+  const edit = editedName(edits.byOp.get(op))
+  if (edit && live.has(edit.itemId)) return edit
+  const item = members.find((member) => member.saveId === op)
+  return item && savedName(item)
 }
 
 /** Joins the nonempty memos in display order. */
@@ -324,28 +378,52 @@ function dishFields(
   first: ArrangementSave,
   members: readonly ArrangementSave[],
   group: ItemGroup,
+  photos: readonly ArrangedPhoto[],
   edits: GroupEdits,
 ): Pick<ArrangedDish, 'name' | 'nameOp' | 'feeling' | 'feelingOp' | 'memo'> {
   const pair = members.length > 1 ? group.pair : null
-  let name = originalField(edits, first.itemId, 'name')
+  const photoItems = new Set(photos.map((photo) => photo.itemId))
+  let name = originalName(first, photoItems, edits)
   let feeling = originalField(edits, first.itemId, 'feeling')
   let memo = originalField(edits, first.itemId, 'memo')?.memo?.value ?? null
   if (pair) {
     const items = new Set(members.map((member) => member.itemId))
+    const hasPhoto =
+      photos.length > 0 || members.some((member) => member.method !== 'written')
+    /** A group without photos must keep a nonempty name. */
+    function usable(value: string | null | undefined): boolean {
+      return hasPhoto
+        ? value != null
+        : isRecordable({ photoCount: 0, name: value ?? null })
+    }
+    const selected = selectedName(pair.nameOp, members, items, edits)
     const chosenName =
-      selectedField(edits, items, pair.nameOp, 'name') ??
+      (usable(selected?.value) ? selected : undefined) ??
       members
-        .map((member) => originalField(edits, member.itemId, 'name'))
-        .find((edit) => edit?.name?.value != null)
-    name = pairField(edits, items, pair, 'name') ?? chosenName
+        .map((member) => originalName(member, photoItems, edits))
+        .find((candidate) => usable(candidate?.value))
+    const groupName = pairField(
+      edits,
+      items,
+      pair,
+      'name',
+      undefined,
+      (edit) => hasPhoto || usable(edit.name?.value),
+    )
+    name = editedName(groupName) ?? chosenName
     const namedItemFeeling = originalField(
       edits,
       chosenName?.itemId ?? first.itemId,
       'feeling',
     )
+    const selectedFeeling =
+      pair.feelingOp === null ? undefined : edits.byOp.get(pair.feelingOp)
     feeling =
       pairField(edits, items, pair, 'feeling') ??
-      selectedField(edits, items, pair.feelingOp, 'feeling') ??
+      (selectedFeeling?.feeling?.value != null &&
+      items.has(selectedFeeling.itemId)
+        ? selectedFeeling
+        : undefined) ??
       (namedItemFeeling?.feeling?.value != null
         ? namedItemFeeling
         : undefined) ??
@@ -355,7 +433,7 @@ function dishFields(
     memo = groupMemo(group, first, members, edits)
   }
   return {
-    name: name?.name?.value ?? null,
+    name: name?.value ?? null,
     nameOp: name?.op ?? null,
     feeling: feeling?.feeling?.value ?? null,
     feelingOp: feeling?.op ?? null,
@@ -489,7 +567,7 @@ export function resolveRecordArrangements(
       ),
       photos,
       editItemId: photos[0]?.itemId ?? item.itemId,
-      ...dishFields(item, members, group, edits),
+      ...dishFields(item, members, group, photos, edits),
     })
   }
 

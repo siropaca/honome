@@ -173,6 +173,28 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
     let value = try input.read(Input.self)
     return try .write(dayOf(atMs: value.atMs, offsetMinutes: value.offsetMinutes))
   },
+  "isRecordable": { input in
+    struct Input: Decodable {
+      let photoCount: Int
+      let name: String?
+    }
+    let value = try input.read(Input.self)
+    return .bool(isRecordable(photoCount: value.photoCount, name: value.name))
+  },
+  "addedItemIdTimestamp": { input in
+    struct Input: Decodable {
+      struct Item: Decodable {
+        let itemId: UUID
+        let atMs: Int64
+      }
+      let nowMs: Int64
+      let atMs: Int64
+      let items: [Item]
+    }
+    let value = try input.read(Input.self)
+    let items = value.items.map { (itemId: $0.itemId, atMs: $0.atMs) }
+    return try .write(addedItemIdTimestamp(nowMs: value.nowMs, atMs: value.atMs, items: items))
+  },
   "mealCandidate": { input in
     struct Input: Decodable {
       let capture: RecordCapture
@@ -181,10 +203,14 @@ private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
       let mergedMealIds: Set<String>?
     }
     let value = try input.read(Input.self)
-    return try .write(
+    let result = mealCandidate(
+      capture: value.capture, items: value.items, band: value.band,
+      mergedMealIDs: value.mergedMealIds ?? [])
+    #expect(
       mealCandidate(
-        capture: value.capture, items: value.items, band: value.band,
-        mergedMealIDs: value.mergedMealIds ?? []))
+        capture: value.capture, items: value.items.reversed(), band: value.band,
+        mergedMealIDs: value.mergedMealIds ?? []) == result)
+    return try .write(result)
   },
   "winningPlace": { input in
     struct Input: Decodable {

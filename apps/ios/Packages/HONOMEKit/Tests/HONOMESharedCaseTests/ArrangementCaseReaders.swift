@@ -57,6 +57,31 @@ private struct OperationCase: Decodable {
   }
 }
 
+private func checkNameArrival(
+  saves: [ArrangementSave], photos: [ArrangementPhoto], operations: [ArrangementOperation],
+  edits: [ArrangementItemEdit], removed: [String]
+) {
+  let count = saves.count + photos.count + operations.count + edits.count + removed.count
+  // Each subset is the prefix of some receipt order.
+  for mask in 0..<(1 << count) {
+    var index = 0
+    func received<T>(_ events: [T]) -> [T] {
+      events.filter { _ in
+        defer { index += 1 }
+        return mask & (1 << index) != 0
+      }
+    }
+    let result = resolveRecordArrangements(
+      saves: received(saves), photos: received(photos), arrangements: received(operations),
+      edits: received(edits), removed: Set(received(removed)))
+    for dish in result.dishes where dish.members.allSatisfy({ $0.method == .written }) {
+      #expect(
+        isRecordable(photoCount: dish.photos.count, name: dish.fields.name.value),
+        "Unnamed written dish after receiving event subset \(mask)")
+    }
+  }
+}
+
 func readRecordArrangements(_ input: JSONValue) throws -> JSONValue {
   struct Input: Decodable {
     struct Removal: Decodable { let itemId: String }
@@ -73,6 +98,7 @@ func readRecordArrangements(_ input: JSONValue) throws -> JSONValue {
     let removals: [Removal]
     let mealMemos: [Memo]?
     let places: [RecordPlaceDecision]?
+    let checkNameArrival: Bool?
   }
   let value = try input.read(Input.self)
   let memos = Dictionary(grouping: value.mealMemos ?? [], by: \.mealId).mapValues {
@@ -85,6 +111,11 @@ func readRecordArrangements(_ input: JSONValue) throws -> JSONValue {
     removed: removed, mealMemos: memos, places: value.places ?? [])
   if case .object(let fields) = input, let face = fields["face"] {
     #expect(try JSONValue.write(result.dishes.first?.photos.first?.photoId) == face)
+  }
+  if value.checkNameArrival == true {
+    checkNameArrival(
+      saves: value.saves, photos: value.photos, operations: operations, edits: value.edits,
+      removed: value.removals.map(\.itemId))
   }
   let output = try arrangementAnswer(result)
   let replayed = try arrangementAnswer(

@@ -364,9 +364,9 @@ extension RecordStore {
   fileprivate func resolveFeelingQuestion(
     _ db: Database, _ context: RecordFeelingQuestionContext, atMs: Int64
   ) throws -> (FeelingQuestionResult, String?) {
-    let bandMeal = try latestMealKey(db, through: .max)
-    let current = try currentBandMeal(
-      db, displayed: bandMeal, nowMs: atMs, offset: context.offsetMinutes)
+    let anchor = try latestMealAnchor(db, through: .max)
+    let bandMeal = anchor?.mealId
+    let current = currentBandMeal(anchor, nowMs: atMs, offset: context.offsetMinutes)
     let band: FeelingQuestionInput.Band =
       bandMeal == nil ? .empty : (current == nil ? .previous : .current)
     let candidate = context.candidateMealID?.recordKey
@@ -378,7 +378,7 @@ extension RecordStore {
       (-840...840).contains(offset)
         ? feelingQuestionDayEnd(.init(mealId: "", askedAtMs: atMs, offsetMin: offset)) : nil
     }
-    let refreshAt = items.first.map { item in
+    let refreshAt = meal.flatMap { _ in anchor }.map { item in
       item.atMs > atMs ? item.atMs : item.atMs + 10_800_001
     }
     let result = feelingQuestion(
@@ -408,11 +408,7 @@ extension RecordStore {
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
         \(Self.itemEditJoins)
         WHERE i.account_id = ? AND m.meal_id <> ? AND i.at < ?
-          AND ((m.pair_op IS NOT NULL AND EXISTS (
-            SELECT 1 FROM arranged_items a JOIN item_edits e USING (account_id, item_id)
-            WHERE a.account_id = m.account_id AND a.lead_id = m.item_id
-              AND e.field = 'name' AND e.value IN wanted
-          )) OR (m.pair_op IS NULL AND
+          AND (m.pair_op IS NOT NULL OR (
             edit_feeling.value IN ('love', 'like', 'okay', 'notForMe')
             AND edit_name.value IN wanted))
           AND NOT EXISTS (
@@ -425,9 +421,13 @@ extension RecordStore {
     let singles: [String] = rows.compactMap { row in
       (row["pair_op"] as String?) == nil ? row["name"] : nil
     }
+    let wanted = Set(names.map { Data($0.utf8) })
     return singles
       + (try arrangedDishes(db, leads: pairs).values.compactMap { dish in
-        dish.fields.feeling.value == nil ? nil : dish.fields.name.value
+        guard dish.fields.feeling.value != nil, let name = dish.fields.name.value,
+          wanted.contains(Data(name.utf8))
+        else { return nil }
+        return name
       })
   }
 }

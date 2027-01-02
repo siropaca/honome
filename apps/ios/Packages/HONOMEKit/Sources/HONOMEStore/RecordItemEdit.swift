@@ -292,7 +292,7 @@ extension RecordStore {
   }
 
   static let itemEditColumns = """
-    edit_name.value AS edit_name, edit_name.changed_at AS name_changed_at,
+    edit_name.value AS edit_name, edit_name.op AS name_op, edit_name.changed_at AS name_changed_at,
     edit_memo.value AS edit_memo, edit_memo.changed_at AS memo_changed_at,
     edit_feeling.value AS edit_feeling, edit_feeling.changed_at AS feeling_changed_at,
     edit_feeling.answered_at AS feeling_answered_at
@@ -304,13 +304,32 @@ extension RecordStore {
 
   /// Joins the winning edit for a single field of an item.
   static func itemEditJoin(_ field: String) -> String {
-    """
-    LEFT JOIN item_edits edit_\(field) ON edit_\(field).account_id = i.account_id
-      AND edit_\(field).field = '\(field)' AND edit_\(field).op = (
-        SELECT e.op FROM item_edits e
+    func newest(_ condition: String = "") -> String {
+      """
+      (SELECT e.op FROM item_edits e
         WHERE e.account_id = i.account_id AND e.item_id = i.item_id AND e.field = '\(field)'
+          \(condition)
         ORDER BY e.changed_at DESC, e.op DESC LIMIT 1)
-    """
+      """
+    }
+    let winner =
+      if field == "name" {
+        """
+        CASE WHEN i.method = 'written' AND NOT EXISTS (
+          SELECT 1 FROM item_photos p WHERE p.account_id = i.account_id AND p.item_id = i.item_id
+        ) THEN coalesce(
+          \(newest("AND e.pair_op IS NULL AND e.value <> '' AND e.op <> i.save_id")),
+          (SELECT e.op FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
+            AND e.op = i.save_id AND e.field = 'name' AND e.value <> '')
+        ) ELSE \(newest()) END
+        """
+      } else {
+        newest()
+      }
+    return """
+      LEFT JOIN item_edits edit_\(field) ON edit_\(field).account_id = i.account_id
+        AND edit_\(field).field = '\(field)' AND edit_\(field).op = \(winner)
+      """
   }
 
   static func itemEditFields(_ row: Row) -> CurrentItemFields {

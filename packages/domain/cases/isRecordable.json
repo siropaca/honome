@@ -1,0 +1,37 @@
+{
+  "function": "isRecordable",
+  "cases": [
+    {
+      "name": "A canonical name is enough",
+      "input": {
+        "name": "コーヒー",
+        "photoCount": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "A photo link is enough",
+      "input": {
+        "name": null,
+        "photoCount": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "A dish with neither cannot be recorded",
+      "input": {
+        "name": null,
+        "photoCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "A blank name is empty",
+      "input": {
+        "name": "　 \t",
+        "photoCount": 0
+      },
+      "expected": false
+    }
+  ]
+}

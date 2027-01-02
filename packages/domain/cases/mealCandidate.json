@@ -842,6 +842,307 @@
         "band": true
       },
       "expected": null
+    },
+    {
+      "name": "Photo-only meals compare their latest of several item IDs",
+      "input": {
+        "items": [
+          {
+            "id": "1",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "3",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "2",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "a"
+    },
+    {
+      "name": "A later addition at the same instant leaves the band on the other meal",
+      "input": {
+        "items": [
+          {
+            "id": "1",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "3",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "2",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "4",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "meal",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "a"
+    },
+    {
+      "name": "Automatic capture compares meals with the same rule as the band",
+      "input": {
+        "items": [
+          {
+            "id": "1",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "3",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "2",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "4",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "meal",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": false
+      },
+      "expected": "a"
+    },
+    {
+      "name": "A meal with only additions competes using its latest addition",
+      "input": {
+        "items": [
+          {
+            "id": "1",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "3",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "2",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": true,
+            "position": null
+          },
+          {
+            "id": "4",
+            "mealId": "b",
+            "atMs": 1798880400000,
+            "clockSource": "meal",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "b"
+    },
+    {
+      "name": "Three hours is measured from the ordinary item even after a later addition",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "capture",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "b",
+            "mealId": "a",
+            "atMs": 1798880400001,
+            "clockSource": "meal",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798891200001,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": null
+    },
+    {
+      "name": "The band stays current until three hours have passed when only additions survive",
+      "input": {
+        "items": [
+          {
+            "id": "b",
+            "mealId": "a",
+            "atMs": 1798880400000,
+            "clockSource": "meal",
+            "offsetMinutes": 0,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798891200000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "a"
+    },
+    {
+      "name": "An addition with a different offset cannot move the meal across the 5 AM boundary",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "mealId": "a",
+            "atMs": 1798866000000,
+            "clockSource": "capture",
+            "offsetMinutes": 60,
+            "removed": false,
+            "position": null
+          },
+          {
+            "id": "b",
+            "mealId": "a",
+            "atMs": 1798866000000,
+            "clockSource": "meal",
+            "offsetMinutes": -60,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798866000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": "a"
+    },
+    {
+      "name": "An addition-only meal uses its stored offset at the 5 AM boundary",
+      "input": {
+        "items": [
+          {
+            "id": "b",
+            "mealId": "a",
+            "atMs": 1798866000000,
+            "clockSource": "meal",
+            "offsetMinutes": -60,
+            "removed": false,
+            "position": null
+          }
+        ],
+        "capture": {
+          "atMs": 1798866000000,
+          "offsetMinutes": 0,
+          "position": null
+        },
+        "band": true
+      },
+      "expected": null
     }
   ]
 }

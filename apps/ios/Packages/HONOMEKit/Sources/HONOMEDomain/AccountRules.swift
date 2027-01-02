@@ -140,3 +140,11 @@ public func uuidV7(timestampMs: Int64, randomBytes: [UInt8]) throws -> UUID {
       bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
     ))
 }
+
+package func uuidV7Timestamp(_ id: UUID) -> Int64? {
+  let bytes = id.uuid
+  guard bytes.6 >> 4 == 7, bytes.8 >> 6 == 2 else { return nil }
+  return [bytes.0, bytes.1, bytes.2, bytes.3, bytes.4, bytes.5].reduce(0) {
+    ($0 << 8) | Int64($1)
+  }
+}

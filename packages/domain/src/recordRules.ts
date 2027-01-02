@@ -23,6 +23,7 @@ export interface MealItem extends RecordCapture {
   readonly mealId: string
   readonly leadId?: string
   readonly removed: boolean
+  readonly clockSource?: string
 }
 
 /** Compares strings by UTF-16 code units. */
@@ -33,6 +34,36 @@ function compareText(a: string, b: string): number {
 /** Compares capture instants and then canonical item IDs. */
 function compareItems(a: MealItem, b: MealItem): number {
   return a.atMs - b.atMs || compareText(a.id, b.id)
+}
+
+/** Checks whether a dish can be saved with its photo links or canonical name. */
+export function isRecordable(input: {
+  readonly photoCount: number
+  readonly name: string | null
+}): boolean {
+  return input.photoCount > 0 || !!input.name?.trim()
+}
+
+/** Compares meals by their latest ordinary item, falling back to additions in each meal. */
+export function latestMealItem(items: readonly MealItem[]): MealItem | null {
+  const latestByMeal = new Map<string, MealItem>()
+  for (const item of items) {
+    const latest = latestByMeal.get(item.mealId)
+    const addition = item.clockSource === 'meal'
+    const latestIsAddition = latest?.clockSource === 'meal'
+    if (
+      !latest ||
+      (addition === latestIsAddition
+        ? compareItems(item, latest) > 0
+        : latestIsAddition)
+    )
+      latestByMeal.set(item.mealId, item)
+  }
+  let latest: MealItem | null = null
+  for (const item of latestByMeal.values()) {
+    if (!latest || compareItems(item, latest) > 0) latest = item
+  }
+  return latest
 }
 
 /** Great-circle distance rounded to the nearest millimeter. */
@@ -61,10 +92,7 @@ export function mealCandidate(input: {
       (item.leadId ?? item.id) === item.id &&
       (band || item.atMs <= capture.atMs),
   )
-  let latest: MealItem | undefined
-  for (const item of eligible) {
-    if (!latest || compareItems(item, latest) > 0) latest = item
-  }
+  const latest = latestMealItem(eligible)
   if (
     !latest ||
     latest.atMs > capture.atMs ||

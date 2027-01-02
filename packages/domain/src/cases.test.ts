@@ -49,6 +49,7 @@ import {
   resolveRecordArrangements,
 } from './recordArrangements.ts'
 import {
+  isRecordable,
   mealCandidate,
   offeredShops,
   shopName,
@@ -57,7 +58,7 @@ import {
   winningPlace,
 } from './recordRules.ts'
 import { signInOutcome } from './signInOutcome.ts'
-import { uuidV7 } from './uuidV7.ts'
+import { addedItemIdTimestamp, uuidV7 } from './uuidV7.ts'
 
 /** One case: what goes in and what must come out. */
 interface SharedCase {
@@ -87,6 +88,38 @@ function numberOf(input: unknown, key: string): number {
   return value
 }
 
+/** Each subset is the prefix of some receipt order. */
+function checkNameArrival(input: RecordArrangementInput): void {
+  const count =
+    input.saves.length +
+    input.photos.length +
+    input.arrangements.length +
+    input.edits.length +
+    input.removals.length
+  for (let mask = 0; mask < 2 ** count; mask++) {
+    let index = 0
+    /** Keeps the events already received for this snapshot. */
+    function received<T>(events: readonly T[]): T[] {
+      return events.filter(() => (mask & (1 << index++)) !== 0)
+    }
+    const snapshot = {
+      saves: received(input.saves),
+      photos: received(input.photos),
+      arrangements: received(input.arrangements),
+      edits: received(input.edits),
+      removals: received(input.removals),
+    }
+    for (const dish of resolveRecordArrangements(snapshot).dishes) {
+      if (dish.members.every((member) => member.method === 'written')) {
+        assert.ok(
+          isRecordable({ photoCount: dish.photos.length, name: dish.name }),
+          `Unnamed written dish ${dish.itemId} after receiving event subset ${mask}`,
+        )
+      }
+    }
+  }
+}
+
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
   adjacentRecordMeals: (input) => {
@@ -103,11 +136,13 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
   resolveRecordArrangements: (input) => {
     const value = input as RecordArrangementInput & {
       readonly face?: string | null
+      readonly checkNameArrival?: boolean
     }
     const result = resolveRecordArrangements(value)
     if (value.face !== undefined) {
       assert.equal(result.dishes[0]?.photos[0]?.photoId ?? null, value.face)
     }
+    if (value.checkNameArrival) checkNameArrival(value)
     const reversed = {
       saves: [...value.saves].reverse(),
       photos: [...value.photos].reverse(),
@@ -230,8 +265,19 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
       .sort(compareRecordDayMeals)
       .map((value) => value.id)
   },
-  mealCandidate: (input) =>
-    mealCandidate(input as Parameters<typeof mealCandidate>[0]),
+  isRecordable: (input) =>
+    isRecordable(input as Parameters<typeof isRecordable>[0]),
+  addedItemIdTimestamp: (input) =>
+    addedItemIdTimestamp(input as Parameters<typeof addedItemIdTimestamp>[0]),
+  mealCandidate: (input) => {
+    const value = input as Parameters<typeof mealCandidate>[0]
+    const result = mealCandidate(value)
+    assert.equal(
+      mealCandidate({ ...value, items: [...value.items].reverse() }),
+      result,
+    )
+    return result
+  },
   winningPlace: (input) =>
     winningPlace(input as Parameters<typeof winningPlace>[0]),
   unsentItems: (input) =>

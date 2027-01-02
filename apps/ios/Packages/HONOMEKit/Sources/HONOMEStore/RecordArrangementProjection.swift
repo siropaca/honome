@@ -329,7 +329,7 @@ extension RecordStore {
     let live: [ArrangementSave] = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, m.meal_id, i.method, i.at, i.offset_min, (
+        SELECT i.item_id, i.save_id, m.meal_id, i.method, i.at, i.offset_min, (
           SELECT e.value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
             AND e.op = i.save_id AND e.field = 'name'
         ) AS original_name
@@ -344,7 +344,7 @@ extension RecordStore {
       return ArrangementSave(
         itemId: row["item_id"], mealId: row["meal_id"], method: method,
         name: method == .camera ? nil : row["original_name"],
-        atMs: row["at"], offsetMinutes: row["offset_min"])
+        atMs: row["at"], offsetMinutes: row["offset_min"], saveId: row["save_id"])
     }
     let removed = try String.fetchAll(
       db,

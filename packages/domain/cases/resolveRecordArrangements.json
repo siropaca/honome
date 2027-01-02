@@ -4449,7 +4449,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品b"
+            "name": "記録した品b",
+            "saveId": "write-b"
           },
           {
             "itemId": "a",
@@ -4477,13 +4478,24 @@
             "from": "meal",
             "itemId": "a",
             "items": ["b", "a"],
-            "nameOp": null,
+            "nameOp": "write-b",
             "feelingOp": null
           }
         ],
-        "edits": [],
+        "edits": [
+          {
+            "itemId": "a",
+            "op": "clear-pair",
+            "changedAt": 350,
+            "name": {
+              "value": null
+            },
+            "pairOp": "pair"
+          }
+        ],
         "removals": [],
-        "face": "photo-a"
+        "face": "photo-a",
+        "checkNameArrival": true
       },
       "expected": {
         "mealTargets": {},
@@ -4509,7 +4521,7 @@
               }
             ],
             "name": null,
-            "nameOp": null,
+            "nameOp": "clear-pair",
             "feeling": null,
             "feelingOp": null,
             "memo": null,
@@ -4554,7 +4566,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品a"
+            "name": "記録した品a",
+            "saveId": "write-a"
           }
         ],
         "photos": [
@@ -4578,9 +4591,36 @@
             "feelingOp": null
           }
         ],
-        "edits": [],
+        "edits": [
+          {
+            "itemId": "b",
+            "op": "edit-pair",
+            "changedAt": 350,
+            "name": {
+              "value": "セット"
+            },
+            "pairOp": "pair",
+            "feeling": {
+              "value": "like",
+              "answeredAt": 350,
+              "surface": "test"
+            },
+            "memo": {
+              "value": "組のメモ"
+            }
+          },
+          {
+            "itemId": "a",
+            "op": "empty-original",
+            "changedAt": 400,
+            "name": {
+              "value": null
+            }
+          }
+        ],
         "removals": [],
-        "face": "photo-b"
+        "face": "photo-b",
+        "checkNameArrival": true
       },
       "expected": {
         "mealTargets": {},
@@ -4605,11 +4645,11 @@
                 "photoId": "photo-b"
               }
             ],
-            "name": null,
-            "nameOp": null,
-            "feeling": null,
-            "feelingOp": null,
-            "memo": null,
+            "name": "セット",
+            "nameOp": "edit-pair",
+            "feeling": "like",
+            "feelingOp": "edit-pair",
+            "memo": "組のメモ",
             "members": [
               {
                 "itemId": "a",
@@ -4643,7 +4683,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品b"
+            "name": "記録した品b",
+            "saveId": "write-b"
           },
           {
             "itemId": "a",
@@ -4651,7 +4692,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品a"
+            "name": "記録した品a",
+            "saveId": "write-a"
           }
         ],
         "photos": [],
@@ -4669,9 +4711,37 @@
             "feelingOp": null
           }
         ],
-        "edits": [],
+        "edits": [
+          {
+            "itemId": "a",
+            "op": "edit-pair",
+            "changedAt": 350,
+            "name": {
+              "value": "セット"
+            },
+            "pairOp": "pair"
+          },
+          {
+            "itemId": "a",
+            "op": "clear-pair",
+            "changedAt": 400,
+            "name": {
+              "value": null
+            },
+            "pairOp": "pair"
+          },
+          {
+            "itemId": "b",
+            "op": "clear-original",
+            "changedAt": 450,
+            "name": {
+              "value": ""
+            }
+          }
+        ],
         "removals": [],
-        "face": null
+        "face": null,
+        "checkNameArrival": true
       },
       "expected": {
         "mealTargets": {},
@@ -4691,8 +4761,8 @@
             "offsetMinutes": 540,
             "pairOp": "pair",
             "photos": [],
-            "name": null,
-            "nameOp": null,
+            "name": "セット",
+            "nameOp": "edit-pair",
             "feeling": null,
             "feelingOp": null,
             "memo": null,
@@ -4729,7 +4799,8 @@
             "atMs": 1798752001000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品c"
+            "name": "記録した品c",
+            "saveId": "write-c"
           },
           {
             "itemId": "b",
@@ -4737,7 +4808,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品b"
+            "name": "記録した品b",
+            "saveId": "write-b"
           },
           {
             "itemId": "a",
@@ -4765,13 +4837,23 @@
             "from": "meal",
             "itemId": "a",
             "items": ["c", "b", "a"],
-            "nameOp": null,
+            "nameOp": "write-c",
             "feelingOp": null
           }
         ],
-        "edits": [],
+        "edits": [
+          {
+            "itemId": "c",
+            "op": "new-own-name",
+            "changedAt": 400,
+            "name": {
+              "value": "プリン"
+            }
+          }
+        ],
         "removals": [],
-        "face": "photo-a"
+        "face": "photo-a",
+        "checkNameArrival": true
       },
       "expected": {
         "mealTargets": {},
@@ -4796,8 +4878,8 @@
                 "photoId": "photo-a"
               }
             ],
-            "name": null,
-            "nameOp": null,
+            "name": "記録した品c",
+            "nameOp": "write-c",
             "feeling": null,
             "feelingOp": null,
             "memo": null,
@@ -4949,7 +5031,8 @@
             "atMs": 1798752001000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品c"
+            "name": "記録した品c",
+            "saveId": "write-c"
           },
           {
             "itemId": "b",
@@ -4965,7 +5048,8 @@
             "atMs": 1798752000000,
             "offsetMinutes": 540,
             "method": "written",
-            "name": "記録した品a"
+            "name": "記録した品a",
+            "saveId": "write-a"
           }
         ],
         "photos": [
@@ -4989,13 +5073,33 @@
             "feelingOp": null
           }
         ],
-        "edits": [],
+        "edits": [
+          {
+            "itemId": "b",
+            "op": "clear-pair",
+            "changedAt": 280,
+            "name": {
+              "value": null
+            },
+            "pairOp": "pair"
+          },
+          {
+            "itemId": "a",
+            "op": "legacy-group-clear",
+            "changedAt": 320,
+            "name": {
+              "value": null
+            },
+            "pairOp": "pair"
+          }
+        ],
         "removals": [
           {
             "itemId": "b"
           }
         ],
-        "face": null
+        "face": null,
+        "checkNameArrival": true
       },
       "expected": {
         "mealTargets": {},
@@ -5015,8 +5119,8 @@
             "offsetMinutes": 540,
             "pairOp": "pair",
             "photos": [],
-            "name": null,
-            "nameOp": null,
+            "name": "記録した品a",
+            "nameOp": "write-a",
             "feeling": null,
             "feelingOp": null,
             "memo": null,
@@ -5036,6 +5140,376 @@
                 "offsetMinutes": 540,
                 "method": "written",
                 "name": "記録した品c"
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "An all-written pair skips empty names and falls back to its earliest own name",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品b",
+            "saveId": "write-b"
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品a",
+            "saveId": "write-a"
+          }
+        ],
+        "photos": [],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [
+          {
+            "itemId": "a",
+            "op": "own-name",
+            "changedAt": 150,
+            "name": {
+              "value": "コーヒー"
+            }
+          },
+          {
+            "itemId": "a",
+            "op": "clear-pair",
+            "changedAt": 400,
+            "name": {
+              "value": null
+            },
+            "pairOp": "pair"
+          },
+          {
+            "itemId": "b",
+            "op": "clear-original",
+            "changedAt": 450,
+            "name": {
+              "value": ""
+            }
+          }
+        ],
+        "removals": [],
+        "face": null,
+        "checkNameArrival": true
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [],
+            "name": "コーヒー",
+            "nameOp": "own-name",
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品a"
+              },
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品b"
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Separating and regrouping the coffee uses its write, even when the old group name arrives late",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "プリン",
+            "saveId": "write-b"
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "コーヒー",
+            "saveId": "write-a"
+          },
+          {
+            "itemId": "c",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "クッキー",
+            "saveId": "write-c"
+          }
+        ],
+        "photos": [],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": "write-b",
+            "feelingOp": null
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "apart",
+            "op": "apart",
+            "changedAt": 500,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["a", "b"]
+          },
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "regroup",
+            "changedAt": 600,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["a", "c"],
+            "nameOp": "write-a",
+            "feelingOp": null
+          }
+        ],
+        "edits": [
+          {
+            "itemId": "a",
+            "op": "old-group-rename",
+            "changedAt": 400,
+            "name": {
+              "value": "セット"
+            },
+            "pairOp": "pair"
+          },
+          {
+            "itemId": "a",
+            "op": "empty-original",
+            "changedAt": 550,
+            "name": {
+              "value": null
+            }
+          }
+        ],
+        "removals": [],
+        "face": null,
+        "checkNameArrival": true
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "regroup",
+            "photos": [],
+            "name": "コーヒー",
+            "nameOp": "write-a",
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "コーヒー"
+              },
+              {
+                "itemId": "c",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "クッキー"
+              }
+            ],
+            "editItemId": "a"
+          },
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [],
+            "name": "プリン",
+            "nameOp": "write-b",
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "プリン"
+              }
+            ],
+            "editItemId": "b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "A written item keeps its own rename even when the write timestamp is newer",
+      "input": {
+        "saves": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品a",
+            "saveId": "write-a"
+          }
+        ],
+        "photos": [],
+        "arrangements": [],
+        "edits": [
+          {
+            "itemId": "a",
+            "op": "write-a",
+            "changedAt": 300,
+            "name": {
+              "value": "記録した品a"
+            }
+          },
+          {
+            "itemId": "a",
+            "op": "own-name",
+            "changedAt": 100,
+            "name": {
+              "value": "コーヒー"
+            }
+          },
+          {
+            "itemId": "a",
+            "op": "clear-original",
+            "changedAt": 450,
+            "name": {
+              "value": null
+            }
+          },
+          {
+            "itemId": "a",
+            "op": "old-group-rename",
+            "changedAt": 400,
+            "name": {
+              "value": "セット"
+            },
+            "pairOp": "old-pair"
+          }
+        ],
+        "removals": [],
+        "face": null,
+        "checkNameArrival": true
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [],
+            "name": "コーヒー",
+            "nameOp": "own-name",
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品a"
               }
             ],
             "editItemId": "a"

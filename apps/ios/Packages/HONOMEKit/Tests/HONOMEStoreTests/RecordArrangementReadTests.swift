@@ -130,7 +130,7 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     let written = try cap()
     let meal = try await take(storage, written).mealID
     let name = "Test dish"  // check-literals: allow test input
-    try await storage.write { db, owner in
+    let writeOp = try await storage.write { db, owner in
       let key = written.itemID.recordKey
       // Seed the projected rows without requiring the write command.
       try db.execute(
@@ -141,6 +141,20 @@ struct RecordArrangementReadTests: RecordReviewFixture {
             SELECT account_id, item_id, save_id, 'name', :name, at FROM items
             WHERE account_id = :owner AND item_id = :item
           """, arguments: ["owner": owner, "item": key, "name": name])
+      let saveID = try #require(
+        try String.fetchOne(
+          db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
+          arguments: [owner, key]))
+      try db.execute(
+        sql: """
+          INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at, pair_op)
+          VALUES (?, ?, ?, 'name', NULL, ?, NULL), (?, ?, ?, 'name', 'Old group', ?, ?)
+          """,
+        arguments: [
+          owner, key, try rid().recordKey, fixtureTime + 1,
+          owner, key, try rid().recordKey, fixtureTime + 2, try rid().recordKey,
+        ])
+      return saveID
     }
     let request = req(fixtureTime + 4, sheet: meal)
 
@@ -148,6 +162,7 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(writtenBand.band == .current)
     #expect(writtenBand.meal?.items.first?.isWrittenWithoutPhoto == true)
     #expect(writtenBand.sheet?.items.map(\.name) == [name])
+    #expect(writtenBand.sheet?.items.first?.nameOp == writeOp)
     #expect(writtenBand.accountUnsentCount == 1)
     let writtenDays = try await storage.daysSnapshot(request)
     let listedWritten = writtenDays.days.flatMap(\.meals).flatMap(\.items).first
@@ -178,6 +193,8 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(grouped.members.map(\.id) == [written.itemID, camera.itemID])
     #expect(grouped.photos.map(\.photoID) == [camera.photoID])
     #expect(grouped.editItemID == camera.itemID)
+    #expect(grouped.name == name)
+    #expect(grouped.nameOp == writeOp)
     #expect(detail.appearances.first?.photo?.photoID == camera.photoID)
     #expect(detail.appearances.first?.sourceItemID == camera.itemID)
     let groupedDays = try await storage.daysSnapshot(request)
@@ -196,17 +213,92 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(confirmGrouped?.items.first?.hasWrittenWithoutPhoto == true)
     #expect(confirmGrouped?.photos.map(\.id) == [camera.photoID])
 
+    let groupOp = try #require(grouped.pairOp)
+    let groupEdit = try rid()
+    let groupName = "Set meal"  // check-literals: allow test input
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at, pair_op)
+          VALUES (?, ?, ?, 'name', ?, ?, ?)
+          """,
+        arguments: [
+          owner, camera.itemID.recordKey, groupEdit.recordKey, groupName, fixtureTime + 5,
+          groupOp.recordKey,
+        ])
+    }
+    let renamed = try #require(try await storage.mealSnapshot(id: meal))
+    #expect(renamed.items.first?.name == groupName)
+    #expect(renamed.items.first?.nameOp == groupEdit.recordKey)
+
     guard
       case .saved = try await storage.commitArrangement(
-        from: RecordArrangementMeal(detail), action: .apart(itemID: written.itemID),
-        atMs: fixtureTime + 3)
+        from: RecordArrangementMeal(renamed), action: .apart(itemID: written.itemID),
+        atMs: fixtureTime + 6)
     else {
       Issue.record("Expected a saved apart operation")
       return
     }
     let separated = try #require(try await storage.mealSnapshot(id: meal))
     #expect(separated.items.map(\.id) == [written.itemID, camera.itemID])
-    #expect(separated.items.first?.name == name)
+    #expect(separated.items.map(\.name) == [name, groupName])
+    #expect(separated.items.first?.nameOp == writeOp)
     #expect(separated.items.first?.photos.isEmpty == true)
+  }
+
+  @Test func addingToTheEarlierMealKeepsTheBandUntilOnlyTheAdditionRemains() async throws {
+    let storage = try openStorage()
+    let originals = try [cap(), cap()].sorted { $0.itemID.recordKey < $1.itemID.recordKey }
+    let earlier = try await take(storage, originals[0], .init(mode: .new)).mealID
+    let later = try await take(storage, originals[1], .init(mode: .new)).mealID
+    let added = try await storage.access { store in
+      try store.read { db, _ in
+        try store.nextAddedItemID(
+          db, meal: earlier.recordKey, atMs: fixtureTime, nowMs: fixtureTime - 1)
+      }
+    }
+    #expect(added.recordKey > originals[1].itemID.recordKey)
+    let addedCapture = try CaptureContext(
+      itemID: added, photoID: rid(), atMs: fixtureTime, offsetMinutes: 540, timeZone: nil,
+      position: nil, appVersion: "1", build: 478, installID: install)
+    _ = try await take(storage, addedCapture, .init(mode: .new))
+    let name = "Test dish"  // check-literals: allow test input
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          UPDATE items SET method = 'written', clock_source = 'meal'
+            WHERE account_id = :owner AND item_id = :item;
+          UPDATE memberships SET meal_id = :meal WHERE account_id = :owner AND item_id = :item;
+          DELETE FROM item_photos WHERE account_id = :owner AND item_id = :item;
+          INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
+            SELECT account_id, item_id, save_id, 'name', :name, at FROM items
+            WHERE account_id = :owner AND item_id = :item
+          """,
+        arguments: [
+          "owner": owner, "item": added.recordKey, "meal": earlier.recordKey, "name": name,
+        ])
+    }
+    let preview = try RecordPreviewRequest(
+      capture: cap(fixtureTime + 1), newMealID: rid(), cameraIntent: .init())
+    let request = req(fixtureTime + 1, sheet: earlier, preview: preview)
+    let snapshot = try await storage.recordSnapshot(request)
+    #expect(snapshot.meal?.id == later)
+    #expect(snapshot.joinOption?.mealID == later)
+    #expect(snapshot.sheet?.items.map(\.id) == [added, originals[0].itemID])
+    let days = try await storage.daysSnapshot(request)
+    #expect(days.days.flatMap(\.meals).filter(\.isCurrent).map(\.id) == [later])
+
+    let original = originals[0].itemID.recordKey
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "INSERT INTO removed_items (account_id, item_id, op, removed_at) VALUES (?, ?, ?, ?)",
+        arguments: [owner, original, try rid().recordKey, request.nowMs])
+    }
+    let remaining = try await storage.recordSnapshot(request)
+    #expect(remaining.meal?.id == earlier)
+    #expect(remaining.joinOption?.mealID == earlier)
+    #expect(remaining.meal?.items.map(\.id) == [added])
+    let remainingDays = try await storage.daysSnapshot(request)
+    #expect(remainingDays.days.flatMap(\.meals).filter(\.isCurrent).map(\.id) == [earlier])
   }
 }
