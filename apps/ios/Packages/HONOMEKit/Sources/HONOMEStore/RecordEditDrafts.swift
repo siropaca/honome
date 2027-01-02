@@ -96,23 +96,7 @@ public enum RecordItemEditDraftRead: Equatable, Sendable {
   case unreadable(itemID: String, revision: Int64)
 }
 
-/// The version belongs to the durable envelope so the screen always works with current input.
-struct StoredItemEditDraft: Codable {
-  let version: Int
-  let payload: RecordEditDraftPayload
-
-  init(payload: RecordEditDraftPayload) {
-    version = 1
-    self.payload = payload
-  }
-
-  init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    version = try container.decode(Int.self, forKey: .version)
-    guard version == 1 else { throw RecordEditError.unreadableDraft }
-    payload = try container.decode(RecordEditDraftPayload.self, forKey: .payload)
-  }
-}
+typealias StoredItemEditDraft = StoredRecordDraft<RecordEditDraftPayload>
 
 extension RecordStorage {
   /// Reads a fresh baseline, or throws when the item has been removed.
@@ -188,10 +172,9 @@ extension RecordStorage {
         let item = payload.start.itemID.recordKey
         guard let bytes else {
           let row = try RecordStore.itemEditDraftRow(db, owner: owner, item: item)
-          let revision: Int64 = row?["revision"] ?? 0
-          guard revision == expectedRevision else { throw RecordEditError.staleDraftRevision }
+          let revision = try checkedDraftRevision(row, expected: expectedRevision)
           guard (row?["payload"] as Data?) != nil else { return revision }
-          let next = try nextItemEditDraftCounter(revision)
+          let next = try nextDraftCounter(revision)
           try store.invalidateItemEditDraft(db, item: item, revision: next, atMs: updatedAt)
           return next
         }
@@ -230,14 +213,13 @@ extension RecordStorage {
   }
 }
 
-extension StoredItemEditDraft {
+extension StoredRecordDraft where Payload == RecordEditDraftPayload {
   static func read(_ row: Row) throws -> RecordItemEditDraft {
-    guard let bytes: Data = row["payload"],
-      let stored = try? JSONDecoder().decode(Self.self, from: bytes),
-      stored.payload.start.itemID.recordKey == (row["item_id"] as String),
-      stored.payload.start.mealID.recordKey == (row["meal_id"] as String?)
+    let payload = try readPayload(row)
+    guard payload.start.itemID.recordKey == (row["item_id"] as String),
+      payload.start.mealID.recordKey == (row["meal_id"] as String?)
     else { throw RecordEditError.unreadableDraft }
-    return .init(payload: stored.payload, updatedAt: row["updated_at"], revision: row["revision"])
+    return .init(payload: payload, updatedAt: row["updated_at"], revision: row["revision"])
   }
 }
 
@@ -257,24 +239,17 @@ extension RecordStore {
     _ db: Database, item: String, expected: Int64, allowUnreadable: Bool = false
   ) throws -> Int64 {
     let row = try Self.itemEditDraftRow(db, owner: owner, item: item)
-    let current: Int64 = row?["revision"] ?? 0
-    guard current == expected else { throw RecordEditError.staleDraftRevision }
+    let current = try checkedDraftRevision(row, expected: expected)
     if !allowUnreadable, let row, (row["payload"] as Data?) != nil {
       _ = try StoredItemEditDraft.read(row)
     }
-    return try nextItemEditDraftCounter(current)
-  }
-
-  private func itemEditDraftOrder(_ db: Database, atMs: Int64) throws -> Int64 {
-    let latest = try Int64.fetchOne(
-      db, sql: "SELECT max(updated_at) FROM edit_drafts WHERE account_id = ?", arguments: [owner])
-    return try latest.map { max(try nextItemEditDraftCounter($0), atMs) } ?? atMs
+    return try nextDraftCounter(current)
   }
 
   func storeItemEditDraft(
     _ db: Database, payload: RecordEditDraftPayload, bytes: Data, revision: Int64, atMs: Int64
   ) throws {
-    let order = try itemEditDraftOrder(db, atMs: atMs)
+    let order = try nextDraftUpdate(db, atMs: atMs)
     try db.execute(
       sql: """
         INSERT INTO edit_drafts (account_id, item_id, meal_id, updated_at, payload, revision)
@@ -306,7 +281,7 @@ extension RecordStore {
       current == nil
         || (archivedTime ?? .min, archivedRevision) > (currentTime ?? .min, currentRevision)
     else { return }
-    let revision = try nextItemEditDraftCounter(max(archivedRevision, currentRevision))
+    let revision = try nextDraftCounter(max(archivedRevision, currentRevision))
     try db.execute(
       sql: """
         INSERT INTO edit_drafts (account_id, item_id, meal_id, updated_at, payload, revision)
@@ -322,7 +297,7 @@ extension RecordStore {
 
   /// Keeps the revision after closing so late writes cannot recreate the payload.
   func invalidateItemEditDraft(_ db: Database, item: String, revision: Int64, atMs: Int64) throws {
-    let order = try itemEditDraftOrder(db, atMs: atMs)
+    let order = try nextDraftUpdate(db, atMs: atMs)
     try db.execute(
       sql: """
         INSERT INTO edit_drafts (account_id, item_id, revision, updated_at) VALUES (?, ?, ?, ?)
@@ -331,10 +306,4 @@ extension RecordStore {
         """, arguments: [owner, item, revision, order])
   }
 
-}
-
-private func nextItemEditDraftCounter(_ value: Int64) throws -> Int64 {
-  let (next, overflow) = value.addingReportingOverflow(1)
-  guard !overflow else { throw RecordEditError.invalidEdit }
-  return next
 }

@@ -51,6 +51,9 @@ public actor RecordStorage {
   var knownPreviewIDs: Set<String>?
   private var state: DatabaseState = .ready
 
+  var activeWriteMeasurement: RecordWriteMeasurement?
+  private var recoveredWriteDraft = false
+
   private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
 
   /// Subscribes before the session starts draining tracker events.
@@ -101,6 +104,22 @@ public actor RecordStorage {
     let recovery = try access { try $0.recoverOnLaunch() }
     requestPreviewBackfill()
     requestOriginalRetention()
+    return recovery
+  }
+
+  /// Rekeys a restored writing draft before the foreground tracker reads its jobs.
+  public func recoverDraftsForPresentation() throws -> RecordRecovery {
+    let recovery = try recoverOnLaunch()
+    if !recoveredWriteDraft {
+      let active = activeWriteMeasurement?.itemID
+      try access { store in
+        try store.write { db, _ in
+          try store.recoverWriteDraftLocation(
+            db, activeItemID: active, atMs: recordMilliseconds(.now))
+        }
+      }
+      recoveredWriteDraft = true
+    }
     return recovery
   }
 

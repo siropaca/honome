@@ -29,7 +29,7 @@ struct DishCardRequest: Identifiable {
   var handle: DishCardHandle?
   var photoChosen: (UUID?) -> Void = { _ in }
   var shown: () -> Void = {}
-  var draftChanged: (DishCardDraft) async -> Void = { _ in }
+  var draftChanged: @MainActor (DishCardDraft) async -> Void = { _ in }
   var park: ((DishCardDraft) async -> Bool)?
   let save: (DishCardDraft, Int64) async -> DishCardSave
   let discard: () async throws -> Void

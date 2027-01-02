@@ -5,11 +5,11 @@ import HONOMEDomain
 import HONOMELocation
 
 /// A terminal measurement saved on a draft before it becomes a record.
-struct RecordDraftFix: Codable, Equatable, Sendable {
-  let state: SaveRecordBodyLocationState
-  let position: CapturePosition?
-  let region: SaveRecordBodyLocationRegion?
-  let atMs: Int64
+public struct RecordDraftFix: Codable, Equatable, Sendable {
+  public let state: SaveRecordBodyLocationState
+  public let position: CapturePosition?
+  public let region: SaveRecordBodyLocationRegion?
+  public let atMs: Int64
 }
 
 /// A persisted window that can be returned to the foreground location tracker.
@@ -38,14 +38,16 @@ extension RecordStorage {
   /// Persists the tracker checkpoint for an extant draft or a saved pending item.
   @discardableResult
   public func checkpointLocation(itemID: UUID, window: FixWindow) throws -> RecordLocationWrite {
-    try access { store in
+    let active = activeWriteMeasurement
+    return try access { store in
       try store.write { db, _ in
-        guard let target = try store.fixTarget(db, item: itemID.recordKey) else {
-          return try store.unavailableFix(db, item: itemID.recordKey)
+        let item = itemID.recordKey
+        guard let target = try store.fixTarget(db, item: item, activeWrite: active) else {
+          return try store.unavailableFix(db, item: item, activeWrite: active)
         }
-        let previous = try store.fixWindow(db, item: itemID.recordKey)
-        try store.persistFixWindow(db, item: itemID.recordKey, window: window)
-        if let draft = target.draft, previous?.best != window.best {
+        let previous = try store.fixWindow(db, item: item)
+        try store.persistFixWindow(db, item: item, window: window)
+        if case .photo(let draft) = target, previous?.best != window.best {
           try store.writeDraftFix(db, draft: draft, fix: nil)
         }
         return .applied
@@ -80,7 +82,12 @@ extension RecordStorage {
   public func finishLocation(itemID: UUID, status: LocationStatus, atMs: Int64) throws
     -> RecordLocationWrite
   {
-    try access { try $0.finishLocation(item: itemID.recordKey, status: status, atMs: atMs) }
+    let active = activeWriteMeasurement
+    let (result, fix) = try access {
+      try $0.finishLocation(item: itemID.recordKey, status: status, atMs: atMs, activeWrite: active)
+    }
+    if active?.itemID == itemID, let fix { activeWriteMeasurement?.fix = fix }
+    return result
   }
 }
 
@@ -222,15 +229,16 @@ extension Region {
 }
 
 extension RecordStore {
-  struct FixTarget {
-    let atMs: Int64
-    let draft: RecordDraft?
-    let save: String?
-    let meal: String?
+  enum FixTarget {
+    case photo(RecordDraft)
+    case write(RecordWriteDraft?)
+    case saved(save: String, meal: String)
   }
 
   /// Finds only records that can still accept a measurement.
-  func fixTarget(_ db: Database, item: String) throws -> FixTarget? {
+  func fixTarget(_ db: Database, item: String, activeWrite: RecordWriteMeasurement? = nil) throws
+    -> FixTarget?
+  {
     if let row = try Row.fetchOne(
       db,
       sql: """
@@ -240,25 +248,45 @@ extension RecordStore {
     {
       let draft = try decodeDraft(row)
       guard draft.fix == nil else { return nil }
-      return .init(atMs: draft.capture.context.atMs, draft: draft, save: nil, meal: nil)
+      return .photo(draft)
     }
-    guard
-      let row = try Row.fetchOne(
-        db,
-        sql: """
-          SELECT i.at, i.save_id, m.meal_id FROM items i JOIN memberships m USING (account_id, item_id)
-          JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id AND l.op = i.save_id
-          WHERE i.account_id = ? AND i.item_id = ? AND l.state = 'pending'
-          AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
-          AND NOT EXISTS (SELECT 1 FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
-            AND x.op <> i.save_id)
-          """, arguments: [owner, item])
-    else { return nil }
-    return .init(atMs: row["at"], draft: nil, save: row["save_id"], meal: row["meal_id"])
+    if let draft = try writeDraftRow(db).flatMap({ try? StoredWriteDraft.read($0) }),
+      draft.payload.measurementItemID?.recordKey == item
+    {
+      return draft.payload.locationFix == nil ? .write(draft) : nil
+    }
+    if let row = try Row.fetchOne(
+      db,
+      sql: """
+        SELECT i.save_id, m.meal_id FROM items i JOIN memberships m USING (account_id, item_id)
+        JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id AND l.op = i.save_id
+        WHERE i.account_id = ? AND i.item_id = ? AND l.state = 'pending'
+        AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
+        AND NOT EXISTS (SELECT 1 FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
+          AND x.op <> i.save_id)
+        """, arguments: [owner, item])
+    {
+      return .saved(save: row["save_id"], meal: row["meal_id"])
+    }
+    if let activeWrite, activeWrite.itemID.recordKey == item, activeWrite.fix == nil,
+      try fixWindow(db, item: item) != nil,
+      try !hasRecordedWriteMeasurement(db, item: activeWrite.itemID)
+    {
+      return .write(nil)
+    }
+    return nil
   }
 
   /// Distinguishes an unpublished shutter from an item that ended or was removed.
-  func unavailableFix(_ db: Database, item: String) throws -> RecordLocationWrite {
+  func unavailableFix(_ db: Database, item: String, activeWrite: RecordWriteMeasurement?) throws
+    -> RecordLocationWrite
+  {
+    if activeWrite?.itemID.recordKey == item { return .ignored(.noLongerPending) }
+    if let draft = try writeDraftRow(db).flatMap({ try? StoredWriteDraft.read($0) }),
+      draft.payload.measurementItemID?.recordKey == item
+    {
+      return .ignored(.noLongerPending)
+    }
     let exists =
       try Bool.fetchOne(
         db,
@@ -348,26 +376,39 @@ extension RecordStore {
   }
 
   /// Finalizes a measurement and any automatic region in the same database write.
-  func finishLocation(item: String, status: LocationStatus, atMs: Int64) throws
-    -> RecordLocationWrite
-  {
+  func finishLocation(
+    item: String, status: LocationStatus, atMs: Int64, activeWrite: RecordWriteMeasurement?
+  ) throws -> (RecordLocationWrite, RecordDraftFix?) {
     try write { db, _ in
-      guard let target = try fixTarget(db, item: item) else {
-        return try unavailableFix(db, item: item)
+      guard let target = try fixTarget(db, item: item, activeWrite: activeWrite) else {
+        return (try unavailableFix(db, item: item, activeWrite: activeWrite), nil)
       }
       guard let fix = try terminalFix(db, item: item, status: status, atMs: atMs) else {
-        return .ignored(status == .pending ? .nonterminalState : .invalidMeasurement)
+        return (.ignored(status == .pending ? .nonterminalState : .invalidMeasurement), nil)
       }
-      if let draft = target.draft {
+      switch target {
+      case .photo(let draft):
         try writeDraftFix(db, draft: draft, fix: fix)
-      } else if let save = target.save, let meal = target.meal {
+      case .write(let draft):
+        if let draft {
+          var payload = draft.payload
+          payload.locationFix = fix
+          // A location callback must not supersede a revision held by the text editor.
+          try setWriteDraft(
+            db, payload: payload, revision: draft.revision, updatedAt: draft.updatedAt)
+        }
+      case .saved(let save, let meal):
         try insertLateFix(db, item: item, save: save, meal: meal, fix: fix)
       }
-      try db.execute(
-        sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
-        arguments: [owner, item])
-      return .applied
+      try deleteFixWindow(db, item: item)
+      return (.applied, fix)
     }
+  }
+
+  func deleteFixWindow(_ db: Database, item: String) throws {
+    try db.execute(
+      sql: "DELETE FROM pending_fixes WHERE account_id = ? AND item_id = ?",
+      arguments: [owner, item])
   }
 
   /// Advances only the location revision when a measurement changes.

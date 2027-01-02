@@ -1,8 +1,8 @@
 import HONOMECamera
 import HONOMEDesign
+import HONOMEStore
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// Owns the paper, keyboard guide and both typingFields fields for the life of the card.
 final class DishCardController: UIViewController, UIScrollViewDelegate, UITextViewDelegate {
@@ -71,8 +71,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var deferredReturn = false
   var historyDirection: DishTextEdit.History?
   var followingHistory = false
-  var draftWrite: Task<Void, Never>?
-  var pendingDraft: DishCardDraft?
+  let draftWrites = RecordDraftWriteQueue<DishCardDraft>()
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
   private var fadesTravel: Bool { appearance.reduced || (book && request.mealMemo != nil) }
@@ -736,7 +735,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let changed = hasChanges
     setFinishing(true)
     Task {
-      await draftWrite?.value
+      await draftWrites.flush()
       do {
         try await request.discard()
         close()
@@ -772,7 +771,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     setFinishing(true)
     Task { [self] in
-      await draftWrite?.value
+      await draftWrites.flush()
       switch await request.save(current, pressedAt) {
       case .saved:
         if request.itemGone, request.mealMemo == nil { completeFailure(.gone) } else { close() }
@@ -828,7 +827,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       settleHistoryAndName()
       reportDraft(force: true)
     }
-    await draftWrite?.value
+    await draftWrites.flush()
     await waitForPersistence()
   }
 
@@ -850,7 +849,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       settleHistoryAndName()
       let snapshot = currentDraft()
       setFinishing(true)
-      await draftWrite?.value
+      await draftWrites.flush()
       if let park = request.park, await !park(snapshot) {
         guard let retainUnwritten else {
           setFinishing(false)
@@ -882,7 +881,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     setFinishing(true)
     Task {
-      await draftWrite?.value
+      await draftWrites.flush()
       close()
     }
   }
@@ -975,10 +974,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       if let field, !field.isFirstResponder { field.becomeFirstResponder() }
       if field?.markedTextRange == nil { field?.selectedRanges = selection }
     }
-    let copy = {
-      UIPasteboard.general.setItems(
-        [[UTType.utf8PlainText.identifier: words]], options: [.localOnly: true])
-    }
     let discard: () -> Void = { [weak self] in self?.discardDraft() }
     switch problem {
     case .discard:
@@ -987,9 +982,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     case .failed:
       action(.dishFailedAgain, preferred: true) { [weak self] in self?.done() }
       if !words.isEmpty {
-        action(.dishFailedCopy) {
-          copy()
-          discard()
+        action(.dishFailedCopy) { [weak self] in
+          if RecordDraftClipboard.copy(words) { discard() } else { self?.showProblem(problem) }
         }
       }
       action(.dishFailedClose, .destructive, discard)
@@ -1009,15 +1003,14 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       }
       action(.dishGoneClose, .cancel, closeGone)
       if !words.isEmpty {
-        action(.dishGoneCopy, preferred: true) {
-          copy()
-          closeGone()
+        action(.dishGoneCopy, preferred: true) { [weak self] in
+          if RecordDraftClipboard.copy(words) { closeGone() } else { self?.showProblem(problem) }
         }
       }
     case .tooLong:
       action(.dishDiscardNo, .cancel, resume)
       action(.dishCopyAll, preferred: true) {
-        copy()
+        _ = RecordDraftClipboard.copy(words)
         resume()
       }
     }

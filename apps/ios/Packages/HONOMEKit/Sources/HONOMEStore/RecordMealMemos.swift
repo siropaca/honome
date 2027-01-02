@@ -71,19 +71,15 @@ public struct RecordCardDraftCandidate: Equatable, Sendable {
   public let revision: Int64
 }
 
-private struct StoredMealMemoDraft: Codable {
-  var version = 1
-  let payload: RecordMealMemoDraftPayload
+private typealias StoredMealMemoDraft = StoredRecordDraft<RecordMealMemoDraftPayload>
 
+extension StoredRecordDraft where Payload == RecordMealMemoDraftPayload {
   static func read(_ row: Row) throws -> RecordMealMemoDraft {
-    do {
-      let stored = try JSONDecoder().decode(Self.self, from: row["payload"])
-      guard stored.version == 1, stored.payload.start.mealID.recordKey == (row["meal_id"] as String)
-      else { throw RecordEditError.unreadableDraft }
-      return .init(payload: stored.payload, updatedAt: row["updated_at"], revision: row["revision"])
-    } catch {
+    let payload = try readPayload(row)
+    guard payload.start.mealID.recordKey == (row["meal_id"] as String) else {
       throw RecordEditError.unreadableDraft
     }
+    return .init(payload: payload, updatedAt: row["updated_at"], revision: row["revision"])
   }
 
   static func status(_ row: Row) -> RecordMealMemoDraftRead {
@@ -92,27 +88,48 @@ private struct StoredMealMemoDraft: Codable {
   }
 }
 
+public enum RecordInputDraftCandidate: Equatable, Sendable {
+  case card(RecordCardDraftCandidate)
+  case write(revision: Int64)
+}
+
 extension RecordStorage {
-  /// The shared recovery order for both cards. Unreadable rows remain available for manual recovery.
+  /// The card-only presentation still uses the common recovery order.
   public func cardDraftRecoveryOrder() throws -> [RecordCardDraftCandidate] {
+    try recordDraftRecoveryOrder().compactMap {
+      guard case .card(let candidate) = $0 else { return nil }
+      return candidate
+    }
+  }
+
+  /// Call after photography recovery. An unreadable writing slot can still be opened for its notice.
+  public func recordDraftRecoveryOrder() throws -> [RecordInputDraftCandidate] {
     try readRecordRows { db, owner in
       try Row.fetchAll(
         db,
         sql: """
           SELECT 0 AS kind, item_id, meal_id, revision, updated_at, payload FROM edit_drafts
-          WHERE account_id = ? AND payload IS NOT NULL
+          WHERE account_id = :owner AND payload IS NOT NULL
           UNION ALL
           SELECT 1, NULL, meal_id, revision, updated_at, payload FROM meal_memo_drafts
-          WHERE account_id = ? AND payload IS NOT NULL
+          WHERE account_id = :owner AND payload IS NOT NULL
+          UNION ALL
+          SELECT 2, NULL, NULL, revision, updated_at, NULL FROM write_drafts
+          WHERE account_id = :owner AND payload IS NOT NULL
           ORDER BY updated_at DESC, kind, item_id, meal_id
-          """, arguments: [owner, owner]
+          """, arguments: ["owner": owner]
       ).compactMap { row in
-        if (row["kind"] as Int) == 0 {
+        switch row["kind"] as Int {
+        case 0:
           guard let draft = try? StoredItemEditDraft.read(row) else { return nil }
-          return .init(target: .item(draft.payload.start.itemID), revision: draft.revision)
+          return .card(.init(target: .item(draft.payload.start.itemID), revision: draft.revision))
+        case 1:
+          guard let draft = try? StoredMealMemoDraft.read(row) else { return nil }
+          return .card(
+            .init(target: .mealMemo(draft.payload.start.mealID), revision: draft.revision))
+        default:
+          return .write(revision: row["revision"])
         }
-        guard let draft = try? StoredMealMemoDraft.read(row) else { return nil }
-        return .init(target: .mealMemo(draft.payload.start.mealID), revision: draft.revision)
       }
     }
   }
@@ -198,7 +215,9 @@ extension RecordStorage {
         if !payload.hasEdits, (row?["payload"] as Data?) == nil { return expectedRevision }
         let raw =
           payload.hasEdits ? try JSONEncoder().encode(StoredMealMemoDraft(payload: payload)) : nil
-        try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: updatedAt, payload: raw)
+        try store.setMealMemoDraft(
+          db, meal: meal, revision: next, atMs: store.nextDraftUpdate(db, atMs: updatedAt),
+          payload: raw)
         return next
       }
     }
@@ -219,7 +238,8 @@ extension RecordStorage {
             throw RecordMemoError.mealAvailabilityChanged
           }
         }
-        try store.setMealMemoDraft(db, meal: meal, revision: next, atMs: atMs, payload: nil)
+        try store.setMealMemoDraft(
+          db, meal: meal, revision: next, atMs: store.nextDraftUpdate(db, atMs: atMs), payload: nil)
       }
     }
   }
@@ -327,26 +347,22 @@ extension RecordStore {
   func nextMealMemoRevision(
     _ row: Row?, expected: Int64, allowUnreadable: Bool = false
   ) throws -> Int64 {
-    let current: Int64 = row?["revision"] ?? 0
-    guard current == expected else { throw RecordEditError.staleDraftRevision }
+    let current = try checkedDraftRevision(row, expected: expected)
     if !allowUnreadable, let row, (row["payload"] as Data?) != nil {
       _ = try StoredMealMemoDraft.read(row)
     }
-    guard current < Int64.max else { throw RecordEditError.invalidEdit }
-    return current + 1
+    return try nextDraftCounter(current)
   }
 
   func setMealMemoDraft(
     _ db: Database, meal: String, revision: Int64, atMs: Int64, payload: Data?
   ) throws {
-    let previous: Int64? = try mealMemoDraftRow(db, meal: meal)?["updated_at"]
-    let order = previous.map { max($0 == .max ? $0 : $0 + 1, atMs) } ?? atMs
     try db.execute(
       sql: """
         INSERT INTO meal_memo_drafts VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (account_id, meal_id) DO UPDATE SET revision = excluded.revision,
           updated_at = excluded.updated_at, payload = excluded.payload
-        """, arguments: [owner, meal, revision, order, payload])
+        """, arguments: [owner, meal, revision, atMs, payload])
   }
 
   func writeMealMemo(

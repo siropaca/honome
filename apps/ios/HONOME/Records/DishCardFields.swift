@@ -295,15 +295,7 @@ extension DishCardController {
       lastReported.hasEdits(comparedTo: original) != draft.hasEdits(comparedTo: original)
     lastReported = draft
     if fillChanged { refreshButtons() }
-    pendingDraft = draft
-    guard draftWrite == nil else { return }
-    draftWrite = Task {
-      while let snapshot = pendingDraft {
-        pendingDraft = nil
-        await request.draftChanged(snapshot)
-      }
-      draftWrite = nil
-    }
+    draftWrites.submit(draft, write: request.draftChanged)
   }
 
   /// Completes a grouped undo or redo before applying the name's line rules.

@@ -30,5 +30,9 @@
   {
     "name": "v8",
     "sha256": "946808947a06ab2ed531a43fdd612a25e8f3bb5d21d972c46a0270fc82839d6b"
+  },
+  {
+    "name": "v9",
+    "sha256": "dd9084fd49a4db4e62e58f2dd5d998ec1b6d79045959b4433a5053753e694b0e"
   }
 ]

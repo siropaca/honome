@@ -196,7 +196,7 @@ final class RecordWindowFlows {
       acknowledgingDamage = nil
       recoveryRequest = UUID()
       recovery = Task {
-        let scanned = try await storage.recoverOnLaunch()
+        let scanned = try await storage.recoverDraftsForPresentation()
         let damaged =
           (try? await storage.unnotifiedDamagedDraftPhotos(scanned.damagedPhotoIDs)) ?? []
         return RecoveryRead(drafts: scanned.drafts, damaged: damaged)

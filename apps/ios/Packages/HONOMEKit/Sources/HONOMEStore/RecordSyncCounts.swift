@@ -153,6 +153,7 @@ extension RecordStore {
           AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = d.account_id AND r.item_id = d.item_id))
           OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = :owner AND payload IS NOT NULL)
           OR EXISTS (SELECT 1 FROM meal_memo_drafts WHERE account_id = :owner AND payload IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM write_drafts WHERE account_id = :owner AND payload IS NOT NULL)
         """, arguments: ["owner": owner]) == true
   }
 

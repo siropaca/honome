@@ -61,11 +61,12 @@ struct RecordV8MigrationTests: RecordReviewFixture {
         sql: """
           DROP VIEW record_meal_items;
           DROP VIEW record_memberships;
+          DROP TABLE write_drafts;
           DROP TABLE arranged_items;
           DROP TABLE arrangements;
           ALTER TABLE item_edits DROP COLUMN pair_op;
           UPDATE sync_state SET decoder_version = 3;
-          DELETE FROM grdb_migrations WHERE identifier = 'v8';
+          DELETE FROM grdb_migrations WHERE identifier IN ('v8', 'v9');
           """)
     }
     let before = try retainedRows(queue)
@@ -83,7 +84,8 @@ struct RecordV8MigrationTests: RecordReviewFixture {
       try await upgraded.queue.read { db throws in
         #expect(
           try String.fetchOne(
-            db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid DESC LIMIT 1") == "v8")
+            db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid DESC LIMIT 1")
+            == SQLiteAccountDatabase.migrations.last)
         #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM arrangements") == 0)
         #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM arranged_items") == 0)
         #expect(try Int.fetchOne(db, sql: "SELECT count(pair_op) FROM item_edits") == 0)

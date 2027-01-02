@@ -61,6 +61,8 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     expected["meal_questions"] = []
     expected["arrangements"] = []
     expected["arranged_items"] = []
+    expected["grdb_migrations"]?.append([.int64(9), .string("v9")])
+    expected["write_drafts"] = []
     try afterFailure.close()
 
     for _ in 0..<2 {
@@ -186,10 +188,11 @@ struct RecordV4MigrationTests: RecordReviewFixture {
           ALTER TABLE drafts DROP COLUMN notified_at;
           DROP VIEW record_meal_items;
           DROP VIEW record_memberships;
+          DROP TABLE write_drafts;
           DROP TABLE arranged_items;
           DROP TABLE arrangements;
           ALTER TABLE item_edits DROP COLUMN pair_op;
-          DELETE FROM grdb_migrations WHERE identifier IN ('v7', 'v8')
+          DELETE FROM grdb_migrations WHERE identifier IN ('v7', 'v8', 'v9')
           """)
     }
     var expected = try contents(queue)
@@ -197,6 +200,8 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     expected["grdb_migrations"]?.append([.int64(8), .string("v8")])
     expected["arrangements"] = []
     expected["arranged_items"] = []
+    expected["grdb_migrations"]?.append([.int64(9), .string("v9")])
+    expected["write_drafts"] = []
     try queue.close()
 
     guard case .ready(let database) = try files.openExisting(),

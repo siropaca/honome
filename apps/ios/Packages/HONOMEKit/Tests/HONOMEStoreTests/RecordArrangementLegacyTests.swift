@@ -93,11 +93,12 @@ struct RecordArrangementLegacyTests: RecordReviewFixture {
         sql: """
           DROP VIEW record_meal_items;
           DROP VIEW record_memberships;
+          DROP TABLE write_drafts;
           DROP TABLE arranged_items;
           DROP TABLE arrangements;
           ALTER TABLE item_edits DROP COLUMN pair_op;
           UPDATE sync_state SET decoder_version = 3;
-          DELETE FROM grdb_migrations WHERE identifier = 'v8';
+          DELETE FROM grdb_migrations WHERE identifier IN ('v8', 'v9');
           """)
     }
     try database.queue.close()

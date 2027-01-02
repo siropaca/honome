@@ -144,7 +144,8 @@ final class RecordFlow {
     before: @escaping @MainActor (Operation) async throws -> Void = { _ in }
   ) {
     self.band = band
-    self.recoverDrafts = recoverDrafts ?? { try await band.storage.recoverOnLaunch().drafts }
+    self.recoverDrafts =
+      recoverDrafts ?? { try await band.storage.recoverDraftsForPresentation().drafts }
     self.resolver = resolver
     self.fixed = fixed
     self.rollFlow = RecordRollFlow(

@@ -602,6 +602,10 @@ extension RecordStore {
       default: break
       }
     }
+    if let row = try writeDraftRow(db), (row["payload"] as Data?) != nil {
+      guard let draft = try? StoredWriteDraft.read(row) else { return }
+      draftShops.formUnion(draft.payload.shopReferences)
+    }
     let draftKeys = String(decoding: try JSONEncoder().encode(draftShops.sorted()), as: UTF8.self)
     let redacted = try String.fetchAll(
       db,
