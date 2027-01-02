@@ -40,12 +40,12 @@ final class RecordWriteScreenTests: XCTestCase {
       let name = openWriter(in: app)
       name.typeText("Toast")
       tap(app.buttons["write.save"])
-      tap(app.alerts.buttons[action])
+      tap(app.alerts.buttons[action].firstMatch)
 
       let failure = app.alerts.firstMatch
       XCTAssertTrue(
         waitFor { failure.exists && failure.label == String(localized: .dishDiscardFailed) })
-      tap(failure.buttons["record.words.keepDraft"])
+      tap(failure.buttons["record.words.keepDraft"].firstMatch)
       XCTAssertTrue(name.waitForNonExistence(timeout: 8))
       XCTAssertTrue(waitFor { app.buttons["record.add"].isHittable && !failure.exists })
       XCTAssertEqual(openWriter(in: app).value as? String, "Toast")

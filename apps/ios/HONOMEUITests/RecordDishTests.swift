@@ -81,7 +81,7 @@ final class RecordDishTests: XCTestCase {
     edit(app)
     type("background fixture", into: name(app))
     app.buttons["record.dish.cancel"].tap()
-    let keep = app.alerts.buttons[String(localized: .dishDiscardNo)]
+    let keep = app.alerts.buttons[String(localized: .dishDiscardNo)].firstMatch
     XCTAssertTrue(keep.waitForExistence(timeout: 5))
     returnFromBackground(app)
     XCTAssertTrue(keep.waitForExistence(timeout: 8))
@@ -320,12 +320,12 @@ final class RecordDishTests: XCTestCase {
     let alert = app.alerts.firstMatch
     cancel.tap()
     XCTAssertTrue(alert.buttons[String(localized: .dishDiscardNo)].waitForExistence(timeout: 6))
-    alert.buttons[String(localized: .dishDiscardNo)].tap()
+    alert.buttons[String(localized: .dishDiscardNo)].firstMatch.tap()
     XCTAssertEqual(name(app).value as? String, "discard fixture")
     XCTAssertEqual(memo.value as? String, "memo fixture")
     cancel.tap()
     XCTAssertTrue(alert.buttons[String(localized: .dishDiscardYes)].waitForExistence(timeout: 6))
-    alert.buttons[String(localized: .dishDiscardYes)].tap()
+    alert.buttons[String(localized: .dishDiscardYes)].firstMatch.tap()
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 8))
     expectName(String(localized: .dishUnnamed), in: app)
     XCTAssertTrue(

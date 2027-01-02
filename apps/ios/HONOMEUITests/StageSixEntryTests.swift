@@ -59,7 +59,7 @@ final class StageSixEntryTests: XCTestCase {
     XCTAssertTrue(
       alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", photos)).firstMatch
         .exists)
-    alert.buttons[String(localized: .mealRemoveNo)].tap()
+    alert.buttons[String(localized: .mealRemoveNo)].firstMatch.tap()
     XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
     XCTAssertTrue(app.scrollViews["days.review.scroll"].exists)
   }

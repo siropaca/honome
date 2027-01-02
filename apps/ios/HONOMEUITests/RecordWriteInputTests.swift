@@ -80,7 +80,7 @@ final class RecordWriteInputTests: XCTestCase {
     let notice = app.alerts.firstMatch
     XCTAssertTrue(notice.waitForExistence(timeout: 12))
     XCTAssertEqual(notice.label, String(localized: .dishTextTooLong))
-    let copy = notice.buttons["record.words.copyAll"]
+    let copy = notice.buttons["record.words.copyAll"].firstMatch
     XCTAssertTrue(copy.exists)
     copy.tap()
     XCTAssertTrue(notice.waitForNonExistence(timeout: 8))

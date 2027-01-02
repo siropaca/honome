@@ -52,20 +52,20 @@ final class DishPatternTests: XCTestCase {
     let resume = String(localized: .dishDiscardNo)
     let close = String(localized: .dishDiscardFailedClose)
     XCTAssertTrue(alert.buttons[discard].waitForExistence(timeout: 8))
-    alert.buttons[discard].tap()
+    alert.buttons[discard].firstMatch.tap()
     guard alert.buttons[close].waitForExistence(timeout: 4) else {
       return XCTFail("The discard failure must offer a way to close")
     }
     XCTAssertTrue(alert.staticTexts["次にアプリを開いたとき、書きかけがもう一度出ます。"].exists)
-    alert.buttons[resume].tap()
+    alert.buttons[resume].firstMatch.tap()
     XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
     let cancel = app.buttons["record.dish.cancel"]
     XCTAssertTrue(cancel.waitForExistence(timeout: 4))
     cancel.tap()
     XCTAssertTrue(alert.buttons[discard].waitForExistence(timeout: 4))
-    alert.buttons[discard].tap()
+    alert.buttons[discard].firstMatch.tap()
     XCTAssertTrue(alert.buttons[close].waitForExistence(timeout: 4))
-    alert.buttons[close].tap()
+    alert.buttons[close].firstMatch.tap()
     XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
   }
 

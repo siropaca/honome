@@ -1135,7 +1135,7 @@ final class RecordScreenTests: XCTestCase {
       let alert = app.alerts[String(localized: .dishGone)]
       XCTAssertTrue(alert.waitForExistence(timeout: 15))
       XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
-      alert.buttons[String(localized: .dishGoneClose)].tap()
+      alert.buttons[String(localized: .dishGoneClose)].firstMatch.tap()
       XCTAssertTrue(field.waitForNonExistence(timeout: 8))
       XCTAssertTrue(app.buttons["record.meal.open"].waitForNonExistence(timeout: 8))
     }
@@ -1180,7 +1180,7 @@ final class RecordScreenTests: XCTestCase {
       XCTAssertTrue(alert.waitForExistence(timeout: 18))
       XCTAssertTrue(alert.buttons[String(localized: .dishGoneCopy)].exists)
       XCTAssertEqual(input.value as? String, "uncommitted meal memo")
-      alert.buttons[String(localized: .dishGoneClose)].tap()
+      alert.buttons[String(localized: .dishGoneClose)].firstMatch.tap()
       XCTAssertTrue(input.waitForNonExistence(timeout: 8))
     }
 

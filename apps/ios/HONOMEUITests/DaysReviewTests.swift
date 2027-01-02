@@ -19,7 +19,7 @@ final class DaysReviewTests: XCTestCase {
     app.buttons["record.dish.cancel"].tap()
     let alert = app.alerts.firstMatch
     XCTAssertTrue(alert.waitForExistence(timeout: 30))
-    alert.buttons[String(localized: .dishDiscardYes)].tap()
+    alert.buttons[String(localized: .dishDiscardYes)].firstMatch.tap()
     XCTAssertTrue(input.waitForNonExistence(timeout: 30))
     XCTAssertTrue(memo.exists)
     // The heading stays where it was when the screen over it closes.
