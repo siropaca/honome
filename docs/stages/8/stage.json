@@ -126,13 +126,1190 @@
     "requests": []
   },
   "mock": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
-    "checked": "",
-    "checkedCommit": "",
-    "commit": "",
-    "groups": [],
-    "asks": [],
+    "checked": "2027-01-02",
+    "checkedCommit": "24e90a3",
+    "commit": "24e90a3",
+    "groups": [
+      {
+        "title": "今日の1枚を記録する",
+        "shots": [
+          {
+            "id": "pick-one-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-one-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-one-library",
+            "caption": "3. iPhone の写真から1枚選び、右上の ✓ を押す",
+            "path": "/pick/library-one",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-one",
+            "caption": "4. 写真の右の欄を押して、名前を入れる",
+            "path": "/pick/one",
+            "tap": ["pick-name"]
+          },
+          {
+            "id": "pick-one-named",
+            "caption": "5. 「保存」を押す。名前がなくても保存できる",
+            "path": "/pick/one-named",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-one-after",
+            "caption": "6. 日々に戻り、写真を撮った日に並ぶ",
+            "path": "/days/pick-one-after"
+          }
+        ]
+      },
+      {
+        "title": "旅行の写真をまとめて記録する",
+        "shots": [
+          {
+            "id": "pick-trip-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-trip-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-trip-library",
+            "caption": "3. 2日分の写真を選び、右上の ✓ を押す",
+            "path": "/pick/library-many",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-trip",
+            "caption": "4. 食事ごとに分かれて並ぶ。名前の欄を押す",
+            "path": "/pick/trip",
+            "tap": ["pick-name"]
+          },
+          {
+            "id": "pick-trip-writing",
+            "caption": "5. 名前を入れる。右下のキーで次の品へ",
+            "path": "/pick/trip-writing"
+          },
+          {
+            "id": "pick-trip-scrolled",
+            "caption": "6. 下へスクロールし、「保存」を押す",
+            "path": "/pick/trip-night",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-trip-after",
+            "caption": "7. 日々に戻り、撮った日の食事として並ぶ",
+            "path": "/days/pick-trip-after"
+          }
+        ]
+      },
+      {
+        "title": "分かれ方を直す (1つの食事を分ける)",
+        "shots": [
+          {
+            "id": "pick-split-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-split-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-split-library",
+            "caption": "3. 2日分の写真を選び、右上の ✓ を押す",
+            "path": "/pick/library-many",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-split-page",
+            "caption": "4. 昼食の下の「品をまとめる・分ける」を押す",
+            "path": "/pick/trip-lunch",
+            "tap": ["pick-arrange"]
+          },
+          {
+            "id": "pick-split-chosen",
+            "caption": "5. カフェの2枚を選び「新しい食事に分ける」を押す",
+            "path": "/pick/split-chosen",
+            "tap": ["arrange-split"]
+          },
+          {
+            "id": "pick-split-ask",
+            "caption": "6. 確かめに「分ける」と答える",
+            "path": "/pick/split-ask",
+            "tap": ["alert-yes"]
+          },
+          {
+            "id": "pick-split-done",
+            "caption": "7. 2枚が別の食事になり、上で知らせる",
+            "path": "/pick/split-done"
+          },
+          {
+            "id": "pick-split-settled",
+            "caption": "8. 知らせが消える。見ている所は変わらない",
+            "path": "/pick/split-settled"
+          }
+        ]
+      },
+      {
+        "title": "分かれ方を直す (前の食事とまとめる)",
+        "shots": [
+          {
+            "id": "pick-merge-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-merge-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-merge-library",
+            "caption": "3. 2日分の写真を選び、右上の ✓ を押す",
+            "path": "/pick/library-many",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-merge-page",
+            "caption": "4. 夜の「品をまとめる・分ける」を押す",
+            "path": "/pick/trip-night",
+            "tap": ["pick-arrange"]
+          },
+          {
+            "id": "pick-merge",
+            "caption": "5. 前の食事の「まとめる」を押す",
+            "path": "/pick/merge",
+            "tap": ["arrange-merge"]
+          },
+          {
+            "id": "pick-merge-ask",
+            "caption": "6. 確かめに「まとめる」と答える",
+            "path": "/pick/merge-ask",
+            "tap": ["alert-yes"]
+          },
+          {
+            "id": "pick-merge-done",
+            "caption": "7. 1つの食事になり、上で知らせる",
+            "path": "/pick/merge-done"
+          }
+        ]
+      },
+      {
+        "title": "写真を大きく開いて、名前を入れる",
+        "shots": [
+          {
+            "id": "pick-large-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-large-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-large-library",
+            "caption": "3. 2日分の写真を選び、右上の ✓ を押す",
+            "path": "/pick/library-many",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-large-page",
+            "caption": "4. 品の写真を押す",
+            "path": "/pick/trip",
+            "tap": ["pick-photo"]
+          },
+          {
+            "id": "pick-large",
+            "caption": "5. 大きく開く。下の欄を押す",
+            "path": "/pick/large",
+            "tap": ["viewer-name"]
+          },
+          {
+            "id": "pick-large-writing",
+            "caption": "6. 写真を見ながら名前を入れる",
+            "path": "/pick/large-writing"
+          },
+          {
+            "id": "pick-large-named",
+            "caption": "7. 「次へ」を押すか、左へ払う",
+            "path": "/pick/large-named",
+            "tap": ["viewer-next"]
+          },
+          {
+            "id": "pick-large-next",
+            "caption": "8. 次の品が開く。もう一度「次へ」を押す",
+            "path": "/pick/large-next",
+            "tap": ["viewer-next"]
+          },
+          {
+            "id": "pick-large-meal",
+            "caption": "9. 次の食事の品。上の食事も替わる。× を押す",
+            "path": "/pick/large-meal",
+            "tap": ["viewer-close"]
+          },
+          {
+            "id": "pick-large-after",
+            "caption": "10. ページに戻り、入れた名前が並ぶ",
+            "path": "/pick/large-after"
+          },
+          {
+            "id": "pick-large-last",
+            "caption": "最後の品では「次へ」が「閉じる」になる",
+            "path": "/pick/large-last"
+          },
+          {
+            "id": "pick-large-joined",
+            "caption": "まとめた品は、2枚目も開ける。名前は1つ",
+            "path": "/pick/large-joined"
+          }
+        ]
+      },
+      {
+        "title": "選んだ写真を外す、戻す",
+        "shots": [
+          {
+            "id": "pick-left-out-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-left-out-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-left-out-library",
+            "caption": "3. 2日分の写真を選び、右上の ✓ を押す",
+            "path": "/pick/library-many",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-left-out-menu-dish",
+            "caption": "4. 品の「…」を押し、「外す」を押す",
+            "path": "/pick/left-out-menu",
+            "tap": ["menu-leave-out"]
+          },
+          {
+            "id": "pick-left-out",
+            "caption": "5. 低い行に縮む。「戻す」を押す",
+            "path": "/pick/left-out",
+            "tap": ["pick-put-back"]
+          },
+          {
+            "id": "pick-left-out-back",
+            "caption": "6. 元の品に戻る",
+            "path": "/pick/trip"
+          }
+        ]
+      },
+      {
+        "title": "写真を選び直す",
+        "shots": [
+          {
+            "id": "pick-again-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-again-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-again-first",
+            "caption": "3. 写真を2枚選び、右上の ✓ を押す",
+            "path": "/pick/library-again",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-again-page",
+            "caption": "4. 名前を書いたページで「再選択」を押す",
+            "path": "/pick/again-page",
+            "tap": ["pick-again"]
+          },
+          {
+            "id": "pick-again-library",
+            "caption": "5. 前の2枚が選ばれたまま開く。1枚足す",
+            "path": "/pick/library-again",
+            "tap": ["picker-photo"]
+          },
+          {
+            "id": "pick-again-library-more",
+            "caption": "6. 3枚になる。右上の ✓ を押す",
+            "path": "/pick/library-again-more",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-again-after",
+            "caption": "7. 書いた名前は残り、足した写真が並ぶ",
+            "path": "/pick/again-after"
+          }
+        ]
+      },
+      {
+        "title": "iCloud の写真が読み込めない",
+        "shots": [
+          {
+            "id": "pick-cloud-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-cloud-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-cloud-library",
+            "caption": "3. 写真を5枚選び、右上の ✓ を押す",
+            "path": "/pick/library-cloud",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-cloud-loading",
+            "caption": "4. 読めた写真から並び、残りは下で待つ",
+            "path": "/pick/loading"
+          },
+          {
+            "id": "pick-cloud-unread",
+            "caption": "5. 4枚目と5枚目が読めない。「保存」を押す",
+            "path": "/pick/unread",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-cloud-ask",
+            "caption": "6. 確かめに「外して保存」と答える",
+            "path": "/pick/unread-ask",
+            "tap": ["alert-yes"]
+          },
+          {
+            "id": "pick-cloud-after",
+            "caption": "7. 日々に戻り、読めた3枚が並ぶ",
+            "path": "/days/pick-unread-after"
+          },
+          {
+            "id": "pick-cloud-loading-ask",
+            "caption": "4 で「保存」を押すと、外すかを確かめる",
+            "path": "/pick/loading-ask"
+          },
+          {
+            "id": "pick-trip-unread",
+            "caption": "写真が多いと、読めない数を下で知らせる",
+            "path": "/pick/trip-unread",
+            "tap": ["pick-see-unread"]
+          },
+          {
+            "id": "pick-unread-all",
+            "caption": "全部読めないときは「保存」を押せない",
+            "path": "/pick/unread-all"
+          }
+        ]
+      },
+      {
+        "title": "撮った日や場所が分からない写真",
+        "shots": [
+          {
+            "id": "pick-undated-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-from-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-undated-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-undated-library",
+            "caption": "3. 写真を2枚選び、右上の ✓ を押す",
+            "path": "/pick/library-undated",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-undated",
+            "caption": "4. 日が不明なら今日に入る。「保存」を押す",
+            "path": "/pick/undated",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-undated-after",
+            "caption": "5. 日々に戻り、どちらも場所なしで並ぶ",
+            "path": "/days/pick-undated-after"
+          }
+        ]
+      },
+      {
+        "title": "もう記録している写真と、よく似た写真",
+        "shots": [
+          {
+            "id": "pick-similar-days",
+            "caption": "1. 日々で、帯の ＋ を押す",
+            "path": "/days/pick-evening-days",
+            "tap": ["strip-add"]
+          },
+          {
+            "id": "pick-similar-menu",
+            "caption": "2. メニューの「写真を選択」を押す",
+            "path": "/days/pick-evening-menu",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-similar-library",
+            "caption": "3. 昨日の写真を4枚選び、右上の ✓ を押す",
+            "path": "/pick/library-similar",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-similar",
+            "caption": "4. 昨日の食事に足す。「まとめる」を押す",
+            "path": "/pick/similar",
+            "tap": ["pick-join"]
+          },
+          {
+            "id": "pick-similar-ask",
+            "caption": "5. 確かめに「1品にする」と答える",
+            "path": "/pick/similar-ask",
+            "tap": ["alert-yes"]
+          },
+          {
+            "id": "pick-similar-joined",
+            "caption": "6. 1品になる。上の「記録を見る」を押す",
+            "path": "/pick/similar-joined",
+            "tap": ["pick-show-record"]
+          },
+          {
+            "id": "pick-similar-record",
+            "caption": "7. 記録した食事が開く。戻ると書きかけのまま",
+            "path": "/days/pick-evening-detail"
+          },
+          {
+            "id": "pick-similar-menu-dish",
+            "caption": "6 で「…」を押すと、別々の品に戻せる",
+            "path": "/pick/similar-menu"
+          },
+          {
+            "id": "pick-recorded-all",
+            "caption": "全部記録していると「保存」を押せない",
+            "path": "/pick/recorded-all"
+          }
+        ]
+      },
+      {
+        "title": "前の食事に写真を足す (食事の「…」から)",
+        "shots": [
+          {
+            "id": "pick-evening-days",
+            "caption": "1. 日々で、昨日の夜の食事を押す",
+            "path": "/days/pick-evening-days",
+            "tap": ["day-photo-pick-evening-1"]
+          },
+          {
+            "id": "pick-evening-detail",
+            "caption": "2. 食事の「…」を押す",
+            "path": "/days/pick-evening-detail",
+            "tap": ["meal-more"]
+          },
+          {
+            "id": "pick-evening-add",
+            "caption": "3. 「品を足す」の「写真を選択」を押す",
+            "path": "/days/pick-evening-add",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-evening-library",
+            "caption": "4. 写真を2枚選び、右上の ✓ を押す",
+            "path": "/pick/library-evening",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-evening-page",
+            "caption": "5. 2枚ともその食事に入る。「保存」を押す",
+            "path": "/pick/add-evening",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-evening-added",
+            "caption": "6. 食事に戻り、足した品の所が見える",
+            "path": "/days/pick-evening-added"
+          }
+        ]
+      },
+      {
+        "title": "前の食事に写真を足す (帯の前の食事から)",
+        "shots": [
+          {
+            "id": "pick-lunch-strip",
+            "caption": "1. 日々で、帯の前の食事を押す",
+            "path": "/days/pick-lunch-strip",
+            "tap": ["strip"]
+          },
+          {
+            "id": "pick-lunch-sheet",
+            "caption": "2. シートの下の「品を足す」を押す",
+            "path": "/days/pick-lunch-sheet",
+            "tap": ["sheet-add"]
+          },
+          {
+            "id": "pick-lunch-add",
+            "caption": "3. 「写真を選択」を押す",
+            "path": "/days/pick-lunch-add",
+            "tap": ["menu-pick"]
+          },
+          {
+            "id": "pick-lunch-library",
+            "caption": "4. 写真を1枚選び、右上の ✓ を押す",
+            "path": "/pick/library-lunch",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-lunch-page",
+            "caption": "5. その食事に入る。「保存」を押す",
+            "path": "/pick/add-lunch",
+            "tap": ["pick-save"]
+          },
+          {
+            "id": "pick-lunch-added",
+            "caption": "6. 食事が開き、足した品の所が見える",
+            "path": "/days/pick-lunch-added"
+          }
+        ]
+      },
+      {
+        "title": "名前だけの品に、あとから写真を付ける",
+        "shots": [
+          {
+            "id": "pick-card-days",
+            "caption": "1. 日々で、名前だけの品を押す",
+            "path": "/days/pick-card-days",
+            "tap": ["day-photo-pick-tavern-2"]
+          },
+          {
+            "id": "pick-card-detail",
+            "caption": "2. 品の「…」を押す",
+            "path": "/days/pick-card-detail",
+            "tap": ["dish-more"]
+          },
+          {
+            "id": "pick-card-menu",
+            "caption": "3. 「編集する」を押す",
+            "path": "/days/pick-card-menu",
+            "tap": ["menu-edit"]
+          },
+          {
+            "id": "pick-card",
+            "caption": "4. 名前の上の「写真を選択」を押す",
+            "path": "/days/pick-card",
+            "tap": ["card-choose-photo"]
+          },
+          {
+            "id": "pick-card-library",
+            "caption": "5. 写真を1枚選び、右上の ✓ を押す",
+            "path": "/pick/library-card",
+            "tap": ["picker-done"]
+          },
+          {
+            "id": "pick-card-picked",
+            "caption": "6. 写真が入る。右上の ✓ で決める",
+            "path": "/days/pick-card-picked",
+            "tap": ["card-done"]
+          },
+          {
+            "id": "pick-card-after",
+            "caption": "7. 品に写真が付く。このあとは替えられない",
+            "path": "/days/pick-card-after"
+          },
+          {
+            "id": "pick-card-discard",
+            "caption": "6 で × を押すと、破棄するかを確かめる",
+            "path": "/days/pick-card-discard"
+          }
+        ]
+      },
+      {
+        "title": "書きかけと、長い名前",
+        "shots": [
+          {
+            "id": "pick-resume",
+            "caption": "途中で終わっても、開き直すとここに戻る",
+            "path": "/pick/large-after"
+          },
+          {
+            "id": "pick-long",
+            "caption": "長い店の名前と、長い品の名前",
+            "path": "/pick/long"
+          }
+        ]
+      },
+      {
+        "title": "見比べ1: 同じ日の食事が並ぶときの時刻",
+        "shots": [
+          {
+            "id": "pick-compare-time-a",
+            "caption": "a 時刻を出さない",
+            "path": "/pick/trip-night"
+          },
+          {
+            "id": "pick-compare-time-b",
+            "caption": "b 場所の横に、始まりの時刻を出す (推し)",
+            "path": "/pick/trip-times"
+          },
+          {
+            "id": "pick-compare-time-b-one",
+            "caption": "b は、写真が1枚のときも出す",
+            "path": "/pick/one-times"
+          }
+        ]
+      },
+      {
+        "title": "見比べ2: 「品をまとめる・分ける」の開き方",
+        "shots": [
+          {
+            "id": "pick-compare-arrange-a",
+            "caption": "a 食事の終わりの右を押して開く",
+            "path": "/pick/trip-night",
+            "tap": ["pick-arrange"]
+          },
+          {
+            "id": "pick-compare-arrange-b",
+            "caption": "b ▾ の付いた上の真ん中を押して開く",
+            "path": "/pick/trip-title-menu",
+            "tap": ["pick-title"]
+          }
+        ]
+      },
+      {
+        "title": "見え方",
+        "shots": [
+          {
+            "id": "pick-one--dark",
+            "caption": "写真が1枚のとき",
+            "theme": "dark",
+            "path": "/pick/one?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-trip--dark",
+            "caption": "旅行の写真",
+            "theme": "dark",
+            "path": "/pick/trip?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-trip-writing--dark",
+            "caption": "名前を入れている間",
+            "theme": "dark",
+            "path": "/pick/trip-writing?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-large-writing--dark",
+            "caption": "大きく開いて、名前を入れている間",
+            "theme": "dark",
+            "path": "/pick/large-writing?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-cloud-loading--dark",
+            "caption": "写真を読み込んでいる間",
+            "theme": "dark",
+            "path": "/pick/loading?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-cloud-unread--dark",
+            "caption": "写真を読み込めなかったとき",
+            "theme": "dark",
+            "path": "/pick/unread?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-similar--dark",
+            "caption": "記録している写真と、よく似た写真",
+            "theme": "dark",
+            "path": "/pick/similar?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-left-out--dark",
+            "caption": "外した写真",
+            "theme": "dark",
+            "path": "/pick/left-out?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-card--dark",
+            "caption": "名前だけの品を編集",
+            "theme": "dark",
+            "path": "/days/pick-card?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-card-picked--dark",
+            "caption": "写真を選んだあと",
+            "theme": "dark",
+            "path": "/days/pick-card-picked?theme=dark",
+            "tags": ["暗い"]
+          },
+          {
+            "id": "pick-one--se",
+            "caption": "写真が1枚のとき",
+            "device": "se",
+            "path": "/pick/one?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-trip--se",
+            "caption": "旅行の写真",
+            "device": "se",
+            "path": "/pick/trip?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-trip-writing--se",
+            "caption": "名前を入れている間",
+            "device": "se",
+            "path": "/pick/trip-writing?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-large--se",
+            "caption": "写真を大きく開いたとき",
+            "device": "se",
+            "path": "/pick/large?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-large-writing--se",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "se",
+            "path": "/pick/large-writing?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-cloud-unread--se",
+            "caption": "写真を読み込めなかったとき",
+            "device": "se",
+            "path": "/pick/unread?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-trip-unread--se",
+            "caption": "旅行の写真に、読めないものがあるとき",
+            "device": "se",
+            "path": "/pick/trip-unread?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-card--se",
+            "caption": "名前だけの品を編集",
+            "device": "se",
+            "path": "/days/pick-card?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-card-picked--se",
+            "caption": "写真を選んだあと",
+            "device": "se",
+            "path": "/days/pick-card-picked?device=se",
+            "tags": ["SE"]
+          },
+          {
+            "id": "pick-one--outer",
+            "caption": "写真が1枚のとき",
+            "device": "duo-outer",
+            "path": "/pick/one?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip--outer",
+            "caption": "旅行の写真",
+            "device": "duo-outer",
+            "path": "/pick/trip?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip-writing--outer",
+            "caption": "名前を入れている間",
+            "device": "duo-outer",
+            "path": "/pick/trip-writing?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large--outer",
+            "caption": "写真を大きく開いたとき",
+            "device": "duo-outer",
+            "path": "/pick/large?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large-writing--outer",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "duo-outer",
+            "path": "/pick/large-writing?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-cloud-unread--outer",
+            "caption": "写真を読み込めなかったとき",
+            "device": "duo-outer",
+            "path": "/pick/unread?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip-unread--outer",
+            "caption": "旅行の写真に、読めないものがあるとき",
+            "device": "duo-outer",
+            "path": "/pick/trip-unread?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card--outer",
+            "caption": "名前だけの品を編集",
+            "device": "duo-outer",
+            "path": "/days/pick-card?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-picked--outer",
+            "caption": "写真を選んだあと",
+            "device": "duo-outer",
+            "path": "/days/pick-card-picked?device=duo-outer",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-one--open",
+            "caption": "写真が1枚のとき",
+            "device": "duo-open",
+            "path": "/pick/one?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip--open",
+            "caption": "旅行の写真",
+            "device": "duo-open",
+            "path": "/pick/trip?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large--open",
+            "caption": "写真を大きく開いたとき",
+            "device": "duo-open",
+            "path": "/pick/large?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large-writing--open",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "duo-open",
+            "path": "/pick/large-writing?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-cloud-unread--open",
+            "caption": "写真を読み込めなかったとき",
+            "device": "duo-open",
+            "path": "/pick/unread?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card--open",
+            "caption": "名前だけの品を編集",
+            "device": "duo-open",
+            "path": "/days/pick-card?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-picked--open",
+            "caption": "写真を選んだあと",
+            "device": "duo-open",
+            "path": "/days/pick-card-picked?device=duo-open",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-one--book",
+            "caption": "写真が1枚のとき",
+            "device": "duo-book",
+            "path": "/pick/one?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip--book",
+            "caption": "旅行の写真",
+            "device": "duo-book",
+            "path": "/pick/trip?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip-writing--book",
+            "caption": "名前を入れている間",
+            "device": "duo-book",
+            "path": "/pick/trip-writing?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large--book",
+            "caption": "写真を大きく開いたとき",
+            "device": "duo-book",
+            "path": "/pick/large?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-large-writing--book",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "duo-book",
+            "path": "/pick/large-writing?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-cloud-unread--book",
+            "caption": "写真を読み込めなかったとき",
+            "device": "duo-book",
+            "path": "/pick/unread?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-trip-unread--book",
+            "caption": "旅行の写真に、読めないものがあるとき",
+            "device": "duo-book",
+            "path": "/pick/trip-unread?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-similar--book",
+            "caption": "記録している写真と、よく似た写真",
+            "device": "duo-book",
+            "path": "/pick/similar?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card--book",
+            "caption": "名前だけの品を編集",
+            "device": "duo-book",
+            "path": "/days/pick-card?device=duo-book",
+            "tags": ["Duo"]
+          },
+          {
+            "id": "pick-card-picked--book",
+            "caption": "写真を選んだあと",
+            "device": "duo-book",
+            "path": "/days/pick-card-picked?device=duo-book",
+            "tags": ["Duo"]
+          }
+        ]
+      },
+      {
+        "title": "大きな文字 (PM が確かめる)",
+        "hidden": true,
+        "shots": [
+          {
+            "id": "pick-one--xxxl",
+            "caption": "写真が1枚のとき",
+            "path": "/pick/one?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-trip--xxxl",
+            "caption": "旅行の写真",
+            "path": "/pick/trip?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-trip-writing--xxxl",
+            "caption": "名前を入れている間",
+            "path": "/pick/trip-writing?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-large--xxxl",
+            "caption": "写真を大きく開いたとき",
+            "path": "/pick/large?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-large-writing--xxxl",
+            "caption": "大きく開いて、名前を入れている間",
+            "path": "/pick/large-writing?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-cloud-unread--xxxl",
+            "caption": "写真を読み込めなかったとき",
+            "path": "/pick/unread?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-similar--xxxl",
+            "caption": "記録している写真と、よく似た写真",
+            "path": "/pick/similar?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-left-out--xxxl",
+            "caption": "外した写真",
+            "path": "/pick/left-out?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card--xxxl",
+            "caption": "名前だけの品を編集",
+            "path": "/days/pick-card?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-card-picked--xxxl",
+            "caption": "写真を選んだあと",
+            "path": "/days/pick-card-picked?text=xxxl",
+            "tags": ["大きな文字"]
+          },
+          {
+            "id": "pick-one--se-xxxl",
+            "caption": "写真が1枚のとき",
+            "device": "se",
+            "path": "/pick/one?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
+          },
+          {
+            "id": "pick-trip--se-xxxl",
+            "caption": "旅行の写真",
+            "device": "se",
+            "path": "/pick/trip?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
+          },
+          {
+            "id": "pick-large-writing--se-xxxl",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "se",
+            "path": "/pick/large-writing?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
+          },
+          {
+            "id": "pick-cloud-unread--se-xxxl",
+            "caption": "写真を読み込めなかったとき",
+            "device": "se",
+            "path": "/pick/unread?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
+          },
+          {
+            "id": "pick-card-picked--se-xxxl",
+            "caption": "写真を選んだあと",
+            "device": "se",
+            "path": "/days/pick-card-picked?device=se&text=xxxl",
+            "tags": ["SE", "大きな文字"]
+          },
+          {
+            "id": "pick-trip--outer-xxxl",
+            "caption": "旅行の写真",
+            "device": "duo-outer",
+            "path": "/pick/trip?device=duo-outer&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-trip-writing--outer-xxxl",
+            "caption": "名前を入れている間",
+            "device": "duo-outer",
+            "path": "/pick/trip-writing?device=duo-outer&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-large-writing--outer-xxxl",
+            "caption": "大きく開いて、名前を入れている間",
+            "device": "duo-outer",
+            "path": "/pick/large-writing?device=duo-outer&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-cloud-unread--outer-xxxl",
+            "caption": "写真を読み込めなかったとき",
+            "device": "duo-outer",
+            "path": "/pick/unread?device=duo-outer&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-card-picked--outer-xxxl",
+            "caption": "写真を選んだあと",
+            "device": "duo-outer",
+            "path": "/days/pick-card-picked?device=duo-outer&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-trip-writing--book-xxxl",
+            "caption": "名前を入れている間",
+            "device": "duo-book",
+            "path": "/pick/trip-writing?device=duo-book&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          },
+          {
+            "id": "pick-cloud-unread--book-xxxl",
+            "caption": "写真を読み込めなかったとき",
+            "device": "duo-book",
+            "path": "/pick/unread?device=duo-book&text=xxxl",
+            "tags": ["Duo", "大きな文字"]
+          }
+        ]
+      }
+    ],
+    "asks": [
+      {
+        "q": "「見比べ1」の絵です。同じ日に食事がいくつも並ぶとき、場所の横に食事の始まりの時刻を出しますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "出さない。同じ日の同じ町の食事は、写真だけで見分ける"
+          },
+          {
+            "key": "b",
+            "text": "出す。日々のリストと同じ形で、場所の横に小さく「18:40」のように添える。写真1枚ずつの撮影時間は出さない"
+          }
+        ],
+        "pick": "b",
+        "answer": ""
+      },
+      {
+        "q": "「見比べ2」の絵です。食事の分かれ方を直す画面は、どこから開きますか？",
+        "options": [
+          {
+            "key": "a",
+            "text": "食事の写真が並んだ下の、右の「品をまとめる・分ける」から。帯を押して開くシートと同じ場所"
+          },
+          {
+            "key": "b",
+            "text": "上の真ん中の「12月26日の新しい食事」に ▾ を付け、そこを押して開く"
+          }
+        ],
+        "pick": "a",
+        "answer": ""
+      }
+    ],
     "requests": []
   },
   "tech": {
