@@ -478,7 +478,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
           ? actions.arrangeDish.map { action in
             { [weak self] in if let self { action(meal, dish) } }
           } : nil,
-        apart: (dish.photoCount ?? 0) > 1
+        apart: dish.isGrouped
           ? actions.separateDish.map { action in
             { [weak self] in if let self { action(meal, dish) } }
           } : nil,
@@ -728,7 +728,7 @@ final class DaysReviewController: UIViewController, UIScrollViewDelegate {
       let key = row.thumbKeys[photo.id] ?? UUID()
       row.thumbKeys[photo.id] = key
       var print = RecordMealPrint(
-        id: key, photoID: UUID(uuidString: photo.id),
+        id: key, photoID: photo.photoID,
         photoWait: photo.state == .ready ? nil : photo.state, name: row.dish.name ?? "",
         image: load == nil ? image(photo, true)?.cgImage : nil,
         originalRevision: photo.originalRevision, previewVersion: photo.previewVersion)

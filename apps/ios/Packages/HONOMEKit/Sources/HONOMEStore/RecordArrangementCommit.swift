@@ -58,7 +58,7 @@ public struct RecordArrangementNameChoice: Equatable, Sendable {
 }
 
 public enum RecordArrangementAction: Sendable {
-  /// Selection IDs identify the displayed dishes. All original photos of each dish are included.
+  /// Selection IDs identify the displayed dishes. All members of each dish are included.
   case split(selected: Set<UUID>)
   case move(selected: Set<UUID>, to: RecordArrangementMeal)
   /// A selected place is identified by its meal ID.
@@ -114,7 +114,7 @@ private func names(in items: [RecordItemView])
 }
 
 extension RecordItemView {
-  var arrangementOriginals: [UUID] { photos.isEmpty ? [id] : photos.map(\.itemID) }
+  var arrangementOriginals: [UUID] { members.map(\.id) }
 }
 
 /// The context for additional local writes that must be committed with the arrangement.

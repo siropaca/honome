@@ -101,10 +101,16 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
   pairNameChoices: (input) =>
     pairNameChoices(input as Parameters<typeof pairNameChoices>[0]),
   resolveRecordArrangements: (input) => {
-    const value = input as RecordArrangementInput
+    const value = input as RecordArrangementInput & {
+      readonly face?: string | null
+    }
     const result = resolveRecordArrangements(value)
+    if (value.face !== undefined) {
+      assert.equal(result.dishes[0]?.photos[0]?.photoId ?? null, value.face)
+    }
     const reversed = {
       saves: [...value.saves].reverse(),
+      photos: [...value.photos].reverse(),
       arrangements: [...value.arrangements].reverse(),
       edits: [...value.edits].reverse(),
       removals: [...value.removals].reverse(),
@@ -285,6 +291,7 @@ const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
     minuteOfDay(numberOf(input, 'hour'), numberOf(input, 'minute')),
 }
 
+/** Skews distinct fixture clocks while preserving their order. */
 function skewClock<T extends { readonly changedAt: number }>(record: T): T {
   const offset = record.changedAt % 200 === 0 ? 4 : -4
   return { ...record, changedAt: record.changedAt + offset }

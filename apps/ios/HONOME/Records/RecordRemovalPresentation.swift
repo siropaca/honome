@@ -10,13 +10,15 @@ struct RecordMealMenuAnchor: Equatable {
 struct RecordRemoveMealSheet: View {
   struct Print: Identifiable {
     struct ID: Hashable {
-      let item: UUID?
-      let photo: UUID
+      let item: UUID
+      let photo: UUID?
     }
     let photo: RecordMealPrint
     let inRoll: Bool
     var sourceItemID: UUID?
-    var id: ID { .init(item: sourceItemID, photo: photo.id) }
+    var id: ID {
+      .init(item: sourceItemID ?? photo.id, photo: sourceItemID == nil ? nil : photo.id)
+    }
   }
 
   let prints: [Print]

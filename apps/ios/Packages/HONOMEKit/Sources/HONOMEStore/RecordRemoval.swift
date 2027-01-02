@@ -33,7 +33,8 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
     public let id: UUID
     public let name: String?
     public let photos: [Photo]
-    fileprivate let originalIDs: [UUID]
+    public let memberIDs: [UUID]
+    public let hasWrittenWithoutPhoto: Bool
     fileprivate let pairOp: UUID?
   }
 
@@ -71,7 +72,7 @@ public struct RecordRemovalConfirmation: Equatable, Sendable {
   }
   public var canRemove: Bool { allItemsKnown || !clearsMealMemo }
 
-  fileprivate var originalIDs: Set<UUID> { Set(items.flatMap(\.originalIDs)) }
+  fileprivate var originalIDs: Set<UUID> { Set(items.flatMap(\.memberIDs)) }
 
   fileprivate func matches(_ shown: Self) -> Bool {
     mealID == shown.mealID && mealItemIDs == shown.mealItemIDs && sourceMeals == shown.sourceMeals
@@ -259,7 +260,7 @@ extension RecordStore {
     if let current = try removalConfirmation(db, target: shown.target) { return current }
     // The lead may have been removed on another phone while a photo of the group survives.
     guard case .item = shown.target else { return nil }
-    for id in shown.items.flatMap(\.originalIDs) {
+    for id in shown.items.flatMap(\.memberIDs) {
       if let current = try removalConfirmation(db, target: .item(id)) { return current }
     }
     return nil
@@ -332,7 +333,10 @@ extension RecordStore {
         }
       }
       return .init(
-        id: view.id, name: view.name, photos: linked, originalIDs: originals, pairOp: view.pairOp)
+        id: view.id, name: view.name, photos: linked, memberIDs: originals,
+        hasWrittenWithoutPhoto: view.members.contains {
+          $0.method == .written && photosByItem[$0.id.recordKey] == nil
+        }, pairOp: view.pairOp)
     }
   }
 
@@ -355,7 +359,7 @@ extension RecordStore {
     var removed: [UUID] = []
     for item in confirmation.items {
       let photos = Dictionary(grouping: item.photos, by: \.itemID)
-      for original in item.originalIDs {
+      for original in item.memberIDs {
         try removeConfirmedItem(
           db, item: original, lead: item.id, photos: photos[original] ?? [], meal: meal,
           atMs: request.nowMs, work: &work)

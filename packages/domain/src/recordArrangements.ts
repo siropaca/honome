@@ -44,12 +44,21 @@ export type ArrangeOperation =
       readonly items: readonly string[]
     })
 
+export type ArrangementMethod = 'camera' | 'library' | 'written'
+
 export interface ArrangementSave {
   readonly itemId: string
   readonly mealId: string
-  readonly photoId: string
+  readonly method: ArrangementMethod
+  readonly name: string | null
   readonly atMs: number
   readonly offsetMinutes: number | null
+}
+
+type ArrangedPhoto = { readonly itemId: string; readonly photoId: string }
+
+export interface ArrangementPhoto extends ArrangedPhoto {
+  readonly ordinal: number
 }
 
 export interface ArrangementItemEdit extends ItemEdit {
@@ -65,6 +74,7 @@ interface ArrangementMealMemo extends OperationOrder {
 /** Validated records for one owner, with times normalized to UTC milliseconds. */
 export interface RecordArrangementInput {
   readonly saves: readonly ArrangementSave[]
+  readonly photos: readonly ArrangementPhoto[]
   readonly arrangements: readonly ArrangeOperation[]
   readonly edits: readonly ArrangementItemEdit[]
   readonly removals: readonly { readonly itemId: string }[]
@@ -78,7 +88,9 @@ export interface ArrangedDish {
   readonly atMs: number
   readonly offsetMinutes: number | null
   readonly pairOp: string | null
-  readonly photos: readonly Pick<ArrangementSave, 'itemId' | 'photoId'>[]
+  readonly members: readonly ArrangementSave[]
+  readonly photos: readonly ArrangedPhoto[]
+  readonly editItemId: string
   readonly name: string | null
   readonly nameOp: string | null
   readonly feeling: FeelingAnswer | null
@@ -101,16 +113,19 @@ export interface RecordArrangement {
   readonly dishes: readonly ArrangedDish[]
 }
 
+/** Compares stable identifiers. */
 function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+/** Orders operations by their logical clocks. */
 function compareOperations(a: OperationOrder, b: OperationOrder): number {
   return a.changedAt - b.changedAt || compareIds(a.op, b.op)
 }
 
 type CaptureOrder = Pick<ArrangementSave, 'itemId' | 'atMs'>
 
+/** Orders source items by capture time and ID. */
 function compareCaptures(a: CaptureOrder, b: CaptureOrder): number {
   return a.atMs - b.atMs || compareIds(a.itemId, b.itemId)
 }
@@ -136,23 +151,25 @@ export function pairNameChoices(
   }
 }
 
-interface PhotoGroup {
+interface ItemGroup {
   readonly items: readonly string[]
   readonly pair: PairOperation | null
   /** The distinct displayed groups joined by this pair operation. */
-  readonly previous: readonly PhotoGroup[]
+  readonly previous: readonly ItemGroup[]
 }
 
-function singleGroup(itemId: string): PhotoGroup {
+/** Creates the group for an unpaired source item. */
+function singleGroup(itemId: string): ItemGroup {
   return { items: [itemId], pair: null, previous: [] }
 }
 
-function applyPhotoGrouping(
+/** Replays a pair or apart operation on whole groups. */
+function applyGrouping(
   operation: PairOperation | Extract<ArrangeOperation, { action: 'apart' }>,
-  groups: Map<string, PhotoGroup>,
+  groups: Map<string, ItemGroup>,
 ): void {
   const selected = new Set(operation.items)
-  const affected = new Set<PhotoGroup>()
+  const affected = new Set<ItemGroup>()
   for (const id of selected) {
     const group = groups.get(id)
     if (group) affected.add(group)
@@ -176,6 +193,7 @@ function applyPhotoGrouping(
   }
 }
 
+/** Adds a value to the entries for its key. */
 function appendByKey<T>(map: Map<string, T[]>, key: string, value: T): void {
   const entries = map.get(key)
   if (entries) entries.push(value)
@@ -190,6 +208,7 @@ interface GroupEdits {
 
 type Field = 'name' | 'feeling' | 'memo'
 
+/** Indexes edits in newest-first order. */
 function collectGroupEdits(edits: readonly ArrangementItemEdit[]): GroupEdits {
   const byItem = new Map<string, ArrangementItemEdit[]>()
   const byPair = new Map<string, ArrangementItemEdit[]>()
@@ -202,10 +221,12 @@ function collectGroupEdits(edits: readonly ArrangementItemEdit[]): GroupEdits {
   return { byItem, byPair, byOp }
 }
 
+/** Reads the latest edit of a source item field. */
 function originalField(edits: GroupEdits, itemId: string, field: Field) {
   return edits.byItem.get(itemId)?.find((edit) => edit[field] !== undefined)
 }
 
+/** Reads a chosen edit if its source item survives. */
 function selectedField(
   edits: GroupEdits,
   items: ReadonlySet<string>,
@@ -216,6 +237,7 @@ function selectedField(
   if (edit && items.has(edit.itemId) && edit[field]?.value != null) return edit
 }
 
+/** Reads a surviving group edit, optionally before the next pair. */
 function pairField(
   edits: GroupEdits,
   items: ReadonlySet<string>,
@@ -233,37 +255,39 @@ function pairField(
     )
 }
 
+/** Joins the nonempty memos in display order. */
 function joinMemos(
   memos: readonly (string | null | undefined)[],
 ): string | null {
   return memos.filter((memo) => memo != null && memo !== '').join('\n') || null
 }
 
+/** Reads the current memo or walks the preceding groups. */
 function groupMemo(
-  group: PhotoGroup,
+  group: ItemGroup,
   first: ArrangementSave,
-  photos: readonly ArrangementSave[],
+  members: readonly ArrangementSave[],
   edits: GroupEdits,
 ): string | null {
   interface MemoPart {
-    readonly group: PhotoGroup
-    /** The first surviving photo, in capture order. */
+    readonly group: ItemGroup
+    /** The first surviving member, in capture order. */
     readonly first: ArrangementSave
-    readonly photos: readonly ArrangementSave[]
+    readonly members: readonly ArrangementSave[]
     readonly before?: PairOperation
   }
 
-  const pending: MemoPart[] = [{ group, first, photos }]
+  const pending: MemoPart[] = [{ group, first, members }]
   const memos = []
   let part = pending.pop()
   while (part) {
-    const { group, first, photos, before } = part
+    const { group, first, members, before } = part
     const pair = group.pair
-    if (photos.length === 1 || !pair) {
+    if (members.length === 1 || !pair) {
       // A former group with one surviving member reads as an original item.
       memos.push(originalField(edits, first.itemId, 'memo')?.memo?.value)
     } else {
-      const live = new Map(photos.map((photo) => [photo.itemId, photo]))
+      const live = new Map(members.map((member) => [member.itemId, member]))
       const replacement = pairField(
         edits,
         new Set(live.keys()),
@@ -275,14 +299,16 @@ function groupMemo(
         memos.push(replacement.memo.value)
       } else {
         const previousParts = group.previous.flatMap((previous): MemoPart[] => {
-          const photos = previous.items
+          const members = previous.items
             .map((id) => live.get(id))
-            .filter((photo) => photo !== undefined)
+            .filter((member) => member !== undefined)
             .sort(compareCaptures)
-          const [first] = photos
-          return first ? [{ group: previous, first, photos, before: pair }] : []
+          const [first] = members
+          return first
+            ? [{ group: previous, first, members, before: pair }]
+            : []
         })
-        // Read each old displayed group once, in the order of its first surviving photo.
+        // Read each old displayed group once, in the order of its first surviving member.
         pending.push(
           ...previousParts.sort((a, b) => compareCaptures(b.first, a.first)),
         )
@@ -293,22 +319,23 @@ function groupMemo(
   return joinMemos(memos)
 }
 
+/** Resolves the displayed edits for surviving source items. */
 function dishFields(
   first: ArrangementSave,
-  photos: readonly ArrangementSave[],
-  group: PhotoGroup,
+  members: readonly ArrangementSave[],
+  group: ItemGroup,
   edits: GroupEdits,
 ): Pick<ArrangedDish, 'name' | 'nameOp' | 'feeling' | 'feelingOp' | 'memo'> {
-  const pair = photos.length > 1 ? group.pair : null
+  const pair = members.length > 1 ? group.pair : null
   let name = originalField(edits, first.itemId, 'name')
   let feeling = originalField(edits, first.itemId, 'feeling')
   let memo = originalField(edits, first.itemId, 'memo')?.memo?.value ?? null
   if (pair) {
-    const items = new Set(photos.map((photo) => photo.itemId))
+    const items = new Set(members.map((member) => member.itemId))
     const chosenName =
       selectedField(edits, items, pair.nameOp, 'name') ??
-      photos
-        .map((photo) => originalField(edits, photo.itemId, 'name'))
+      members
+        .map((member) => originalField(edits, member.itemId, 'name'))
         .find((edit) => edit?.name?.value != null)
     name = pairField(edits, items, pair, 'name') ?? chosenName
     const namedItemFeeling = originalField(
@@ -322,10 +349,10 @@ function dishFields(
       (namedItemFeeling?.feeling?.value != null
         ? namedItemFeeling
         : undefined) ??
-      photos
-        .map((photo) => originalField(edits, photo.itemId, 'feeling'))
+      members
+        .map((member) => originalField(edits, member.itemId, 'feeling'))
         .find((edit) => edit?.feeling?.value != null)
-    memo = groupMemo(group, first, photos, edits)
+    memo = groupMemo(group, first, members, edits)
   }
   return {
     name: name?.name?.value ?? null,
@@ -341,6 +368,7 @@ interface MealSources {
   readonly placeOrder: readonly string[]
 }
 
+/** Initializes memo and place lookup order for an original meal. */
 function mealSources(id: string): MealSources {
   return { memoOrder: [id], placeOrder: [id] }
 }
@@ -359,6 +387,7 @@ export function resolveRecordArrangements(
   const links = new Map<string, string>()
   const sources = new Map<string, MealSources>()
 
+  /** Resolves an absorbed meal to its final target. */
   function target(id: string): string {
     let root = id
     let next = links.get(root)
@@ -403,16 +432,24 @@ export function resolveRecordArrangements(
         break
       case 'apart':
         for (const id of operation.items) memberships.set(id, operation.from)
-        applyPhotoGrouping(operation, groups)
+        applyGrouping(operation, groups)
         break
       case 'pair':
-        applyPhotoGrouping(operation, groups)
+        applyGrouping(operation, groups)
     }
   }
 
   const removed = new Set(input.removals.map((remove) => remove.itemId))
   const edits = collectGroupEdits(input.edits)
-  const seen = new Set<PhotoGroup>()
+  const photosByItem = new Map<string, ArrangementPhoto[]>()
+  for (const photo of input.photos)
+    appendByKey(photosByItem, photo.itemId, photo)
+  for (const photos of photosByItem.values()) {
+    photos.sort(
+      (a, b) => a.ordinal - b.ordinal || compareIds(a.photoId, b.photoId),
+    )
+  }
+  const seen = new Set<ItemGroup>()
   const dishes: ArrangedDish[] = []
   const liveMeals = new Set<string>()
   for (const item of [...saves.values()].sort(compareCaptures)) {
@@ -421,11 +458,17 @@ export function resolveRecordArrangements(
     if (!group || seen.has(group)) continue
     seen.add(group)
 
-    const photos = group.items
+    const members = group.items
       .filter((id) => !removed.has(id))
       .map((id) => saves.get(id))
-      .filter((photo) => photo !== undefined)
+      .filter((member) => member !== undefined)
       .sort(compareCaptures)
+    const photos = members.flatMap(({ itemId }) =>
+      (photosByItem.get(itemId) ?? []).map(({ photoId }) => ({
+        itemId,
+        photoId,
+      })),
+    )
     const mealId = target(memberships.get(item.itemId) ?? item.mealId)
     liveMeals.add(mealId)
     dishes.push({
@@ -433,9 +476,20 @@ export function resolveRecordArrangements(
       mealId,
       atMs: item.atMs,
       offsetMinutes: item.offsetMinutes,
-      pairOp: photos.length > 1 ? (group.pair?.op ?? null) : null,
-      photos: photos.map(({ itemId, photoId }) => ({ itemId, photoId })),
-      ...dishFields(item, photos, group, edits),
+      pairOp: members.length > 1 ? (group.pair?.op ?? null) : null,
+      members: members.map(
+        ({ itemId, mealId, method, name, atMs, offsetMinutes }) => ({
+          itemId,
+          mealId,
+          method,
+          name,
+          atMs,
+          offsetMinutes,
+        }),
+      ),
+      photos,
+      editItemId: photos[0]?.itemId ?? item.itemId,
+      ...dishFields(item, members, group, edits),
     })
   }
 

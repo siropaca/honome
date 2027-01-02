@@ -143,16 +143,19 @@ extension RecordMealPrint {
     self.init(
       itemID: item.id, photoID: item.photoID, band: band, name: item.name ?? "",
       originalRevision: item.originalRevision, unsent: unsent,
-      hasReadablePhoto: item.hasReadablePhoto)
+      hasReadablePhoto: item.hasReadablePhoto,
+      sourceItemID: item.isGrouped ? item.photos.first?.itemID : nil,
+      photoAbsent: item.isWrittenWithoutPhoto)
     feeling = item.feelingAnswer
-    hasMultiplePhotos = item.photos.count > 1
+    isGrouped = item.isGrouped
   }
 
   /// Creates a print and defers its photo read until the print is drawn.
   @MainActor init(
     itemID: UUID, photoID: UUID?, band: RecordBandModel, name: String,
     originalRevision: Int64? = nil, unsent: Bool = false,
-    printID: UUID? = nil, hasReadablePhoto: Bool = false, sourceItemID: UUID? = nil
+    printID: UUID? = nil, hasReadablePhoto: Bool = false, sourceItemID: UUID? = nil,
+    photoAbsent: Bool = false
   ) {
     let storage = band.storage
     let cache = band.thumbnails
@@ -180,7 +183,7 @@ extension RecordMealPrint {
     }
     self.init(
       id: printID ?? itemID, photoID: photoID,
-      photoAbsent: photoID == nil, photoWait: wait, unsent: unsent, name: name,
+      photoAbsent: photoAbsent, photoWait: wait, unsent: unsent, name: name,
       originalRevision: originalRevision,
       previewVersion: photoID.flatMap { band.previewVersions[$0] },
       url: { try? await original() },

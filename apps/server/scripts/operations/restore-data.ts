@@ -254,6 +254,7 @@ async function mergeRemovals(
   let retirementTimeUnknown = 0
   const approved = new Set(voids)
   const voidedMeals = new Map<string, MealMemoTarget>()
+  /** Tracks all meals affected by a void, including the meal of the displayed group. */
   async function rememberVoidedMeal(entry: ArchivedChange) {
     const [member] = await sql.query<{ meal_id: string }>(
       'select meal_id from memberships where account_id=$1 and item_id=$2',
@@ -271,8 +272,8 @@ async function mergeRemovals(
         [],
         [entry.item_id],
       )
-      const display = dishes.find(({ photos }) =>
-        photos.some(({ itemId }) => itemId === entry.item_id),
+      const display = dishes.find(({ members }) =>
+        members.some(({ itemId }) => itemId === entry.item_id),
       )?.mealId
       if (display) meals.add(display)
       const roots = new Set([...meals].map((id) => mealTargets[id] ?? id))

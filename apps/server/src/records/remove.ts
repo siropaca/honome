@@ -41,8 +41,8 @@ export async function removeCapture(
       [itemId],
     )
     displayedMealId =
-      dishes.find(({ photos }) =>
-        photos.some((photo) => photo.itemId === itemId),
+      dishes.find(({ members }) =>
+        members.some((member) => member.itemId === itemId),
       )?.mealId ?? mealId
   }
   const candidates = await sql.query<{

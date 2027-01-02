@@ -27,7 +27,7 @@ struct RecordArrangementEntry {
     }
     if retry == nil {
       guard
-        source.items.count > 1 || (source.items.first?.photos.count ?? 0) > 1
+        source.items.count > 1 || source.items.contains(where: \.isGrouped)
           || !adjacent.isEmpty,
         dish == nil || source.items.contains(where: { $0.id == dish })
       else { return nil }
@@ -84,13 +84,14 @@ struct RecordArrangementEntry {
       dishes: meal.items.map { item in
         let cover = RecordMealPrint(item: item, band: band)
         let parts: [RecordMealPrint] =
-          item.photos.count > 1
-          ? item.photos.map { photo in
-            .init(
-              itemID: photo.itemID, photoID: photo.photoID, band: band,
-              name: photo.name ?? "",
-              originalRevision: photo.originalRevision, printID: photo.photoID,
-              hasReadablePhoto: photo.hasReadablePhoto)
+          item.isGrouped
+          ? item.members.map { member in
+            let photo = item.photos.first { $0.itemID == member.id }
+            return .init(
+              itemID: item.id, photoID: photo?.photoID, band: band,
+              name: member.name ?? "", originalRevision: photo?.originalRevision,
+              printID: member.id, hasReadablePhoto: photo?.hasReadablePhoto ?? false,
+              sourceItemID: member.id, photoAbsent: member.method == .written && photo == nil)
           } : []
         return .init(cover: cover, parts: parts)
       })

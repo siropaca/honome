@@ -1,22 +1,48 @@
 import Foundation
 
+public enum ArrangementMethod: String, Decodable, Sendable {
+  case camera, library, written
+}
+
 /// One owner's records, on the same UTC millisecond clock as the shared cases.
 public struct ArrangementSave: Decodable, Sendable {
   public let itemId: String
   public let mealId: String
-  public let photoId: String
+  public let method: ArrangementMethod
+  public let name: String?
   public let atMs: Int64
   public let offsetMinutes: Int?
 
-  public init(itemId: String, mealId: String, photoId: String, atMs: Int64, offsetMinutes: Int?) {
+  public init(
+    itemId: String, mealId: String, method: ArrangementMethod, name: String?,
+    atMs: Int64, offsetMinutes: Int?
+  ) {
     self.itemId = itemId
     self.mealId = mealId
-    self.photoId = photoId
+    self.method = method
+    self.name = name
     self.atMs = atMs
     self.offsetMinutes = offsetMinutes
   }
 
   fileprivate var order: (Int64, String) { (atMs, itemId) }
+}
+
+public struct ArrangementPhoto: Decodable, Sendable {
+  public let itemId: String
+  public let photoId: String
+  public let ordinal: Int64
+
+  public init(itemId: String, photoId: String, ordinal: Int64) {
+    self.itemId = itemId
+    self.photoId = photoId
+    self.ordinal = ordinal
+  }
+}
+
+public struct ArrangedPhoto: Sendable {
+  public let itemId: String
+  public let photoId: String
 }
 
 public struct ArrangementOperation: Sendable {
@@ -66,7 +92,9 @@ public struct ArrangementItemEdit: Decodable, Sendable {
 }
 
 public struct ArrangedDish: Sendable {
-  public let photos: [ArrangementSave]
+  public let members: [ArrangementSave]
+  public let photos: [ArrangedPhoto]
+  public let editItemId: String
   public let mealId: String
   public let pairOp: String?
   public let nameOp: String?
@@ -117,18 +145,18 @@ public func pairNameChoices(_ candidates: [PairNameCandidate])
   return (choices, choices.count > 1 ? nil : (choices.first ?? ordered.first)?.itemId)
 }
 
-private final class PhotoGroup {
+private final class ItemGroup {
   let items: [String]
   let pair: ArrangementOperation?
-  let previous: [PhotoGroup]
+  let previous: [ItemGroup]
 
-  init(items: [String], pair: ArrangementOperation? = nil, previous: [PhotoGroup] = []) {
+  init(items: [String], pair: ArrangementOperation? = nil, previous: [ItemGroup] = []) {
     self.items = items
     self.pair = pair
     self.previous = previous
   }
 
-  func excluding(_ selected: Set<String>) -> PhotoGroup {
+  func excluding(_ selected: Set<String>) -> ItemGroup {
     .init(items: items.filter { !selected.contains($0) }, pair: pair, previous: previous)
   }
 }
@@ -160,9 +188,9 @@ private struct GroupEdits {
   }
 }
 
-private func applyPhotoGrouping(
+private func applyItemGrouping(
   _ operation: ArrangementOperation, selected: [String], pairing: Bool,
-  groups: inout [String: PhotoGroup]
+  groups: inout [String: ItemGroup]
 ) {
   let selectedIDs = Set(selected)
   var seen: Set<ObjectIdentifier> = []
@@ -170,14 +198,14 @@ private func applyPhotoGrouping(
     seen.insert(ObjectIdentifier($0)).inserted
   }
   if pairing {
-    let joined = PhotoGroup(items: affected.flatMap(\.items), pair: operation, previous: affected)
+    let joined = ItemGroup(items: affected.flatMap(\.items), pair: operation, previous: affected)
     for id in joined.items { groups[id] = joined }
   } else {
     for group in affected {
       let remaining = group.excluding(selectedIDs)
       for id in remaining.items { groups[id] = remaining }
       for id in group.items where selectedIDs.contains(id) {
-        groups[id] = PhotoGroup(items: [id])
+        groups[id] = ItemGroup(items: [id])
       }
     }
   }
@@ -189,30 +217,30 @@ package func joinedArrangementMemos(_ memos: [String?]) -> String? {
 }
 
 private func groupMemo(
-  _ group: PhotoGroup, photos: [ArrangementSave], edits: GroupEdits
+  _ group: ItemGroup, members: [ArrangementSave], edits: GroupEdits
 ) -> (value: String?, changedAt: Int64?) {
   struct Part {
-    let group: PhotoGroup
-    let photos: [ArrangementSave]
+    let group: ItemGroup
+    let members: [ArrangementSave]
     let before: ArrangementOperation?
   }
 
-  var pending = [Part(group: group, photos: photos, before: nil)]
+  var pending = [Part(group: group, members: members, before: nil)]
   var parts: [String?] = []
   var changedAt: Int64?
-  while let part = pending.popLast(), let first = part.photos.first {
+  while let part = pending.popLast(), let first = part.members.first {
     let memo: ArrangementItemEdit?
-    if part.photos.count > 1, let pair = part.group.pair {
-      let photosByID = Dictionary(uniqueKeysWithValues: part.photos.map { ($0.itemId, $0) })
-      memo = edits.pair(pair.op, live: Set(photosByID.keys), \.memo, before: part.before)
+    if part.members.count > 1, let pair = part.group.pair {
+      let membersByID = Dictionary(uniqueKeysWithValues: part.members.map { ($0.itemId, $0) })
+      memo = edits.pair(pair.op, live: Set(membersByID.keys), \.memo, before: part.before)
       if memo == nil {
         let previous = part.group.previous.compactMap { previous -> Part? in
-          let photos = previous.items.compactMap { photosByID[$0] }.sorted { $0.order < $1.order }
-          guard !photos.isEmpty else { return nil }
-          return Part(group: previous, photos: photos, before: pair)
+          let members = previous.items.compactMap { membersByID[$0] }.sorted { $0.order < $1.order }
+          guard !members.isEmpty else { return nil }
+          return Part(group: previous, members: members, before: pair)
         }
         pending += previous.sorted {
-          guard let left = $0.photos.first, let right = $1.photos.first else { return false }
+          guard let left = $0.members.first, let right = $1.members.first else { return false }
           return left.order > right.order
         }
         continue
@@ -227,22 +255,22 @@ private func groupMemo(
 }
 
 private func arrangedDish(
-  _ group: PhotoGroup, lead: ArrangementSave, photos: [ArrangementSave], mealId: String,
-  edits: GroupEdits
+  _ group: ItemGroup, lead: ArrangementSave, members: [ArrangementSave], mealId: String,
+  photos: [ArrangedPhoto], edits: GroupEdits
 ) -> ArrangedDish {
   let first = lead.itemId
-  let pair = photos.count > 1 ? group.pair : nil
+  let pair = members.count > 1 ? group.pair : nil
   var name = edits.original(first, \.name)
   var feeling = edits.original(first, \.feeling)
   var memo = edits.original(first, \.memo).map { ($0.edit.memo?.value, $0.edit.changedAt) }
   if let pair, case .pair(_, let nameOp, let feelingOp) = pair.action {
-    let live = Set(photos.map(\.itemId))
+    let live = Set(members.map(\.itemId))
     let selectedName = nameOp.flatMap { edits.byOp[$0] }.flatMap {
       live.contains($0.itemId) && $0.edit.name?.value != nil ? $0 : nil
     }
     let chosenName =
       selectedName
-      ?? photos.lazy.compactMap { edits.original($0.itemId, \.name) }
+      ?? members.lazy.compactMap { edits.original($0.itemId, \.name) }
       .first { $0.edit.name?.value != nil }
     name = edits.pair(pair.op, live: live, \.name) ?? chosenName
 
@@ -254,13 +282,14 @@ private func arrangedDish(
       edits.pair(pair.op, live: live, \.feeling)
       ?? selectedFeeling
       ?? (namedFeeling?.edit.feeling?.answer != nil ? namedFeeling : nil)
-      ?? photos.lazy.compactMap { edits.original($0.itemId, \.feeling) }
+      ?? members.lazy.compactMap { edits.original($0.itemId, \.feeling) }
       .first { $0.edit.feeling?.answer != nil }
-    let combined = groupMemo(group, photos: photos, edits: edits)
+    let combined = groupMemo(group, members: members, edits: edits)
     memo = combined.changedAt.map { (combined.value, $0) }
   }
   return .init(
-    photos: photos, mealId: mealId, pairOp: pair?.op, nameOp: name?.edit.op,
+    members: members, photos: photos, editItemId: photos.first?.itemId ?? first,
+    mealId: mealId, pairOp: pair?.op, nameOp: name?.edit.op,
     feelingOp: feeling?.edit.op,
     fields: .init(
       name: .init(value: name?.edit.name?.value, changedAt: name?.edit.changedAt),
@@ -332,13 +361,13 @@ package struct MealLinks {
 /// Replays changes in logical order. Unknown saves are ignored until they can be replayed with
 /// their originals. Removed originals participate in historical grouping but are never displayed.
 public func resolveRecordArrangements(
-  saves: [ArrangementSave], arrangements: [ArrangementOperation],
+  saves: [ArrangementSave], photos: [ArrangementPhoto], arrangements: [ArrangementOperation],
   edits: [ArrangementItemEdit], removed: Set<String> = [],
   mealMemos: [String: [MealMemoEdit]] = [:], places: [RecordPlaceDecision] = []
 ) -> RecordArrangement {
   let savesByID = Dictionary(saves.map { ($0.itemId, $0) }, uniquingKeysWith: { _, last in last })
   var memberships = savesByID.mapValues(\.mealId)
-  var groups = savesByID.mapValues { PhotoGroup(items: [$0.itemId]) }
+  var groups = savesByID.mapValues { ItemGroup(items: [$0.itemId]) }
   var links = MealLinks(arrangements)
   let operations = Dictionary(
     arrangements.map { ($0.op, $0) }, uniquingKeysWith: { _, last in last })
@@ -350,12 +379,15 @@ public func resolveRecordArrangements(
       for id in items { memberships[id] = meal }
     case .apart(let items):
       for id in items { memberships[id] = operation.from }
-      applyPhotoGrouping(operation, selected: items, pairing: false, groups: &groups)
+      applyItemGrouping(operation, selected: items, pairing: false, groups: &groups)
     case .pair(let items, _, _):
-      applyPhotoGrouping(operation, selected: items, pairing: true, groups: &groups)
+      applyItemGrouping(operation, selected: items, pairing: true, groups: &groups)
     }
   }
 
+  let photosByItem = Dictionary(grouping: photos, by: \.itemId).mapValues {
+    $0.sorted { ($0.ordinal, $0.photoId) < ($1.ordinal, $1.photoId) }
+  }
   let groupEdits = GroupEdits(edits)
   var liveMemberships: [String: String] = [:]
   var seen: Set<ObjectIdentifier> = []
@@ -367,9 +399,16 @@ public func resolveRecordArrangements(
     guard let group = groups[save.itemId], seen.insert(ObjectIdentifier(group)).inserted else {
       continue
     }
-    let photos = group.items.filter { !removed.contains($0) }.compactMap { savesByID[$0] }
+    let members = group.items.filter { !removed.contains($0) }.compactMap { savesByID[$0] }
       .sorted { $0.order < $1.order }
-    dishes.append(arrangedDish(group, lead: save, photos: photos, mealId: meal, edits: groupEdits))
+    let photos = members.flatMap { member in
+      (photosByItem[member.itemId] ?? []).map {
+        ArrangedPhoto(itemId: $0.itemId, photoId: $0.photoId)
+      }
+    }
+    dishes.append(
+      arrangedDish(
+        group, lead: save, members: members, mealId: meal, photos: photos, edits: groupEdits))
   }
 
   let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })

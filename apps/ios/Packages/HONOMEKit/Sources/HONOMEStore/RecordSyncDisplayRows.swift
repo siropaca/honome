@@ -1,10 +1,13 @@
 import Foundation
 import GRDB
+import HONOMEDomain
 
 public struct RecordSyncDisplayRows: Equatable, Sendable {
   public struct Item: Equatable, Sendable {
     public let id: UUID
     public let photoID: UUID?
+    public let sourceItemID: UUID?
+    public let method: ArrangementMethod
     public let name: String?
     public let firstPendingAt: Int64
   }
@@ -63,10 +66,11 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, p.photo_id, a.pair_op, edit_name.value AS edit_name FROM items i
-        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id
-          AND p.ordinal = 0
-        LEFT JOIN arranged_items a USING (account_id, item_id)
+        SELECT i.item_id, i.method, face.photo_id, face.item_id AS photo_item_id,
+          a.pair_op, edit_name.value AS edit_name FROM items i
+        LEFT JOIN arranged_items a ON a.account_id = i.account_id AND a.item_id = i.item_id
+          AND a.lead_id = a.item_id
+        \(Self.groupFaces)
         \(Self.itemEditJoin("name"))
         WHERE i.account_id = :owner AND i.item_id IN (SELECT value FROM json_each(:ids))
           AND EXISTS (SELECT 1 FROM memberships m
@@ -81,7 +85,9 @@ extension RecordStore {
     let dishes = try arrangedDishes(db, leads: pairedLeads)
     return rows.compactMap { row in
       let key: String = row["item_id"]
-      guard let id = UUID(uuidString: key), let time = times[key] else { return nil }
+      guard let id = UUID(uuidString: key), let time = times[key],
+        let method = ArrangementMethod(rawValue: row["method"])
+      else { return nil }
       let photo: String? = row["photo_id"]
       let name: String?
       if let dish = dishes[key] {
@@ -90,7 +96,8 @@ extension RecordStore {
         name = row["edit_name"]
       }
       return .init(
-        id: id, photoID: photo.flatMap(UUID.init(uuidString:)), name: name, firstPendingAt: time)
+        id: id, photoID: photo.flatMap(UUID.init(uuidString:)),
+        sourceItemID: Self.groupFaceSource(row), method: method, name: name, firstPendingAt: time)
     }
   }
 }

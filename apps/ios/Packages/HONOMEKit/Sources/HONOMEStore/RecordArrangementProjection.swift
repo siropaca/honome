@@ -26,7 +26,7 @@ struct ArrangementHistory {
     if let meal = operation.assignment { assignmentsByMeal[meal, default: []].append(index) }
   }
 
-  func photoComponent(_ items: Set<String>) -> Set<String> {
+  func pairComponent(_ items: Set<String>) -> Set<String> {
     var keys = items
     var pending = Array(items)
     var visitedPairs: Set<Int> = []
@@ -121,7 +121,7 @@ extension RecordStore {
     _ db: Database, items: Set<String>, meals: Set<String>, now: Int64
   ) throws -> Int64 {
     let history = try arrangementHistory(db)
-    let related = history.photoComponent(items)
+    let related = history.pairComponent(items)
     let operationTime = history.relevantOperations(items: related, meals: meals)
       .map(\.changedAt).max()
     let editTime = try Int64.fetchOne(
@@ -152,7 +152,7 @@ extension RecordStore {
           AND json_extract(CAST(body AS TEXT), '$.action') = 'merge'
         """, arguments: [owner])
     return try resolveRecordArrangements(
-      saves: [], arrangements: decodeArrangements(rows), edits: []
+      saves: [], photos: [], arrangements: decodeArrangements(rows), edits: []
     ).mealTargets
   }
 
@@ -167,7 +167,8 @@ extension RecordStore {
       let candidates = try arrangementMealItems(db, meals: meals, history: history)
       let saves = try arrangementSaves(db, items: candidates)
       let result = resolveRecordArrangements(
-        saves: saves.all, arrangements: history.relevantOperations(items: candidates, meals: meals),
+        saves: saves.all, photos: [],
+        arrangements: history.relevantOperations(items: candidates, meals: meals),
         edits: [], removed: saves.removed)
       keys = Set(result.memberships.filter { meals.contains($0.value) }.keys)
     }
@@ -182,22 +183,23 @@ extension RecordStore {
         """, arguments: [arrangementKeys(keys), owner])
   }
 
-  /// Resolves the displayed fields for the requested leads using only their photo history.
+  /// Resolves the displayed fields for the requested leads using only their pair history.
   func arrangedDishes(_ db: Database, leads: [String]) throws -> [String: ArrangedDish] {
     guard !leads.isEmpty else { return [:] }
-    let operations = try arrangementPhotoHistory(db, leads: leads)
+    let operations = try arrangementPairHistory(db, leads: leads)
     let history = ArrangementHistory(operations)
     let requested = Set(leads)
-    let items = history.photoComponent(requested)
+    let items = history.pairComponent(requested)
       .intersection(Set(history.operations.flatMap(\.itemKeys)))
     guard !items.isEmpty else { return [:] }
     let saves = try arrangementSaves(db, items: items)
     let edits = try arrangementEdits(db, items: Set(saves.live.map(\.itemId)))
     let result = resolveRecordArrangements(
-      saves: saves.all, arrangements: history.operations, edits: edits, removed: saves.removed)
+      saves: saves.all, photos: try arrangementPhotos(db, items: Set(saves.live.map(\.itemId))),
+      arrangements: history.operations, edits: edits, removed: saves.removed)
     return Dictionary(
       uniqueKeysWithValues: result.dishes.compactMap { dish in
-        guard let lead = dish.photos.first?.itemId, requested.contains(lead), dish.pairOp != nil
+        guard let lead = dish.members.first?.itemId, requested.contains(lead), dish.pairOp != nil
         else { return nil }
         return (lead, dish)
       })
@@ -219,8 +221,8 @@ extension RecordStore {
     return history
   }
 
-  /// Reads the connected photo history without loading the owner's meal changes or other groups.
-  private func arrangementPhotoHistory(_ db: Database, leads: [String]) throws
+  /// Reads the connected pair history without loading the owner's meal changes or other groups.
+  private func arrangementPairHistory(_ db: Database, leads: [String]) throws
     -> [ArrangementOperation]
   {
     let rows = try Data.fetchAll(
@@ -273,18 +275,18 @@ extension RecordStore {
   ) throws {
     let mergeItems = try arrangementMealItems(
       db, meals: history.mealComponent(meals), history: history)
-    let keys = history.photoComponent(items.union(mergeItems))
+    let keys = history.pairComponent(items.union(mergeItems))
     guard !keys.isEmpty else { return }
     let saves = try arrangementSaves(db, items: keys)
     let operations = history.relevantOperations(items: keys, meals: Set(saves.live.map(\.mealId)))
     let result = resolveRecordArrangements(
-      saves: saves.all, arrangements: operations, edits: [], removed: saves.removed)
+      saves: saves.all, photos: [], arrangements: operations, edits: [], removed: saves.removed)
     let baseMeals = Dictionary(uniqueKeysWithValues: saves.live.map { ($0.itemId, $0.mealId) })
     var overlaid: Set<String> = []
     for dish in result.dishes {
-      guard let lead = dish.photos.first?.itemId else { continue }
-      for photo in dish.photos {
-        let item = photo.itemId
+      guard let lead = dish.members.first?.itemId else { continue }
+      for member in dish.members {
+        let item = member.itemId
         guard let meal = result.memberships[item],
           meal != baseMeals[item] || item != lead || dish.pairOp != nil
         else { continue }
@@ -315,27 +317,34 @@ extension RecordStore {
 
     var all: [ArrangementSave] {
       // Tombstones keep only identity. It can still connect earlier, overlapping pairs.
-      live + removed.map { .init(itemId: $0, mealId: "", photoId: "", atMs: 0, offsetMinutes: nil) }
+      live
+        + removed.map {
+          .init(itemId: $0, mealId: "", method: .camera, name: nil, atMs: 0, offsetMinutes: nil)
+        }
     }
   }
 
   private func arrangementSaves(_ db: Database, items: Set<String>) throws -> SourceItems {
     let keys = try arrangementKeys(items)
-    let live = try Row.fetchAll(
+    let live: [ArrangementSave] = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, m.meal_id, p.photo_id, i.at, i.offset_min
+        SELECT i.item_id, m.meal_id, i.method, i.at, i.offset_min, (
+          SELECT e.value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
+            AND e.op = i.save_id AND e.field = 'name'
+        ) AS original_name
         FROM json_each(?) AS keys
         CROSS JOIN items i ON i.account_id = ? AND i.item_id = keys.value
         CROSS JOIN memberships m USING (account_id, item_id)
-        CROSS JOIN item_photos p USING (account_id, item_id)
-        WHERE p.ordinal = 0 AND NOT EXISTS (
+        WHERE NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         """, arguments: [keys, owner]
-    ).map {
-      ArrangementSave(
-        itemId: $0["item_id"], mealId: $0["meal_id"], photoId: $0["photo_id"],
-        atMs: $0["at"], offsetMinutes: $0["offset_min"])
+    ).compactMap { row in
+      guard let method = ArrangementMethod(rawValue: row["method"]) else { return nil }
+      return ArrangementSave(
+        itemId: row["item_id"], mealId: row["meal_id"], method: method,
+        name: method == .camera ? nil : row["original_name"],
+        atMs: row["at"], offsetMinutes: row["offset_min"])
     }
     let removed = try String.fetchAll(
       db,
@@ -344,6 +353,18 @@ extension RecordStore {
         CROSS JOIN removed_items r ON r.account_id = ? AND r.item_id = keys.value
         """, arguments: [keys, owner])
     return SourceItems(live: live, removed: Set(removed))
+  }
+
+  private func arrangementPhotos(_ db: Database, items: Set<String>) throws -> [ArrangementPhoto] {
+    try Row.fetchAll(
+      db,
+      sql: """
+        SELECT p.item_id, p.photo_id, p.ordinal FROM json_each(?) AS keys
+        CROSS JOIN item_photos p ON p.account_id = ? AND p.item_id = keys.value
+        """, arguments: [arrangementKeys(items), owner]
+    ).map {
+      .init(itemId: $0["item_id"], photoId: $0["photo_id"], ordinal: $0["ordinal"])
+    }
   }
 
   private func arrangementEdits(_ db: Database, items: Set<String>) throws -> [ArrangementItemEdit]

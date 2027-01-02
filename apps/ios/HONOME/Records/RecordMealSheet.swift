@@ -8,7 +8,7 @@ struct RecordMealPrint: Identifiable {
   let id: UUID
   var photoID: UUID?
   var photoAbsent = false
-  var hasMultiplePhotos = false
+  var isGrouped = false
   var photoWait: DaysPhoto.State?
   var unsent = false
   var name = ""
@@ -380,7 +380,7 @@ struct RecordMealSheet: View {
                 } : nil,
               withOthers: canEditDishes && prints.count > 1
                 ? dishMenuAction(arrangeDish, item: print.id) : nil,
-              apart: canEditDishes && print.hasMultiplePhotos
+              apart: canEditDishes && print.isGrouped
                 ? dishMenuAction(separateDish, item: print.id) : nil,
               remove: canRemoveItem ? guardedMenuAction { remove(print.id) } : nil)
           )

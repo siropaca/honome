@@ -20,9 +20,15 @@ nonisolated struct DaysPhoto: Decodable, Equatable, Sendable {
   var fixtureAsset: String?
   var leadID: UUID?
   var sourceItemID: UUID?
+  var usesItemID: Bool?
+
+  var photoID: UUID? {
+    guard state != .none, usesItemID != true else { return nil }
+    return UUID(uuidString: id)
+  }
 
   func isStillInGroup(_ storage: RecordStorage) async -> Bool {
-    guard let leadID, let sourceItemID, let photoID = UUID(uuidString: id) else { return true }
+    guard let leadID, let sourceItemID, let photoID else { return true }
     return
       (try? await storage.hasLiveRecordPhoto(
         itemID: leadID, photoID: photoID, sourceItemID: sourceItemID)) == true
@@ -46,10 +52,14 @@ nonisolated struct DaysDish: Decodable, Identifiable, Equatable, Sendable {
   var unsent: Bool?
   var inRoll: Bool?
   var photoCount: Int?
+  var grouped: Bool?
   var additionalPhotos: [DaysPhoto]?
   var photoSelection: String?
 
-  var photos: [DaysPhoto] { [photo] + (additionalPhotos ?? []) }
+  var isGrouped: Bool { grouped ?? ((photoCount ?? 0) > 1) }
+  var photos: [DaysPhoto] {
+    (photo.state == .none || photo.usesItemID == true ? [] : [photo]) + (additionalPhotos ?? [])
+  }
   var selectedPhoto: DaysPhoto {
     photos.first { $0.id == photoSelection } ?? photo
   }

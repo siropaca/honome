@@ -307,12 +307,13 @@ final class RecordDishWindow {
       return print
     }
     // The opened lead can become a member of another group. The draft still belongs to it.
-    for group in items {
-      if let source = group.photos.first(where: { $0.itemID == item }) {
-        return RecordMealPrint.photoPrint(for: source, in: group, band: band)
-      }
+    guard let group = items.first(where: { $0.members.contains { $0.id == item } }) else {
+      return nil
     }
-    return nil
+    if let source = group.photos.first(where: { $0.itemID == item }) {
+      return RecordMealPrint.photoPrint(for: source, in: group, band: band)
+    }
+    return RecordMealPrint(item: group, band: band)
   }
 
   /// Creates the card request and binds its persistence and photo callbacks to the session.

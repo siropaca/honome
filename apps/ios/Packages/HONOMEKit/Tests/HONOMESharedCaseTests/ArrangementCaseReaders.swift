@@ -67,6 +67,7 @@ func readRecordArrangements(_ input: JSONValue) throws -> JSONValue {
       let memo: ItemEditValue<String>
     }
     let saves: [ArrangementSave]
+    let photos: [ArrangementPhoto]
     let arrangements: [OperationCase]
     let edits: [ArrangementItemEdit]
     let removals: [Removal]
@@ -79,13 +80,17 @@ func readRecordArrangements(_ input: JSONValue) throws -> JSONValue {
   }
   let operations = try value.arrangements.map { try $0.operation() }
   let removed = Set(value.removals.map(\.itemId))
-  let output = try arrangementAnswer(
-    resolveRecordArrangements(
-      saves: value.saves, arrangements: operations, edits: value.edits,
-      removed: removed, mealMemos: memos, places: value.places ?? []))
+  let result = resolveRecordArrangements(
+    saves: value.saves, photos: value.photos, arrangements: operations, edits: value.edits,
+    removed: removed, mealMemos: memos, places: value.places ?? [])
+  if case .object(let fields) = input, let face = fields["face"] {
+    #expect(try JSONValue.write(result.dishes.first?.photos.first?.photoId) == face)
+  }
+  let output = try arrangementAnswer(result)
   let replayed = try arrangementAnswer(
     resolveRecordArrangements(
-      saves: value.saves.reversed(), arrangements: operations.reversed() + operations,
+      saves: value.saves.reversed(), photos: value.photos.reversed(),
+      arrangements: operations.reversed() + operations,
       edits: value.edits.reversed() + value.edits, removed: removed,
       mealMemos: memos.mapValues { $0.reversed() + $0 },
       places: (value.places ?? []).reversed()))
@@ -101,7 +106,14 @@ private func arrangementAnswer(_ result: RecordArrangement) throws -> JSONValue 
     ])
   }
   let dishes = try result.dishes.map { dish in
-    let lead = try #require(dish.photos.first)
+    let lead = try #require(dish.members.first)
+    let members = try dish.members.map { member in
+      try JSONValue.object([
+        "itemId": .write(member.itemId), "mealId": .write(member.mealId),
+        "atMs": .write(member.atMs), "offsetMinutes": .write(member.offsetMinutes),
+        "method": .write(member.method.rawValue), "name": .write(member.name),
+      ])
+    }
     let photos = dish.photos.map { photo in
       JSONValue.object(["itemId": .string(photo.itemId), "photoId": .string(photo.photoId)])
     }
@@ -109,6 +121,7 @@ private func arrangementAnswer(_ result: RecordArrangement) throws -> JSONValue 
       "itemId": .write(lead.itemId), "mealId": .write(dish.mealId),
       "atMs": .write(lead.atMs), "offsetMinutes": .write(lead.offsetMinutes),
       "pairOp": .write(dish.pairOp), "photos": .array(photos),
+      "members": .array(members), "editItemId": .write(dish.editItemId),
       "name": .write(dish.fields.name.value), "nameOp": .write(dish.nameOp),
       "feeling": .write(dish.fields.feeling.answer), "feelingOp": .write(dish.feelingOp),
       "memo": .write(dish.fields.memo.value),

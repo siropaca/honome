@@ -435,7 +435,8 @@ export async function arrangedRemovalRestoreCase(db: Db) {
     ])
       assert.equal((await onLive(wire)).results[0].result, 'committed')
 
-    const view = async (database: Db) => {
+    /** Reads the visible arrangement and the archived operations across the restore. */
+    async function view(database: Db) {
       const arrangements = await readMealArrangements(database, owner)
       const { saves } = await readMealMembership(
         database,
@@ -482,6 +483,7 @@ export async function arrangedRemovalRestoreCase(db: Db) {
       })
       const { dishes, meals } = resolveRecordArrangements({
         saves,
+        photos: [],
         arrangements,
         edits: [],
         removals: [],

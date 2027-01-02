@@ -137,11 +137,10 @@ struct RecordBandContents: View {
     guard !showingHistoryLoading, let records, let meal = records.meal else { return [] }
     if asks {
       let caption = questionCaption(meal, in: records)
-      let photos = meal.items.filter { $0.photoID != nil }
       let count = RecordStripPrintLayout.questionCount(
-        photos.count, room: width - leading - trailing,
+        meal.items.count, room: width - leading - trailing,
         place: caption.place, suffix: caption.suffix, textSize: textSize)
-      return Array(photos.prefix(count))
+      return Array(meal.items.prefix(count))
     }
     let count = RecordStripPrintLayout.count(
       meal.items.count, width: width, name: RecordWords.place(meal.place).name,
@@ -295,6 +294,7 @@ struct RecordStripPrint: View {
   let pixels: CGImage?
   let overlaps: Bool
   var photoAbsent = false
+  var name: String?
 
   var body: some View {
     let edge = RecordStripPrintBudget.edge
@@ -302,7 +302,7 @@ struct RecordStripPrint: View {
     ZStack {
       if overlaps { shape.fill(.paper).offset(x: Tokens.PhotoOverlay.stripPrintSeam) }
       if photoAbsent {
-        DishSlip(name: nil, width: edge)
+        DishSlip(name: name, width: edge)
       } else {
         PhotoPrint(image: pixels.map { Image(decorative: $0, scale: 1) })
       }
@@ -326,26 +326,28 @@ private struct RecordPrint: View {
   }
 
   var body: some View {
-    RecordStripPrint(pixels: pixels, overlaps: overlaps, photoAbsent: item.photoID == nil)
-      .onPhotoMemoryWarning { memoryWarnings += 1 }
-      .task(id: PhotoRequest(item: item, warnings: memoryWarnings)) {
-        guard let photo = item.photoID else {
-          pixels = nil
-          return
-        }
-        if displayedPhotoID != photo {
-          displayedPhotoID = photo
-          pixels = nil
-        }
-        let changes = await storage.recordPreviewChanges()
-        await load(photo)
-        if pixels == nil {
-          for await changed in changes where changed == photo {
-            await load(photo)
-            if pixels != nil { return }
-          }
+    RecordStripPrint(
+      pixels: pixels, overlaps: overlaps, photoAbsent: item.isWrittenWithoutPhoto, name: item.name
+    )
+    .onPhotoMemoryWarning { memoryWarnings += 1 }
+    .task(id: PhotoRequest(item: item, warnings: memoryWarnings)) {
+      guard let photo = item.photoID else {
+        pixels = nil
+        return
+      }
+      if displayedPhotoID != photo {
+        displayedPhotoID = photo
+        pixels = nil
+      }
+      let changes = await storage.recordPreviewChanges()
+      await load(photo)
+      if pixels == nil {
+        for await changed in changes where changed == photo {
+          await load(photo)
+          if pixels != nil { return }
         }
       }
+    }
   }
 
   /// Reads the latest thumbnail without replacing a loaded image on cancellation.
@@ -354,7 +356,10 @@ private struct RecordPrint: View {
       photoID: photo, size: .band,
       preview: { try await storage.recordPreviewURL(photoID: photo, visible: true) },
       repairPreview: { try await storage.repairRecordPreview(photoID: photo, failedURL: $0) },
-      original: { try await storage.recordPhotoURL(itemID: item.id, photoID: photo) })
+      original: {
+        try await storage.recordPhotoURL(
+          itemID: item.id, photoID: photo, sourceItemID: item.photos.first?.itemID)
+      })
     if !Task.isCancelled, let thumbnail { pixels = thumbnail }
   }
 }

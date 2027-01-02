@@ -5,6 +5,8 @@ import HONOMEDomain
 public struct RecordDayItem: Equatable, Sendable {
   public let id: UUID
   public let photoID: UUID?
+  public let sourceItemID: UUID?
+  public let method: ArrangementMethod
   public let atMs: Int64
   public let offsetMinutes: Int?
 }
@@ -66,6 +68,7 @@ public struct RecordDayItemAppearance: Equatable, Sendable {
   public let feelingAnswer: FeelingAnswer?
   public var feeling: Feeling? { feelingAnswer?.feeling }
   public let photo: RecordPhotoAttributes?
+  public let sourceItemID: UUID?
 }
 
 public struct RecordMealReview: Equatable, Sendable {
@@ -203,9 +206,11 @@ extension RecordStore {
     let rows = try Row.fetchCursor(
       db,
       sql: """
-        SELECT m.meal_id, i.item_id, p.photo_id, i.at, i.offset_min
+        SELECT m.meal_id, i.item_id, i.method, face.photo_id, face.item_id AS photo_item_id,
+          a.pair_op, i.at, i.offset_min
         FROM record_memberships m JOIN items i USING (account_id, item_id)
-        LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+        LEFT JOIN arranged_items a USING (account_id, item_id)
+        \(Self.groupFaces)
         WHERE m.account_id = ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY i.at, i.item_id
@@ -227,13 +232,16 @@ extension RecordStore {
     while let row = try rows.next() {
       let meal: String = row["meal_id"]
       let item: String = row["item_id"]
-      guard let itemID = UUID(uuidString: item) else { continue }
+      guard let itemID = UUID(uuidString: item),
+        let method = ArrangementMethod(rawValue: row["method"])
+      else { continue }
       let photo: String? = row["photo_id"]
       let at: Int64 = row["at"]
       let localOffset: Int? = row["offset_min"]
       grouped[meal, default: []].append(
         .init(
-          id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)), atMs: at,
+          id: itemID, photoID: photo.flatMap(UUID.init(uuidString:)),
+          sourceItemID: Self.groupFaceSource(row), method: method, atMs: at,
           offsetMinutes: localOffset))
       if pending.contains(item) { locating.insert(meal) }
       latest = (meal, at)
@@ -393,15 +401,16 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, a.pair_op, p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
+        SELECT i.item_id, a.pair_op, face.item_id AS photo_item_id,
+          p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
           (SELECT value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
             AND e.field = 'feeling' ORDER BY e.changed_at DESC, e.op DESC LIMIT 1) AS feeling
         FROM json_each(?) AS requested
         JOIN items i ON i.account_id = ? AND i.item_id = requested.value
         JOIN record_memberships m USING (account_id, item_id)
         LEFT JOIN arranged_items a USING (account_id, item_id)
-        LEFT JOIN item_photos j ON j.account_id = i.account_id AND j.item_id = i.item_id AND j.ordinal = 0
-        LEFT JOIN photos p ON p.account_id = j.account_id AND p.photo_id = j.photo_id
+        \(Self.groupFaces)
+        LEFT JOIN photos p ON p.account_id = face.account_id AND p.photo_id = face.photo_id
         LEFT JOIN local_photos l ON l.account_id = p.account_id AND l.photo_id = p.photo_id
         WHERE m.lead_id = m.item_id
           AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
@@ -435,7 +444,7 @@ extension RecordStore {
               orientation: row["orientation"],
               state: (row["state"] as String?).flatMap(RecordPhotoState.init(rawValue:)),
               publicationVersion: row["publication_version"])
-          })
+          }, sourceItemID: Self.groupFaceSource(row))
     }
   }
 }

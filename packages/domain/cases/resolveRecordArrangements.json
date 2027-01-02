@@ -8,31 +8,35 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
             "offsetMinutes": 540,
-            "savedAt": 900
+            "savedAt": 900,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "d",
             "mealId": "next",
-            "photoId": "photo-d",
             "atMs": 1798752003000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -72,7 +76,29 @@
           }
         ],
         "edits": [],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          },
+          {
+            "itemId": "d",
+            "photoId": "photo-d",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -119,7 +145,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -137,7 +174,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -155,7 +203,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           },
           {
             "itemId": "d",
@@ -173,7 +232,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "d",
+                "mealId": "next",
+                "atMs": 1798752003000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "d"
           }
         ]
       }
@@ -185,23 +255,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "next",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -222,6 +295,23 @@
           {
             "itemId": "a",
             "removedAt": 100
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
           }
         ]
       },
@@ -258,7 +348,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -276,7 +377,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "next",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -288,16 +400,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -343,6 +457,18 @@
               "value": "first memo"
             }
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -374,7 +500,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -392,7 +529,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -404,23 +552,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "next",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -437,7 +588,24 @@
           }
         ],
         "edits": [],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {
@@ -468,7 +636,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -486,7 +665,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -504,7 +694,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "next",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -516,16 +717,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -568,6 +771,18 @@
               "value": "remote memo"
             }
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -599,7 +814,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -617,7 +843,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -629,23 +866,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "third",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -726,6 +966,23 @@
               "value": "unseen memo"
             }
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -758,7 +1015,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -776,7 +1044,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -794,7 +1073,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "third",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -806,16 +1096,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -854,6 +1146,18 @@
             "localOrder": null,
             "changedAt": 100
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -885,7 +1189,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -903,7 +1218,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -915,16 +1241,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -983,6 +1311,18 @@
             "localOrder": null,
             "changedAt": 300
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -1014,7 +1354,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -1032,7 +1383,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -1044,16 +1406,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1112,6 +1476,18 @@
             "localOrder": null,
             "changedAt": 700
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -1143,7 +1519,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -1161,7 +1548,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -1173,16 +1571,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1254,6 +1654,18 @@
           {
             "itemId": "a"
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -1283,7 +1695,18 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo B"
+            "memo": "memo B",
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -1295,23 +1718,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1366,6 +1792,23 @@
           {
             "itemId": "b"
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -1399,7 +1842,26 @@
             "nameOp": "original-a",
             "feeling": "like",
             "feelingOp": "original-a",
-            "memo": "memo A"
+            "memo": "memo A",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -1411,16 +1873,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1487,7 +1951,19 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -1520,7 +1996,26 @@
             "nameOp": "chosen-a",
             "feeling": "declined",
             "feelingOp": "chosen-a",
-            "memo": "memo A revised\nmemo B"
+            "memo": "memo A revised\nmemo B",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -1532,16 +2027,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1586,7 +2083,19 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -1619,7 +2128,26 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo B"
+            "memo": "memo B",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -1631,23 +2159,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "next",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1676,7 +2207,24 @@
           }
         ],
         "edits": [],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -1715,7 +2263,26 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "c",
@@ -1733,7 +2300,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "next",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -1745,23 +2323,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "next",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1790,7 +2371,24 @@
           }
         ],
         "edits": [],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -1829,7 +2427,26 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "c",
@@ -1847,7 +2464,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "next",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -1859,30 +2487,34 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "d",
             "mealId": "first",
-            "photoId": "photo-d",
             "atMs": 1798752003000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -1972,7 +2604,29 @@
             "pairOp": "pair-a"
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          },
+          {
+            "itemId": "d",
+            "photoId": "photo-d",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2011,7 +2665,26 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "group memo"
+            "memo": "group memo",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "c",
@@ -2029,7 +2702,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           },
           {
             "itemId": "d",
@@ -2047,7 +2731,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "d",
+                "mealId": "first",
+                "atMs": 1798752003000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "d"
           }
         ]
       }
@@ -2059,23 +2754,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2163,7 +2861,24 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2200,7 +2915,34 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "group memo\nmemo C"
+            "memo": "group memo\nmemo C",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -2212,16 +2954,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "next",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2307,7 +3051,19 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2336,7 +3092,18 @@
             "nameOp": "name-a",
             "feeling": "love",
             "feelingOp": "group-edit",
-            "memo": "group memo"
+            "memo": "group memo",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -2354,7 +3121,18 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo B"
+            "memo": "memo B",
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "next",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -2366,23 +3144,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2480,7 +3261,24 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2513,7 +3311,26 @@
             "nameOp": "original-a",
             "feeling": "like",
             "feelingOp": "original-a",
-            "memo": "group memo\nmemo C"
+            "memo": "group memo\nmemo C",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -2531,7 +3348,18 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo B"
+            "memo": "memo B",
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           }
         ]
       }
@@ -2543,16 +3371,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2620,7 +3450,19 @@
             "pairOp": "pair-a"
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2653,7 +3495,26 @@
             "nameOp": "clear",
             "feeling": null,
             "feelingOp": "clear",
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -2665,23 +3526,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2745,6 +3609,23 @@
             "localOrder": null,
             "changedAt": 100
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -2780,7 +3661,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -2798,7 +3690,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -2810,16 +3713,18 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2840,6 +3745,18 @@
         "removals": [
           {
             "itemId": "a"
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
           }
         ]
       },
@@ -2870,7 +3787,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -2882,9 +3810,10 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -2935,7 +3864,14 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -2964,7 +3900,18 @@
             "nameOp": "original-a",
             "feeling": "like",
             "feelingOp": "original-a",
-            "memo": "memo A"
+            "memo": "memo A",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -2976,16 +3923,18 @@
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -3036,7 +3985,19 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -3069,7 +4030,26 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo A\nmemo B"
+            "memo": "memo A\nmemo B",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }
@@ -3081,23 +4061,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "next",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -3130,6 +4113,23 @@
           {
             "itemId": "a"
           }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
         ]
       },
       "expected": {
@@ -3159,7 +4159,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
           },
           {
             "itemId": "c",
@@ -3177,7 +4188,18 @@
             "nameOp": null,
             "feeling": null,
             "feelingOp": null,
-            "memo": null
+            "memo": null,
+            "members": [
+              {
+                "itemId": "c",
+                "mealId": "next",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "c"
           }
         ]
       }
@@ -3189,23 +4211,26 @@
           {
             "itemId": "a",
             "mealId": "first",
-            "photoId": "photo-a",
             "atMs": 1798752000000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "b",
             "mealId": "first",
-            "photoId": "photo-b",
             "atMs": 1798752001000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           },
           {
             "itemId": "c",
             "mealId": "first",
-            "photoId": "photo-c",
             "atMs": 1798752002000,
-            "offsetMinutes": 540
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
           }
         ],
         "arrangements": [
@@ -3311,7 +4336,24 @@
             }
           }
         ],
-        "removals": []
+        "removals": [],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          },
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "c",
+            "photoId": "photo-c",
+            "ordinal": 0
+          }
+        ]
       },
       "expected": {
         "mealTargets": {},
@@ -3344,7 +4386,26 @@
             "nameOp": "original-a",
             "feeling": "like",
             "feelingOp": "original-a",
-            "memo": "original A newer\nmemo C"
+            "memo": "original A newer\nmemo C",
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "first",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "c",
+                "mealId": "first",
+                "atMs": 1798752002000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
           },
           {
             "itemId": "b",
@@ -3362,7 +4423,622 @@
             "nameOp": "original-b",
             "feeling": "okay",
             "feelingOp": "original-b",
-            "memo": "memo B"
+            "memo": "memo B",
+            "members": [
+              {
+                "itemId": "b",
+                "mealId": "first",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Camera then written",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品b"
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "face": "photo-a"
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品b"
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Written then camera",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品a"
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "face": "photo-b"
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [
+              {
+                "itemId": "b",
+                "photoId": "photo-b"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品a"
+              },
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              }
+            ],
+            "editItemId": "b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Written items without photos",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品b"
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品a"
+          }
+        ],
+        "photos": [],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "face": null
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品a"
+              },
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品b"
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Camera then two written items",
+      "input": {
+        "saves": [
+          {
+            "itemId": "c",
+            "mealId": "meal",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品c"
+          },
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品b"
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["c", "b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [],
+        "face": "photo-a"
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "camera",
+                "name": null
+              },
+              {
+                "itemId": "b",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品b"
+              },
+              {
+                "itemId": "c",
+                "mealId": "meal",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品c"
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "One member with two photos ordered by ordinal",
+      "input": {
+        "saves": [
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "library",
+            "name": null
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          },
+          {
+            "itemId": "a",
+            "photoId": "photo-z",
+            "ordinal": 1
+          },
+          {
+            "itemId": "a",
+            "photoId": "photo-a",
+            "ordinal": 0
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "b"
+          }
+        ],
+        "face": "photo-a"
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": null,
+            "photos": [
+              {
+                "itemId": "a",
+                "photoId": "photo-a"
+              },
+              {
+                "itemId": "a",
+                "photoId": "photo-z"
+              }
+            ],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "library",
+                "name": null
+              }
+            ],
+            "editItemId": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Written members survive removal of the camera item",
+      "input": {
+        "saves": [
+          {
+            "itemId": "c",
+            "mealId": "meal",
+            "atMs": 1798752001000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品c"
+          },
+          {
+            "itemId": "b",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "camera",
+            "name": null
+          },
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "method": "written",
+            "name": "記録した品a"
+          }
+        ],
+        "photos": [
+          {
+            "itemId": "b",
+            "photoId": "photo-b",
+            "ordinal": 0
+          }
+        ],
+        "arrangements": [
+          {
+            "kind": "arrange",
+            "owner": "owner",
+            "action": "pair",
+            "op": "pair",
+            "changedAt": 200,
+            "from": "meal",
+            "itemId": "a",
+            "items": ["c", "b", "a"],
+            "nameOp": null,
+            "feelingOp": null
+          }
+        ],
+        "edits": [],
+        "removals": [
+          {
+            "itemId": "b"
+          }
+        ],
+        "face": null
+      },
+      "expected": {
+        "mealTargets": {},
+        "meals": [
+          {
+            "mealId": "meal",
+            "sourceMealIds": ["meal"],
+            "memo": null,
+            "placeId": null
+          }
+        ],
+        "dishes": [
+          {
+            "itemId": "a",
+            "mealId": "meal",
+            "atMs": 1798752000000,
+            "offsetMinutes": 540,
+            "pairOp": "pair",
+            "photos": [],
+            "name": null,
+            "nameOp": null,
+            "feeling": null,
+            "feelingOp": null,
+            "memo": null,
+            "members": [
+              {
+                "itemId": "a",
+                "mealId": "meal",
+                "atMs": 1798752000000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品a"
+              },
+              {
+                "itemId": "c",
+                "mealId": "meal",
+                "atMs": 1798752001000,
+                "offsetMinutes": 540,
+                "method": "written",
+                "name": "記録した品c"
+              }
+            ],
+            "editItemId": "a"
           }
         ]
       }

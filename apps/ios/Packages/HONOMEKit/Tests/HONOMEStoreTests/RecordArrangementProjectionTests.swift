@@ -74,8 +74,11 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
     let firstID = try #require(UUID(uuidString: first))
     let expectedSaves = saves.map {
       ArrangementSave(
-        itemId: $0.item.itemId, mealId: $0.membership.mealId, photoId: $0.photo.photoId,
+        itemId: $0.item.itemId, mealId: $0.membership.mealId, method: .camera, name: nil,
         atMs: recordMilliseconds($0.item.at), offsetMinutes: $0.item.offsetMin)
+    }
+    let expectedPhotos = saves.map {
+      ArrangementPhoto(itemId: $0.item.itemId, photoId: $0.photo.photoId, ordinal: 0)
     }
     let expectedOperations = [
       ArrangementOperation(
@@ -89,7 +92,7 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
         action: .assign(items: split.items, mealId: splitMeal.recordKey)),
     ]
     let expected = resolveRecordArrangements(
-      saves: expectedSaves, arrangements: expectedOperations, edits: [])
+      saves: expectedSaves, photos: expectedPhotos, arrangements: expectedOperations, edits: [])
     try await checkMemberships(target, expected: expected)
     let detail = try #require(try await target.mealSnapshot(id: firstID))
     let grouped = try #require(detail.items.first { $0.id == a.itemID })
@@ -111,7 +114,7 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
     try await receive(
       target, entry(remove.op, "remove", remove), seq: high, epoch: epoch, high: high)
     let afterRemoval = resolveRecordArrangements(
-      saves: expectedSaves, arrangements: expectedOperations, edits: [],
+      saves: expectedSaves, photos: expectedPhotos, arrangements: expectedOperations, edits: [],
       removed: [a.itemID.recordKey])
     try await checkMemberships(target, expected: afterRemoval)
     let remaining = try #require(try await target.mealSnapshot(id: firstID))
@@ -499,11 +502,11 @@ struct RecordArrangementProjectionTests: RecordReviewFixture {
   {
     let expectedLeads = Dictionary(
       uniqueKeysWithValues: expected.dishes.flatMap { dish in
-        dish.photos.map { ($0.itemId, dish.photos.first?.itemId) }
+        dish.members.map { ($0.itemId, dish.members.first?.itemId) }
       })
     let expectedPairs = Dictionary(
       uniqueKeysWithValues: expected.dishes.flatMap { dish in
-        dish.photos.map { ($0.itemId, dish.pairOp) }
+        dish.members.map { ($0.itemId, dish.pairOp) }
       })
     let actual = try await storage.read { db, owner in
       try Row.fetchAll(

@@ -259,10 +259,15 @@ final class RecordRemovalFlow {
     }
 
     var note: String {
-      RecordItemRemovalConfirmation(
-        inRoll: value.items.first?.photos.contains(where: \.isInCameraRoll) == true,
+      let item = value.items.first
+      let memberCount = item?.memberIDs.count ?? 0
+      let note = RecordItemRemovalConfirmation(
+        inRoll: item?.photos.contains(where: \.isInCameraRoll) == true,
         removesMealMemo: value.clearsMealMemo && value.hasMealMemo, photoCount: value.photoCount
       ).note
+      guard memberCount > 1, item?.hasWrittenWithoutPhoto == true else { return note }
+      return String(localized: .mealRemoveJoinedBefore)
+        + RecordWords.count(memberCount, .mealRemoveJoinedAfter) + note
     }
   }
 
@@ -313,7 +318,7 @@ final class RecordRemovalFlow {
   /// Closes the prompt if another window or a received removal takes its target away.
   func watchConfirmation(_ shown: Confirmation, online: Bool) async {
     if shown.value.canRemove {
-      let originals = Set(shown.value.photos.map(\.itemID))
+      let originals = Set(shown.value.items.flatMap(\.memberIDs))
       var leftMeal = false
       await RecordSnapshotObservation.read(
         storage: band.storage, online: online, mealID: shown.value.mealID, now: now
@@ -325,7 +330,7 @@ final class RecordRemovalFlow {
           case .meal: return true
           case .item(let id):
             if meal.items.contains(where: { item in
-              item.id == id || item.photos.contains { originals.contains($0.itemID) }
+              item.id == id || item.members.contains { originals.contains($0.id) }
             }) {
               return true
             }
@@ -379,9 +384,9 @@ final class RecordRemovalFlow {
     }
   }
 
-  /// Checks whether the dish or one of its original photos can still be removed.
+  /// Checks whether the dish or one of its original items can still be removed.
   private func hasVisibleTarget(for shown: Confirmation) async throws -> Bool {
-    let originals = Set(shown.value.photos.map(\.itemID))
+    let originals = Set(shown.value.items.flatMap(\.memberIDs))
     let itemIDs = Set(shown.value.items.map(\.id))
     var targets = [shown.value.target]
     if case .item(let id) = shown.value.target {
@@ -390,7 +395,7 @@ final class RecordRemovalFlow {
     for target in targets {
       if let value = try await band.storage.removalConfirmation(for: target),
         value.items.contains(where: { item in
-          itemIDs.contains(item.id) || item.photos.contains { originals.contains($0.itemID) }
+          itemIDs.contains(item.id) || item.memberIDs.contains(where: originals.contains)
         })
       {
         return true

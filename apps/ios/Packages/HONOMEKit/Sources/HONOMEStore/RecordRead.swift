@@ -71,8 +71,6 @@ public struct RecordItemPhotoView: Equatable, Sendable {
   public let itemID: UUID
   public let photoID: UUID
   public let atMs: Int64
-  /// The original item's name, as it will appear when the photos are separated.
-  public let name: String?
   public let pixelWidth: Int?
   public let pixelHeight: Int?
   public let orientation: Int?
@@ -82,11 +80,21 @@ public struct RecordItemPhotoView: Equatable, Sendable {
   public let isInCameraRoll: Bool
 }
 
+/// An original that will appear on its own when a group is separated.
+public struct RecordItemMemberView: Equatable, Sendable {
+  public let id: UUID
+  public let method: ArrangementMethod
+  public let name: String?
+}
+
 /// A visible item and the capture details of its lead.
 public struct RecordItemView: Equatable, Sendable {
   public let id: UUID
   /// Ordered by capture time, then by the original item ID.
+  public let members: [RecordItemMemberView]
+  /// Ordered by member, then by the photo link's ordinal.
   public let photos: [RecordItemPhotoView]
+  public let editItemID: UUID
   public let pairOp: UUID?
   public let atMs: Int64
   public let offsetMinutes: Int?
@@ -94,6 +102,10 @@ public struct RecordItemView: Equatable, Sendable {
   public let locating: Bool
   public let editFields: CurrentItemFields
 
+  public var isGrouped: Bool { members.count > 1 }
+  public var isWrittenWithoutPhoto: Bool {
+    photos.isEmpty && members.allSatisfy { $0.method == .written }
+  }
   public var photoID: UUID? { photos.first?.photoID }
   public var originalRevision: Int64? { photos.first?.originalRevision }
   public var hasReadablePhoto: Bool { photos.first?.hasReadablePhoto ?? false }
@@ -165,16 +177,15 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  /// Reads visible items in reverse capture order, keeping each group's source photos together.
+  /// Reads visible items in reverse capture order with their originals and photo links.
   func recordItems(_ db: Database, meal: String) throws -> [RecordItemView] {
     let rows = try Row.fetchAll(
       db,
       sql: """
         SELECT i.item_id, i.at, i.offset_min, l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
-          \(Self.itemEditColumns), \(Self.itemPhotoColumns)
+          \(Self.itemEditColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
-        \(Self.itemPhotoJoins)
         \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? AND NOT EXISTS (
@@ -185,20 +196,44 @@ extension RecordStore {
     let pairedLeads: [String] = rows.compactMap { row in
       (row["pair_op"] as String?) == nil ? nil : row["item_id"]
     }
-    let additionalPhotos = try pairedPhotos(db, leads: pairedLeads)
     let dishes = try arrangedDishes(db, leads: pairedLeads)
+    let parts = try recordItemParts(db, leads: rows.map { $0["item_id"] })
     return try rows.compactMap { row in
       let key: String = row["item_id"]
-      guard let id = UUID(uuidString: key) else { return nil }
-      var photos = itemPhoto(row, itemID: id).map { [$0] } ?? []
-      photos += additionalPhotos[key] ?? []
+      guard let id = UUID(uuidString: key), let group = parts[key] else { return nil }
+      let dish = dishes[key]
       return try .init(
-        id: id, photos: photos,
+        id: id, members: group.members, photos: group.photos,
+        editItemID: dish.flatMap { UUID(uuidString: $0.editItemId) }
+          ?? group.photos.first?.itemID ?? id,
         pairOp: (row["pair_op"] as String?).flatMap(UUID.init(uuidString:)), atMs: row["at"],
         offsetMinutes: row["offset_min"], position: positionFromRow(row),
         locating: (row["state"] as String?) == "pending",
-        editFields: dishes[key]?.fields ?? Self.itemEditFields(row))
+        editFields: dish?.fields ?? Self.itemEditFields(row))
     }
+  }
+
+  /// Selects the first link for a lead without reading the photo's availability.
+  static let groupFaces = """
+    LEFT JOIN item_photos face ON face.rowid = coalesce(
+      (SELECT p.rowid FROM item_photos p
+        WHERE p.account_id = i.account_id AND p.item_id = i.item_id ORDER BY p.ordinal LIMIT 1),
+      CASE WHEN a.lead_id = i.item_id AND a.pair_op IS NOT NULL THEN (
+        SELECT p.rowid FROM arranged_items member
+        JOIN items source USING (account_id, item_id)
+        JOIN item_photos p USING (account_id, item_id)
+        WHERE member.account_id = i.account_id AND member.lead_id = i.item_id
+          AND EXISTS (SELECT 1 FROM memberships m
+            WHERE m.account_id = member.account_id AND m.item_id = member.item_id)
+          AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = member.account_id AND r.item_id = member.item_id)
+        ORDER BY source.at, source.item_id, p.ordinal LIMIT 1
+      ) END)
+    """
+
+  static func groupFaceSource(_ row: Row) -> UUID? {
+    guard (row["pair_op"] as String?) != nil else { return nil }
+    return (row["photo_item_id"] as String?).flatMap(UUID.init(uuidString:))
   }
 
   /// Selects each item's latest location result, including pending lookups.
@@ -217,7 +252,7 @@ extension RecordStore {
     """
 
   private static let itemPhotoJoins = """
-    LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id AND p.ordinal = 0
+    LEFT JOIN item_photos p ON p.account_id = i.account_id AND p.item_id = i.item_id
     LEFT JOIN photos f ON f.account_id = p.account_id AND f.photo_id = p.photo_id
     LEFT JOIN local_photos o ON o.account_id = p.account_id AND o.photo_id = p.photo_id
     """
@@ -232,42 +267,54 @@ extension RecordStore {
     let hasReadablePhoto =
       (row["original_state"] as String?) == "available" || hasReadableSyncPreview(photoID)
     return .init(
-      itemID: itemID, photoID: photoID, atMs: row["at"], name: row["edit_name"],
+      itemID: itemID, photoID: photoID, atMs: row["at"],
       pixelWidth: pixelWidth, pixelHeight: pixelHeight, orientation: orientation,
       originalRevision: row["publication_version"],
       hasReadablePhoto: hasReadablePhoto,
       isInCameraRoll: row["in_camera_roll"])
   }
 
-  /// A member's own effective meal can differ from the meal where its lead is shown.
-  private func pairedPhotos(_ db: Database, leads: [String]) throws
-    -> [String: [RecordItemPhotoView]]
+  private struct RecordItemParts {
+    var members: [RecordItemMemberView] = []
+    var photos: [RecordItemPhotoView] = []
+  }
+
+  private func recordItemParts(_ db: Database, leads: [String]) throws
+    -> [String: RecordItemParts]
   {
     guard !leads.isEmpty else { return [:] }
-    let keys = String(decoding: try JSONEncoder().encode(leads), as: UTF8.self)
     let rows = try Row.fetchCursor(
       db,
       sql: """
-        SELECT a.lead_id, i.item_id, i.at, edit_name.value AS edit_name, \(Self.itemPhotoColumns)
-        FROM json_each(?) AS leads
-        CROSS JOIN arranged_items a ON a.account_id = ? AND a.lead_id = leads.value
-        CROSS JOIN items i USING (account_id, item_id)
+        SELECT keys.value AS lead_id, i.item_id, i.method, i.at, edit_name.value AS edit_name,
+          \(Self.itemPhotoColumns)
+        FROM json_each(:leads) AS keys
+        LEFT JOIN arranged_items a ON a.account_id = :owner AND a.lead_id = keys.value
+          AND a.pair_op IS NOT NULL
+        JOIN items i ON i.account_id = :owner AND i.item_id = coalesce(a.item_id, keys.value)
         \(Self.itemPhotoJoins)
-        \(Self.itemEditJoins)
-        WHERE a.item_id <> a.lead_id AND EXISTS (
+        \(Self.itemEditJoin("name"))
+        WHERE EXISTS (
           SELECT 1 FROM memberships m WHERE m.account_id = i.account_id AND m.item_id = i.item_id
         ) AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
-        ) ORDER BY i.at, i.item_id
-        """, arguments: [keys, owner])
-    var photos: [String: [RecordItemPhotoView]] = [:]
+        ) ORDER BY i.at, i.item_id, p.ordinal
+        """, arguments: ["leads": arrangementKeys(leads), "owner": owner])
+    var parts: [String: RecordItemParts] = [:]
     while let row = try rows.next() {
-      guard let source = UUID(uuidString: row["item_id"]),
-        let photo = itemPhoto(row, itemID: source)
+      let lead: String = row["lead_id"]
+      guard let id = UUID(uuidString: row["item_id"]),
+        let method = ArrangementMethod(rawValue: row["method"])
       else { continue }
-      photos[row["lead_id"], default: []].append(photo)
+      if parts[lead]?.members.last?.id != id {
+        parts[lead, default: .init()].members.append(
+          .init(id: id, method: method, name: row["edit_name"]))
+      }
+      if let photo = itemPhoto(row, itemID: id) {
+        parts[lead, default: .init()].photos.append(photo)
+      }
     }
-    return photos
+    return parts
   }
 
   /// Finds only the latest eligible item across all meals before looking up its meal.

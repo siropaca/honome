@@ -6,14 +6,11 @@ extension DaysRecordProjection {
     _ item: RecordItemView, attributes: RecordPhotoAttributes?, versions: [UUID: Int],
     wait: (UUID?) -> DaysPhoto.State?
   ) -> DaysPhoto {
-    var result = photo(
-      id: item.photoID, attributes: attributes,
+    photo(
+      id: item.photoID, attributes: attributes, itemID: item.id,
+      photoAbsent: item.isWrittenWithoutPhoto,
+      sourceItemID: item.isGrouped ? item.photos.first?.itemID : nil,
       version: item.photoID.flatMap { versions[$0] }, wait: wait(item.photoID))
-    if item.photos.count > 1, let lead = item.photos.first {
-      result.leadID = item.id
-      result.sourceItemID = lead.itemID
-    }
-    return result
   }
 
   nonisolated static func groupPhotos(
@@ -30,7 +27,7 @@ extension DaysRecordProjection {
           orientation: entry.orientation),
         originalRevision: entry.originalRevision,
         originalAvailable: entry.hasReadablePhoto, previewVersion: result.previewVersion,
-        leadID: item.id, sourceItemID: entry.itemID)
+        leadID: item.isGrouped ? item.id : nil, sourceItemID: item.isGrouped ? entry.itemID : nil)
     }
   }
 }

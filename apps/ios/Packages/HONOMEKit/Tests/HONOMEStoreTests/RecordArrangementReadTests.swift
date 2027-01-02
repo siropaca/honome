@@ -124,4 +124,89 @@ struct RecordArrangementReadTests: RecordReviewFixture {
     #expect(movedBand.meal?.items.map(\.id) == [standalone.itemID, lead.itemID])
     #expect(movedBand.meal?.items.first?.photos.map(\.photoID) == [standalone.photoID])
   }
+
+  @Test func writtenLeadKeepsItsIdentityAndUsesTheFirstLinkedPhoto() async throws {
+    let storage = try openStorage()
+    let written = try cap()
+    let meal = try await take(storage, written).mealID
+    let name = "Test dish"  // check-literals: allow test input
+    try await storage.write { db, owner in
+      let key = written.itemID.recordKey
+      // Seed the projected rows without requiring the write command.
+      try db.execute(
+        sql: """
+          UPDATE items SET method = 'written' WHERE account_id = :owner AND item_id = :item;
+          DELETE FROM item_photos WHERE account_id = :owner AND item_id = :item;
+          INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
+            SELECT account_id, item_id, save_id, 'name', :name, at FROM items
+            WHERE account_id = :owner AND item_id = :item
+          """, arguments: ["owner": owner, "item": key, "name": name])
+    }
+    let request = req(fixtureTime + 4, sheet: meal)
+
+    let writtenBand = try await storage.recordSnapshot(request)
+    #expect(writtenBand.band == .current)
+    #expect(writtenBand.meal?.items.first?.isWrittenWithoutPhoto == true)
+    #expect(writtenBand.sheet?.items.map(\.name) == [name])
+    #expect(writtenBand.accountUnsentCount == 1)
+    let writtenDays = try await storage.daysSnapshot(request)
+    let listedWritten = writtenDays.days.flatMap(\.meals).flatMap(\.items).first
+    #expect(listedWritten?.id == written.itemID)
+    #expect(listedWritten?.method == .written)
+    #expect(listedWritten?.photoID == nil)
+    let confirmWritten = try await storage.removalConfirmation(for: .meal(meal))
+    #expect(confirmWritten?.items.flatMap(\.memberIDs) == [written.itemID])
+    #expect(confirmWritten?.photoCount == 0)
+
+    let camera = try cap(fixtureTime + 1)
+    _ = try await take(storage, camera, .init(mode: .join))
+    let before = RecordArrangementMeal(try #require(try await storage.mealSnapshot(id: meal)))
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: before, action: .pair(selected: [written.itemID, camera.itemID], selectedName: nil),
+        atMs: fixtureTime + 2)
+    else {
+      Issue.record("Expected a saved pair")
+      return
+    }
+
+    let detail = try #require(try await storage.mealSnapshot(id: meal))
+    let grouped = try #require(detail.items.first)
+    #expect(detail.items.count == 1)
+    #expect(grouped.id == written.itemID)
+    #expect(grouped.atMs == written.atMs)
+    #expect(grouped.members.map(\.id) == [written.itemID, camera.itemID])
+    #expect(grouped.photos.map(\.photoID) == [camera.photoID])
+    #expect(grouped.editItemID == camera.itemID)
+    #expect(detail.appearances.first?.photo?.photoID == camera.photoID)
+    #expect(detail.appearances.first?.sourceItemID == camera.itemID)
+    let groupedDays = try await storage.daysSnapshot(request)
+    let listedGroup = groupedDays.days.flatMap(\.meals).flatMap(\.items).first
+    #expect(listedGroup?.id == written.itemID)
+    #expect(listedGroup?.photoID == camera.photoID)
+    #expect(listedGroup?.sourceItemID == camera.itemID)
+    let groupedBand = try await storage.recordSnapshot(request)
+    #expect(groupedBand.meal?.items.first?.photoID == camera.photoID)
+    var sync = try await storage.observeSyncDisplayRows().makeAsyncIterator()
+    let pending = try await sync.next()?.pending.first { $0.id == written.itemID }
+    #expect(pending?.photoID == camera.photoID)
+    #expect(pending?.sourceItemID == camera.itemID)
+    let confirmGrouped = try await storage.removalConfirmation(for: .item(written.itemID))
+    #expect(confirmGrouped?.items.first?.memberIDs == [written.itemID, camera.itemID])
+    #expect(confirmGrouped?.items.first?.hasWrittenWithoutPhoto == true)
+    #expect(confirmGrouped?.photos.map(\.id) == [camera.photoID])
+
+    guard
+      case .saved = try await storage.commitArrangement(
+        from: RecordArrangementMeal(detail), action: .apart(itemID: written.itemID),
+        atMs: fixtureTime + 3)
+    else {
+      Issue.record("Expected a saved apart operation")
+      return
+    }
+    let separated = try #require(try await storage.mealSnapshot(id: meal))
+    #expect(separated.items.map(\.id) == [written.itemID, camera.itemID])
+    #expect(separated.items.first?.name == name)
+    #expect(separated.items.first?.photos.isEmpty == true)
+  }
 }

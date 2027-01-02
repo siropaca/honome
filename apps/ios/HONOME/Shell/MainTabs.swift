@@ -28,7 +28,7 @@ struct MainTabs: View {
   @State private var partialUpdate = false
   @State private var muteRequest: RecordSyncScreen.MuteRequest?
   /// The dish to take apart from its menu, asked about before it changes.
-  @State private var separation: (meal: UUID, photos: [UUID], confirmation: ArrangeConfirmation)?
+  @State private var separation: (meal: UUID, members: [UUID], confirmation: ArrangeConfirmation)?
   @State private var confirmsSeparation = false
   private let showsPatternSettings: Bool
   private let showsPatternMeal: Bool
@@ -519,7 +519,7 @@ struct MainTabs: View {
             arrange: canArrange(
               mealFlow.id,
               hasSelection: mealFlow.meal.items.count > 1
-                || mealFlow.meal.items.contains(where: { $0.photos.count > 1 })
+                || mealFlow.meal.items.contains(where: \.isGrouped)
             ) ? { openArrangement(mealFlow.id) } : nil,
             arrangeDish: { openArrangement(mealFlow.id, dish: $0) },
             separateDish: { openArrangement(mealFlow.id, dish: $0, apart: true) })
@@ -722,7 +722,7 @@ struct MainTabs: View {
         let id = UUID(uuidString: meal.id)
         let hasSelection =
           meal.dishes.count > 1
-          || meal.dishes.contains { ($0.photoCount ?? 0) > 1 }
+          || meal.dishes.contains(where: \.isGrouped)
         let show =
           id.map { canArrange($0, hasSelection: hasSelection, complete: complete) } ?? false
         return .init(
@@ -803,10 +803,10 @@ struct MainTabs: View {
       else { return }
       if apart, let dish {
         guard
-          let photos = entry.source.items.first(where: { $0.id == dish })?.photos.map(\.photoID),
-          photos.count > 1
+          let members = entry.source.items.first(where: { $0.id == dish })?.members.map(\.id),
+          members.count > 1
         else { return }
-        separation = (id, photos, .apart(dish: dish, parts: photos.count))
+        separation = (id, members, .apart(dish: dish, parts: members.count))
         confirmsSeparation = true
       } else {
         dishWindow?.feelings.leave()
@@ -815,18 +815,18 @@ struct MainTabs: View {
     }
   }
 
-  /// Takes the dish apart in place. Asks again when its photos are no longer those it was asked for.
+  /// Takes the dish apart in place. Asks again when its members are no longer those it was asked for.
   private func separate(_ operation: ArrangeMealOperation) {
     guard let asked = separation, case .apart(let dish) = operation else { return }
     withMealEntry { band, stillOpen in
       guard let entry = try? await readArrangement(asked.meal, dish: dish, band: band), stillOpen(),
-        let photos = entry.source.items.first(where: { $0.id == dish })?.photos.map(\.photoID),
-        photos.count > 1
+        let members = entry.source.items.first(where: { $0.id == dish })?.members.map(\.id),
+        members.count > 1
       else { return }
-      if photos == asked.photos {
+      if members == asked.members {
         _ = await commitArrangement(entry, operation, inPlace: true)
       } else {
-        separation = (asked.meal, photos, .apart(dish: dish, parts: photos.count))
+        separation = (asked.meal, members, .apart(dish: dish, parts: members.count))
         confirmsSeparation = true
       }
     }
@@ -1248,7 +1248,9 @@ struct MainTabs: View {
     let pending =
       recordBand.map { band in
         account.syncScreen.pending.map {
-          RecordMealPrint(itemID: $0.id, photoID: $0.photoID, band: band, name: $0.name ?? "")
+          RecordMealPrint(
+            itemID: $0.id, photoID: $0.photoID, band: band, name: $0.name ?? "",
+            sourceItemID: $0.sourceItemID, photoAbsent: $0.method == .written && $0.photoID == nil)
         }
       } ?? []
     let signIn: (() -> Void)?

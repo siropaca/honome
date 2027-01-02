@@ -261,7 +261,7 @@ final class DaysLive {
     viewport = next
     updateVisiblePhotos()
     if initialPhotos == nil, content.state == .records, !next.visible.isEmpty {
-      initialPhotos = Set(next.visible.compactMap { UUID(uuidString: $0.photo.id) })
+      initialPhotos = Set(next.visible.compactMap { $0.photo.photoID })
         .subtracting(unavailablePhotos)
       checkInitialPhotos()
     }
@@ -363,18 +363,21 @@ final class DaysLive {
         return (
           appearance.itemID.uuidString,
           DaysRecordProjection.photo(
-            id: photo.photoID, attributes: photo, version: band.previewVersions[photo.photoID],
+            id: photo.photoID, attributes: photo, itemID: appearance.itemID,
+            sourceItemID: appearance.sourceItemID, version: band.previewVersions[photo.photoID],
             wait: band.photoWait(photo.photoID))
         )
       })
     // The first-upload observation can arrive before an appearance row is installed.
     for entry in viewport.visible + viewport.observed where photos[entry.id] == nil {
-      if let photo = UUID(uuidString: entry.photo.id), let wait = band.photoWait(photo) {
-        photos[entry.id] = DaysRecordProjection.photo(id: photo, wait: wait)
+      if let photo = entry.photo.photoID, let wait = band.photoWait(photo) {
+        photos[entry.id] = DaysRecordProjection.photo(
+          id: photo, itemID: UUID(uuidString: entry.id), sourceItemID: entry.photo.sourceItemID,
+          wait: wait)
       }
     }
     for (id, name) in names {
-      photos[id] = DaysPhoto(id: "", state: .none, aspectRatio: 1, caption: name)
+      photos[id] = DaysPhoto(id: id, state: .none, aspectRatio: 1, caption: name)
     }
     if appearances != photos { appearances = photos }
   }
@@ -502,7 +505,7 @@ final class DaysLive {
   }
 
   private var visibleListPhotos: [UUID] {
-    listVisible ? viewport.visible.compactMap { UUID(uuidString: $0.photo.id) } : []
+    listVisible ? viewport.visible.compactMap { $0.photo.photoID } : []
   }
 
   private var reviewGroupPreviews: [UUID] {
@@ -534,7 +537,7 @@ final class DaysLive {
         : available(openPreviews + visibleListPhotos + stripPriority),
       openMealOriginals: available(sheetPriority + reviewVisible),
       nearbyPreviews: listVisible && !fast
-        ? available(viewport.nearby.compactMap { UUID(uuidString: $0.photo.id) }) : [],
+        ? available(viewport.nearby.compactMap { $0.photo.photoID }) : [],
       allowsNetwork: !fast || expandedID != nil)
     priorityTask = Task {
       if !fast && !immediate {
@@ -549,7 +552,7 @@ final class DaysLive {
     let storage = band.storage
     let thumbnails = band.thumbnails
     return { photo, quality in
-      guard let id = UUID(uuidString: photo.id), !Task.isCancelled,
+      guard let id = photo.photoID, !Task.isCancelled,
         await photo.isStillInGroup(storage)
       else { return nil }
       let original: @Sendable () async throws -> URL? = {
@@ -659,7 +662,11 @@ nonisolated enum DaysRecordProjection {
       id: source.id.uuidString, place: place.name, placeKind: place.kind,
       current: source.isCurrent, time: RecordWords.time(source.clock),
       dishes: source.items.map {
-        .init(id: $0.id.uuidString, photo: photo(id: $0.photoID))
+        .init(
+          id: $0.id.uuidString,
+          photo: photo(
+            id: $0.photoID, itemID: $0.id,
+            photoAbsent: $0.method == .written && $0.photoID == nil, sourceItemID: $0.sourceItemID))
       }, memoExcerpt: source.memoExcerpt, memoPending: true)
   }
 
@@ -681,7 +688,7 @@ nonisolated enum DaysRecordProjection {
           feeling: $0.feelingAnswer,
           photo: leadPhoto(
             $0, attributes: appearances[$0.id]?.photo, versions: versions, wait: wait),
-          unsent: unsent.contains($0.id), photoCount: $0.photos.count,
+          unsent: unsent.contains($0.id), photoCount: $0.photos.count, grouped: $0.isGrouped,
           additionalPhotos: groupPhotos($0, versions: versions, wait: wait))
       }, memo: displayedMemo(source.memo), area: area)
   }
@@ -697,10 +704,15 @@ nonisolated enum DaysRecordProjection {
   }
 
   static func photo(
-    id: UUID?, attributes: RecordPhotoAttributes? = nil, version: Int? = nil,
+    id: UUID?, attributes: RecordPhotoAttributes? = nil, itemID: UUID? = nil,
+    photoAbsent: Bool = false, sourceItemID: UUID? = nil, version: Int? = nil,
     wait: DaysPhoto.State? = nil
   ) -> DaysPhoto {
-    guard let id else { return .init(id: "", state: .none, aspectRatio: 1) }
+    guard let id else {
+      return .init(
+        id: itemID?.uuidString ?? "", state: photoAbsent ? .none : .waiting,
+        aspectRatio: 1, usesItemID: true)
+    }
     let ratio = RecordPhotoAttributes.displayAspectRatio(
       pixelWidth: attributes?.pixelWidth, pixelHeight: attributes?.pixelHeight,
       orientation: attributes?.orientation)
@@ -709,7 +721,8 @@ nonisolated enum DaysRecordProjection {
       state: attributes?.originalAvailable == true
         ? .ready : (wait ?? (version == nil ? .waiting : .ready)),
       aspectRatio: ratio, originalRevision: attributes?.publicationVersion,
-      originalAvailable: attributes?.originalAvailable, previewVersion: version)
+      originalAvailable: attributes?.originalAvailable, previewVersion: version,
+      leadID: sourceItemID == nil ? nil : itemID, sourceItemID: sourceItemID)
   }
 
   private static func key(_ value: DayKey) -> String {

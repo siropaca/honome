@@ -702,7 +702,7 @@
 
     func canArrange(_ meal: DaysMeal) -> Bool {
       guard let entry = arrangementEntries[meal.id] else { return false }
-      return meal.dishes.count > 1 || meal.dishes.contains { ($0.photoCount ?? 0) > 1 }
+      return meal.dishes.count > 1 || meal.dishes.contains(where: \.isGrouped)
         || entry.before != nil || entry.after != nil
     }
 
@@ -748,7 +748,7 @@
     func print(_ dish: DaysDish, full: Bool = false) -> RecordMealPrint {
       .init(
         id: key(dish.id), photoAbsent: dish.photo.state == .none,
-        hasMultiplePhotos: (dish.photoCount ?? 0) > 1,
+        isGrouped: dish.isGrouped,
         photoWait: dish.photo.state == .ready ? nil : dish.photo.state,
         unsent: dish.unsent == true,
         name: dish.name ?? "", feeling: dish.feeling,

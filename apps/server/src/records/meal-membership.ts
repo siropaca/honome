@@ -10,6 +10,7 @@ type MembershipRecord =
   | (ArrangementSave & { removed: false })
   | { itemId: string; removed: true }
 
+/** Reads the owner's validated arrangement history with normalized clocks. */
 export async function readMealArrangements(sql: Sql, owner: string) {
   const rows = await sql.query<{ op: string; kind: string; body: string }>(
     `select op, kind, convert_from(body, 'UTF8') as body
@@ -30,7 +31,7 @@ export async function readMealArrangements(sql: Sql, owner: string) {
 }
 
 /** Includes every component connected by a pair, even when a later operation splits it. */
-function includePhotoGroups(
+function includePairedItems(
   itemIds: Set<string>,
   arrangements: readonly ArrangeOperation[],
 ) {
@@ -64,6 +65,7 @@ export async function readMealMembership(
 ) {
   const { mealTargets } = resolveRecordArrangements({
     saves: [],
+    photos: [],
     arrangements: arrangements.filter(({ action }) => action === 'merge'),
     edits: [],
     removals: [],
@@ -96,21 +98,20 @@ export async function readMealMembership(
       for (const itemId of change.items) candidates.add(itemId)
     }
   }
-  includePhotoGroups(candidates, arrangements)
+  includePairedItems(candidates, arrangements)
   const keys = [...candidates]
   const records = keys.length
     ? await sql.query<MembershipRecord>(
         `select original.* from unnest($2::uuid[]) as candidate(item_id)
          cross join lateral (
-           select m.item_id as "itemId", m.meal_id as "mealId", p.photo_id as "photoId",
+           select m.item_id as "itemId", m.meal_id as "mealId", i.method, null as name,
              (extract(epoch from i.at) * 1000)::float8 as "atMs",
              i.offset_min::int as "offsetMinutes", false as removed
            from memberships m
            join items i using (account_id, item_id, save_id)
-           join item_photos p using (account_id, item_id, save_id)
            where m.account_id=$1 and m.item_id=candidate.item_id
            union all
-           select r.item_id, null, null, 0, null, true from removed_items r
+           select r.item_id, null, null, null, 0, null, true from removed_items r
            where r.account_id=$1 and r.item_id=candidate.item_id
          ) original`,
         [owner, keys],
@@ -127,30 +128,40 @@ export async function readMealMembership(
       removedSaves.push({
         itemId,
         mealId: '',
-        photoId: '',
+        method: 'camera',
+        name: null,
         atMs: 0,
         offsetMinutes: null,
       })
     } else {
-      saves.push(record)
+      const { mealId, method, name, atMs, offsetMinutes } = record
+      saves.push({ itemId, mealId, method, name, atMs, offsetMinutes })
     }
   }
   const result = resolveRecordArrangements({
     saves: [...saves, ...removedSaves],
+    photos: [],
     arrangements,
     edits: [],
     removals,
   })
-  return { ...result, saves, sources }
+  return {
+    mealTargets: result.mealTargets,
+    meals: result.meals,
+    dishes: result.dishes.map(({ mealId, members }) => ({ mealId, members })),
+    saves,
+    sources,
+  }
 }
 
-/** Resolves original assignment destinations without merging meals or grouping their photos. */
+/** Resolves original assignment destinations without merging meals or pairing items. */
 export function assignedMeals(
   saves: readonly ArrangementSave[],
   arrangements: readonly ArrangeOperation[],
 ) {
   return resolveRecordArrangements({
     saves,
+    photos: [],
     arrangements: arrangements.filter(
       ({ action }) => action !== 'merge' && action !== 'pair',
     ),
