@@ -45,7 +45,7 @@ final class CameraTests: XCTestCase {
       ProcessInfo.processInfo.environment["HONOME_CAMERA_DUO"] == "1",
       "requires an isolated iPhone Duo simulator with a controllable hinge")
     XCUIDevice.shared.orientation = .portrait
-    try Hinge.setAngle(Hinge.closed)
+    try startDuo(at: Hinge.closed)
     let app = launch()
     try capture("duo-closed", app: app, width: 466, height: 678)
     try Hinge.setAngle(Hinge.open)

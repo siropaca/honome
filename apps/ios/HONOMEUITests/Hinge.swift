@@ -36,6 +36,19 @@ enum Hinge {
   }
 }
 
+extension XCTestCase {
+  /// Folds or opens the Duo for this test alone. The simulator keeps its posture between tests,
+  /// so the test hands back a closed, upright Duo: the others are written for that screen.
+  @MainActor
+  func startDuo(at angle: CGFloat) throws {
+    try Hinge.setAngle(angle)
+    addTeardownBlock { @MainActor in
+      XCUIDevice.shared.orientation = .portrait
+      try Hinge.setAngle(Hinge.closed)
+    }
+  }
+}
+
 /// The simulator the tests run on.
 enum TestDevice {
   /// The model of the iPhone Duo (its simulator's device type, `iPhone Duo`).

@@ -104,8 +104,7 @@ final class DishPatternTests: XCTestCase {
   func testDuoOuterCardUsesTheSettingsButtonHeight() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     XCUIDevice.shared.orientation = .portrait
-    try Hinge.setAngle(Hinge.closed)
-    defer { try? Hinge.setAngle(Hinge.open) }
+    try startDuo(at: Hinge.closed)
 
     let sheet = open("mixed")
     let settings = sheet.buttons["settings.open"]
@@ -128,7 +127,7 @@ final class DishPatternTests: XCTestCase {
   func testDuoBookCardKeepsTheBandButtonHeight() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     XCUIDevice.shared.orientation = .portrait
-    try Hinge.setAngle(Hinge.open)
+    try startDuo(at: Hinge.open)
 
     for state in ["filled", "name"] {
       let app = open(state)
@@ -145,7 +144,7 @@ final class DishPatternTests: XCTestCase {
   func testDuoBookShowsOnlyTheSheetsFeelingPanel() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     XCUIDevice.shared.orientation = .portrait
-    try Hinge.setAngle(Hinge.open)
+    try startDuo(at: Hinge.open)
     let app = XCUIApplication()
     app.launchArguments = ["-route", "/days/feeling-asked"]
     app.launch()

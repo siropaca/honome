@@ -465,10 +465,9 @@ final class RecordScreenTests: XCTestCase {
   /// Keeps the two preview buttons separate on the Duo's wide inner display.
   func testDuoBookPlacesRetakeBelowSave() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
-    try Hinge.setAngle(Hinge.open)
+    try startDuo(at: Hinge.open)
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .portrait
-    addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
     let app = launch()
     let window = app.windows.firstMatch
     XCTAssertTrue(waitFor(timeout: 10) { window.frame.width > window.frame.height })
@@ -486,9 +485,8 @@ final class RecordScreenTests: XCTestCase {
   func testDuoViewerCloseTenTimes() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
     continueAfterFailure = false
-    try Hinge.setAngle(Hinge.open)
+    try startDuo(at: Hinge.open)
     XCUIDevice.shared.orientation = .landscapeLeft
-    defer { XCUIDevice.shared.orientation = .portrait }
     let app = launch()
     let window = app.windows.firstMatch
     let tall = { window.frame.width >= 600 && window.frame.height > window.frame.width }
@@ -604,12 +602,8 @@ final class RecordScreenTests: XCTestCase {
   /// Retains a typed shop name and a protected preview when switching Duo displays.
   func testDuoKeepsTypedShopAcrossPostures() throws {
     try XCTSkipUnless(TestDevice.isDuo, "Requires the iPhone Duo simulator")
-    try Hinge.setAngle(Hinge.closed)
+    try startDuo(at: Hinge.closed)
     XCUIDevice.shared.orientation = .portrait
-    defer {
-      XCUIDevice.shared.orientation = .portrait
-      try? Hinge.setAngle(Hinge.open)
-    }
     let app = launch()
     openCamera(app)
     take(app)
@@ -2101,9 +2095,8 @@ final class RecordScreenTests: XCTestCase {
     func testLiveSyncWindowsRescueReturnsToBookSettings() throws {
       try XCTSkipUnless(TestDevice.isDuo, "an iPhone Duo")
       _ = try syncFixtureBase()
-      try Hinge.setAngle(Hinge.open)
+      try startDuo(at: Hinge.open)
       XCUIDevice.shared.orientation = .portrait
-      addTeardownBlock { @MainActor in try Hinge.setAngle(Hinge.closed) }
       try closeBorrowedDraft(inBook: true)
     }
 
