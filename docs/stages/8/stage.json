@@ -2,12 +2,12 @@
   "stage": 8,
   "title": "写真の選択",
   "goal": "iPhone のカメラで撮った写真や、撮りためた写真も、撮った日時と場所のまま記録できるようになります。旅行の何食分もの写真も、一度に選べば、食事ごとに分かれて並びます。",
-  "phase": "scope",
+  "phase": "mock",
   "note": "",
   "artifact": "https://claude.ai/artifact/Q3MpS29yf2fRpAPAsAuJx9",
   "scope": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2027-01-02",
     "do": [
       {
         "kinds": ["spec", "design"],
@@ -126,7 +126,7 @@
     "requests": []
   },
   "mock": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "checked": "",
     "checkedCommit": "",
