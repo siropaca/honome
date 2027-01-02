@@ -68,6 +68,7 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
   public let entry: Entry
   public var items: [Item]
   public var selectedPlace: Place?
+  public var placeSurface: PlaceRecordBodyDecisionSurface?
   public var mealChoice: MealChoice
   public var field: Field?
   public internal(set) var measurementItemID: UUID?
@@ -78,13 +79,14 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
   public init(
     openedAt: Int64, offsetMinutes: Int, entry: Entry, items: [Item] = [.init()],
     selectedPlace: Place? = nil, mealChoice: MealChoice, field: Field? = nil,
-    measurementItemID: UUID? = nil
+    measurementItemID: UUID? = nil, placeSurface: PlaceRecordBodyDecisionSurface? = nil
   ) {
     self.openedAt = openedAt
     self.offsetMinutes = offsetMinutes
     self.entry = entry
     self.items = items
     self.selectedPlace = selectedPlace
+    self.placeSurface = placeSurface
     self.mealChoice = mealChoice
     self.field = field
     self.measurementItemID = measurementItemID

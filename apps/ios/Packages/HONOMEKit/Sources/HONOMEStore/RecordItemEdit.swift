@@ -222,22 +222,28 @@ extension RecordStore {
       return
     }
     for field in fields {
-      try db.execute(
-        sql: """
-          INSERT INTO item_edits
-            (account_id, op, field, item_id, value, changed_at, answered_at, pair_op)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          """,
-        arguments: [
-          owner, body.op, field.field, body.itemId, field.value, changedAt,
-          field.answeredAt, body.pairOp,
-        ])
+      try insertItemEditField(
+        db, op: body.op, item: body.itemId, field: field.field, value: field.value,
+        changedAt: changedAt, answeredAt: field.answeredAt, pairOp: body.pairOp)
     }
     if let feeling = body.feeling, feeling.value != nil || feeling.declined == true {
       try answerMealQuestion(
         db, item: body.itemId, answeredAt: recordMilliseconds(feeling.answeredAt),
         local: local)
     }
+  }
+
+  func insertItemEditField(
+    _ db: Database, op: String, item: String, field: String, value: String?, changedAt: Int64,
+    answeredAt: Int64? = nil, pairOp: String? = nil
+  ) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO item_edits
+          (account_id, op, field, item_id, value, changed_at, answered_at, pair_op)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [owner, op, field, item, value, changedAt, answeredAt, pairOp])
   }
 
   /// Looks up the stable membership needed by the save, locate and replay paths.

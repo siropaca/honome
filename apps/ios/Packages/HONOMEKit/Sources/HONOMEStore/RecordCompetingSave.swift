@@ -142,7 +142,13 @@ extension RecordStore {
 
   /// Preserves the viewed decision without claiming that this arrival selected it again.
   func preserveShownPlace(_ db: Database, accepted: SaveRecordBody) throws {
-    if let value = accepted.shownShop {
+    try preserveShownPlace(db, decision: accepted.shownDecision, shop: accepted.shownShop)
+  }
+
+  func preserveShownPlace(
+    _ db: Database, decision: SaveRecordBodyShownDecision?, shop: SaveRecordBodyShownShop?
+  ) throws {
+    if let value = shop {
       let p = value.position
       try db.execute(
         sql: """
@@ -158,7 +164,7 @@ extension RecordStore {
           p?.measuredAt.map(recordMilliseconds), p?.source.rawValue, p?.reduced,
         ])
     }
-    if let d = accepted.shownDecision {
+    if let d = decision {
       let r = d.region
       try db.execute(
         sql: """

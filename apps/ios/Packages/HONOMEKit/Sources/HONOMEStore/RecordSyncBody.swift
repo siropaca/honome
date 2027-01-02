@@ -52,7 +52,7 @@ enum SyncRecordBody {
         }) != false
       else { throw ReadError.invalid }
       if let name = value.name?.value {
-        guard let normalized = try normalizeItemName(name, unnamedLabel: editUnnamedLabel),
+        guard let normalized = try normalizeItemName(name, unnamedLabel: recordUnnamedLabel),
           name.utf8.elementsEqual(normalized.utf8)
         else { throw ReadError.invalid }
       }
@@ -358,4 +358,4 @@ private struct SyncJSONShape {
 }
 
 // The edit contract reserves this display label.
-private let editUnnamedLabel = "名前なし"  // check-literals: allow Reserved wire value
+let recordUnnamedLabel = "名前なし"  // check-literals: allow Reserved wire value

@@ -262,7 +262,9 @@ extension RecordStore {
     ]
   }
 
-  /// Selects a single eligible root operation without decoding the rest of the queue.
+  static let itemCreationKindsSQL = "('save', 'write')"
+
+  /// Selects one root, keeping write and its dependents queued until write can be received.
   private func nextSyncOutboundRow(
     _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
   ) throws -> Row? {
@@ -276,6 +278,13 @@ extension RecordStore {
         WITH ignored AS (SELECT value FROM json_each(:ignored))
         SELECT q.* FROM outbox AS q INDEXED BY outbox_non_edits
         WHERE q.account_id = :owner AND q.kind NOT IN ('edit', 'mealMemo')
+        AND q.kind <> 'write'
+        AND (q.kind <> 'arrange' OR NOT EXISTS (
+          SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
+          JOIN outbox s ON s.account_id = i.account_id AND s.op = i.save_id
+          WHERE x.account_id = q.account_id AND x.op = q.op
+            AND s.kind = 'write' AND s.receipt_epoch IS NULL
+        ))
         AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
@@ -283,7 +292,7 @@ extension RecordStore {
           OR q.op IN (SELECT value FROM json_each(:ready)))
         AND (q.kind NOT IN ('locate', 'roll') OR NOT EXISTS (
           SELECT 1 FROM outbox s WHERE s.account_id = q.account_id AND s.op = q.save_id
-            AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL
+            AND s.kind IN \(Self.itemCreationKindsSQL) AND s.repair = 0 AND s.receipt_epoch IS NULL
         ))
         AND (q.kind <> 'place' OR (
           \(Self.syncArrangementReceivedSQL)
@@ -295,7 +304,7 @@ extension RecordStore {
             OR EXISTS (SELECT 1 FROM memberships m JOIN items i USING (account_id, item_id)
               WHERE m.account_id = q.account_id AND m.meal_id = q.meal_id AND NOT EXISTS (
                 SELECT 1 FROM outbox s WHERE s.account_id = i.account_id AND s.op = i.save_id
-                  AND s.kind = 'save' AND s.repair = 0 AND s.receipt_epoch IS NULL)))))
+                  AND s.kind IN \(Self.itemCreationKindsSQL) AND s.repair = 0 AND s.receipt_epoch IS NULL)))))
         AND (q.repair = 1 OR q.paired_place_id IS NULL OR NOT EXISTS (
           SELECT 1 FROM outbox p WHERE p.account_id = q.account_id AND p.op = q.paired_place_id
             AND p.receipt_epoch IS NULL AND (p.next_at > :at OR p.op IN ignored)

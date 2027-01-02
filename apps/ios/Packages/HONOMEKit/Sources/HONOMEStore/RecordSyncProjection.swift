@@ -143,9 +143,7 @@ extension RecordStore {
           """, arguments: [owner, item, value.saveId, photo.photoId, value.membership.mealId])
       guard canonical == true else { throw RecordSyncError.invalidBody }
     } else {
-      try db.execute(
-        sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING",
-        arguments: [owner, value.membership.mealId])
+      try ensureSavedMeal(db, meal: value.membership.mealId)
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value, batch: batch)
     }

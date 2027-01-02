@@ -181,6 +181,7 @@ enum RecordFeelingUsageSurface {
 }
 
 enum RecordEditUsageEvent {
+  case writeSave(added: Bool)
   case nameSet, mealMemoSet, mealMemoCleared
   case mealSplit, dishMove, mealMerge, dishPair, dishApart
   case askShown, askOpened, askAnswered
@@ -189,6 +190,7 @@ enum RecordEditUsageEvent {
 
   var name: UsageEventsRequestEventsItemName {
     switch self {
+    case .writeSave: .writeSave
     case .nameSet: .nameSet
     case .mealSplit: .mealSplit
     case .dishMove: .dishMove
@@ -207,6 +209,7 @@ enum RecordEditUsageEvent {
 
   var detail: UsageEventsRequestEventsItemDetail? {
     switch self {
+    case .writeSave(let added): return added ? .added : nil
     case .feelingSet(let surface), .feelingCleared(let surface): return surface.detail
     default: return nil
     }

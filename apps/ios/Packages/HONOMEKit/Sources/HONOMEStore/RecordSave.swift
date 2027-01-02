@@ -284,8 +284,7 @@ extension RecordStore {
           throw RecordStoreError.staleRevision
         }
       }
-      try db.execute(
-        sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
+      try ensureSavedMeal(db, meal: meal)
       // A decision inherited from an absorbed meal can't be an embedded copy or a parent here.
       let viewed = winner.flatMap { decision in
         decision.decision.mealId == meal
@@ -299,11 +298,11 @@ extension RecordStore {
       let name = context.name
       let location = try initialLocation(db, draft: draft, save: save)
       let place = try pairedSavePlace(
-        db, shown: shown, choice: choice, viewed: viewed, position: location.position,
+        db, selectedPlace: shown.place, surface: shown.surface, choice: choice, viewed: viewed,
+        position: location.position,
         resolvedRegion: winner == nil ? location.region : nil,
         meal: meal, save: save, atMs: atMs)
-      let day = dayOf(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
-        .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }
+      let day = recordDayKey(atMs: context.atMs, offsetMinutes: context.offsetMinutes)
       let kept = choice == .kept ? viewed : nil
       let body = SaveRecordBody(
         owner: owner, op: save, changedAt: now, saveId: save,
@@ -381,6 +380,11 @@ extension RecordStore {
         """, arguments: [owner, meal])
   }
 
+  func ensureSavedMeal(_ db: Database, meal: String) throws {
+    try db.execute(
+      sql: "INSERT INTO meals VALUES (?, ?) ON CONFLICT DO NOTHING", arguments: [owner, meal])
+  }
+
   /// Writes the normalized rows represented by a save body.
   func insertSave(
     _ db: Database, body: SaveRecordBody, batch: ArrangementProjectionBatch? = nil
@@ -388,17 +392,7 @@ extension RecordStore {
     let item = body.item
     let photo = body.photo
     let membership = body.membership
-    try db.execute(
-      sql: """
-        INSERT INTO items (account_id, item_id, save_id, at, offset_min, zone,
-          clock_source, wall_time, saved_at, method, platform, app_version, build, install_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-      arguments: [
-        owner, item.itemId, item.saveId, recordMilliseconds(item.at), item.offsetMin, item.zone,
-        item.clockSource.rawValue, item.wallTime, recordMilliseconds(item.savedAt),
-        item.method, item.platform, item.appVersion, item.build, item.installId,
-      ])
+    try insertSavedItem(db, item)
     try db.execute(
       sql: """
         INSERT INTO photos (account_id, photo_id, at, offset_min, zone, clock_source,
@@ -414,6 +408,29 @@ extension RecordStore {
     try db.execute(
       sql: "INSERT INTO item_photos VALUES (?, ?, ?, ?, ?)",
       arguments: [owner, item.itemId, photo.photoId, body.link.ordinal, item.saveId])
+    try insertSavedMembership(db, membership)
+    try insertLocation(db, body.location)
+    try refreshArrangements(db, items: [item.itemId], batch: batch)
+  }
+
+  /// Projects the item shared by photo and written saves.
+  func insertSavedItem(_ db: Database, _ item: some RecordSavedItemFields) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO items (account_id, item_id, save_id, at, offset_min, zone,
+          clock_source, wall_time, saved_at, method, platform, app_version, build, install_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, item.itemId, item.saveId, recordMilliseconds(item.at), item.offsetMin, item.zone,
+        item.clockSource.rawValue, item.wallTime, recordMilliseconds(item.savedAt),
+        item.method, item.platform, item.appVersion, item.build, item.installId,
+      ])
+  }
+
+  /// Projects the original membership before applying the arrangement history.
+  func insertSavedMembership(_ db: Database, _ membership: some RecordSavedMembershipFields) throws
+  {
     try db.execute(
       sql: """
         INSERT INTO memberships (account_id, item_id, op, meal_id, save_id, action, basis,
@@ -421,13 +438,11 @@ extension RecordStore {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
-        owner, item.itemId, body.op, membership.mealId, body.saveId,
+        owner, membership.itemId, membership.op, membership.mealId, membership.saveId,
         membership.action.rawValue, membership.basis.rawValue, membership.rule, membership.dayKey,
         membership.shownDecisionId, membership.choice.rawValue,
         recordMilliseconds(membership.decidedAt),
       ])
-    try insertLocation(db, body.location)
-    try refreshArrangements(db, items: [item.itemId], batch: batch)
   }
 
   /// Writes a location observation independently of membership.
@@ -512,4 +527,51 @@ extension RecordStore {
         VALUES (?, ?, ?, 'save', 'pending', 0, 0) ON CONFLICT DO NOTHING
         """, arguments: [owner, draft.capture.context.name.photo, install])
   }
+}
+
+/// The common item columns of a save, regardless of its source.
+protocol RecordSavedItemFields {
+  associatedtype Clock: RawRepresentable where Clock.RawValue == String
+  var at: Date { get }
+  var offsetMin: Int? { get }
+  var zone: String? { get }
+  var clockSource: Clock { get }
+  var wallTime: String? { get }
+  var itemId: String { get }
+  var saveId: String { get }
+  var savedAt: Date { get }
+  var method: String { get }
+  var platform: String { get }
+  var appVersion: String { get }
+  var build: Int { get }
+  var installId: String { get }
+}
+
+extension SaveRecordBodyItem: RecordSavedItemFields {}
+extension WriteRecordBodyItem: RecordSavedItemFields {}
+
+/// Membership is projected independently of the source and its allowed wire values.
+protocol RecordSavedMembershipFields {
+  associatedtype Action: RawRepresentable where Action.RawValue == String
+  associatedtype Basis: RawRepresentable where Basis.RawValue == String
+  associatedtype Choice: RawRepresentable where Choice.RawValue == String
+  var itemId: String { get }
+  var op: String { get }
+  var mealId: String { get }
+  var saveId: String { get }
+  var action: Action { get }
+  var basis: Basis { get }
+  var rule: Int { get }
+  var dayKey: String? { get }
+  var shownDecisionId: String? { get }
+  var choice: Choice { get }
+  var decidedAt: Date { get }
+}
+
+extension SaveRecordBodyMembership: RecordSavedMembershipFields {}
+extension WriteRecordBodyMembership: RecordSavedMembershipFields {}
+
+func recordDayKey(atMs: Int64, offsetMinutes: Int?) -> String? {
+  dayOf(atMs: atMs, offsetMinutes: offsetMinutes)
+    .map { String(format: "%04d-%02d-%02d", $0.y, $0.m, $0.d) }
 }

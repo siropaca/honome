@@ -37,6 +37,18 @@ struct RecordWriteDraftTests: RecordReviewFixture {
     #expect(
       try await current.resumeRecordSelection(itemID: capture.itemID).capture == draft.capture)
     #expect(try await current.openWriteDraft().revision == 0)
+    let opened = fixtureTime + 1
+    let measurement = try await current.beginWriteDraftLocation(
+      openedAt: opened, expectedRevision: 0)
+    let input = RecordWriteDraftPayload(
+      openedAt: opened, offsetMinutes: 540, entry: .plus(currentMeal: nil),
+      items: [.init(name: "Fixture")], mealChoice: .new, measurementItemID: measurement)
+    let revision = try await current.updateWriteDraft(input, expectedRevision: 0, updatedAt: opened)
+    let saved = try await current.completeWriteDraft(expectedRevision: revision, atMs: opened + 1)
+    #expect(saved.itemID == measurement)
+    #expect(try await current.openWriteDraft().draft == nil)
+    #expect(
+      try await current.resumeRecordSelection(itemID: capture.itemID).capture == draft.capture)
   }
 
   @Test func blankNameClearsOnlyThePayloadAndGuardsAgainstLateWrites() async throws {

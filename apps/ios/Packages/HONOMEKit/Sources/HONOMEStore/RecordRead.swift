@@ -443,26 +443,13 @@ extension RecordStore {
       fix = entry.draft.fix
       finderRegion = entry.draft.finderRegion
     }
-    var links = try arrangementMealLinks(db)
-    let shown = shownJoinMealID ?? intent.shownJoinMealID
-    let candidateKey =
-      try shown.map { links.target($0.recordKey) } ?? latestMealKey(db, through: context.atMs)
-    let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
     let captured = RecordCapture(
-      atMs: context.atMs, offsetMinutes: context.offsetMinutes,
-      position: position?.point)
-    let selection: String?
-    if shown != nil {
-      selection = items.isEmpty ? nil : candidateKey
-    } else if let candidateKey {
-      let merged = links.sources(for: candidateKey).placeOrder.count > 1
-      selection = mealCandidate(
-        capture: captured, items: domainItems(items, meal: candidateKey),
-        mergedMealIDs: merged ? [candidateKey] : [])
-    } else {
-      selection = nil
-    }
-    let previous = try selection.flatMap { try displayedPlaceDecision(db, meal: $0, links: links) }
+      atMs: context.atMs, offsetMinutes: context.offsetMinutes, position: position?.point)
+    let option = try mealJoiningOption(
+      db, capture: captured, shownMealID: shownJoinMealID ?? intent.shownJoinMealID)
+    let selection = option.meal
+    let items = option.items
+    let previous = option.place
     let previousPlace =
       previous.map { RecordMealPlace.decided($0.decision, shop: $0.shop).selection } ?? nil
     let choice = previewChoice(
@@ -497,6 +484,29 @@ extension RecordStore {
     )
   }
 
+  /// Resolves the shown meal or the automatic candidate at the original input time.
+  func mealJoiningOption(
+    _ db: Database, capture: RecordCapture, shownMealID: UUID?
+  ) throws -> (meal: String?, items: [RecordItemView], place: PlaceRecordBody?) {
+    var links = try arrangementMealLinks(db)
+    let candidateKey =
+      try shownMealID.map { links.target($0.recordKey) } ?? latestMealKey(db, through: capture.atMs)
+    let items = try candidateKey.map { try recordItems(db, meal: $0) } ?? []
+    let selection: String?
+    if shownMealID != nil {
+      selection = items.isEmpty ? nil : candidateKey
+    } else if let candidateKey {
+      let merged = links.sources(for: candidateKey).placeOrder.count > 1
+      selection = mealCandidate(
+        capture: capture, items: domainItems(items, meal: candidateKey),
+        mergedMealIDs: merged ? [candidateKey] : [])
+    } else {
+      selection = nil
+    }
+    let previous = try selection.flatMap { try displayedPlaceDecision(db, meal: $0, links: links) }
+    return (selection, items, previous)
+  }
+
   /// Supplies the domain meal rule with the bounded local query's candidates.
   private func domainItems(_ items: [RecordItemView], meal: String) -> [MealItem] {
     return items.map {
@@ -509,7 +519,7 @@ extension RecordStore {
   }
 
   /// Computes the visible choice without modifying the draft or another meal.
-  private func previewChoice(
+  func previewChoice(
     intent: RecordPreviewIntent, previousPlace: RecordPlace?, canJoin: Bool
   ) -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis) {
     if intent.mode == .new { return (.new, .switchNew) }
