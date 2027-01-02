@@ -324,7 +324,9 @@
           sample.openPhoto(print.id, at: source, returnFrame: { nil })
         },
         close: { sample.sheetID = nil },
-        addWays: RecordWayRows(origin: meal.current ? .currentMeal : .earlierMeal) { way in
+        addWays: RecordWayRows(
+          origin: meal.current ? .currentMeal : .earlierMeal, offersPicking: sample.offersPicking
+        ) { way in
           if way == .shoot { sample.sheetID = nil }
         },
         changePlace: { sample.placeMeal = meal },
@@ -607,9 +609,11 @@
         current: meal.current, when: bandWhen(meal), status: bandStatus(meal))
     }
 
+    var offersPicking: Bool { stage >= 8 }
+
     func ways(for origin: RecordWayRows.Origin) -> RecordWayRows? {
       guard stage >= 7 else { return nil }
-      return RecordWayRows(origin: origin, offersPicking: stage >= 8, choose: { _ in })
+      return RecordWayRows(origin: origin, offersPicking: offersPicking, choose: { _ in })
     }
 
     func keptDetail(_ meal: DaysMeal) -> String? {
