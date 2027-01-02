@@ -13,6 +13,8 @@ struct InkTextButton: View {
   let title: Text
   var tone: Tone = .gold
   var icon: HonomeIconName?
+  /// Where words narrower than the press stand in it.
+  var alignment: Alignment = .center
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.isEnabled) private var isEnabled
@@ -26,7 +28,9 @@ struct InkTextButton: View {
           .fixedSize(horizontal: false, vertical: true)
       }
       .foregroundStyle(tone.color)
-      .frame(minWidth: Tokens.Touch.touchLeast, minHeight: Tokens.Touch.touchLeast)
+      .frame(
+        minWidth: Tokens.Touch.touchLeast, minHeight: Tokens.Touch.touchLeast, alignment: alignment
+      )
       .contentShape(.rect)
     }
     .buttonStyle(PressStyle.words)

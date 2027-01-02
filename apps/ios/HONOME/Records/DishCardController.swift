@@ -25,6 +25,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private let moving = UIView()
   private let photo = UIHostingController(rootView: AnyView(EmptyView()))
   private let thumbnails = UIHostingController(rootView: AnyView(EmptyView()))
+  private let photoChoice = UIHostingController(rootView: AnyView(EmptyView()))
+  private let photoAgain = UIHostingController(rootView: AnyView(EmptyView()))
   private var selectedPhotoID: UUID?
   private var photos: [RecordMealPrint] { request.photo?.gallery ?? [] }
   private var selectedPrint: RecordMealPrint? {
@@ -73,6 +75,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
   private var isWrittenCard: Bool { request.mealMemo == nil && selectedPrint?.photoAbsent == true }
+  private var offersPhoto: Bool { isWrittenCard && request.choosePhoto != nil }
   private var splitsWrittenCard: Bool { book && isWrittenCard }
   private var fadesTravel: Bool {
     appearance.reduced || isWrittenCard || (book && request.mealMemo != nil)
@@ -151,11 +154,15 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
     for piece in [name, memo, line] { words.addSubview(piece) }
     setupFields()
+    photoChoice.safeAreaRegions = []
+    mount(photoChoice, in: words)
     mount(stamps, in: words)
     zoom.accessibilityIdentifier = "record.dish.zoom"
     zoom.addTarget(self, action: #selector(photoTapped), for: .touchUpInside)
     thumbnails.safeAreaRegions = []
     mount(thumbnails, in: moving)
+    photoAgain.safeAreaRegions = []
+    mount(photoAgain, in: moving)
     moving.addSubview(zoom)
     zoomMark.safeAreaRegions = []
     mount(zoomMark, in: zoom)
@@ -271,6 +278,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       || appearance.textSize != environment.textSize || appearance.grain != environment.grain
       || self.request.photo?.photoAbsent != request.photo?.photoAbsent
       || self.request.photo?.photoVersion != request.photo?.photoVersion
+      || self.request.photoPicked != request.photoPicked
       || self.request.photo?.gallery.map(\.photoVersion)
         != request.photo?.gallery.map(\.photoVersion)
       || self.request.mealMemo?.photos != request.mealMemo?.photos
@@ -399,6 +407,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       start = isBook ? top : visiblePhoto
     }
     var y = start + overName
+    photoChoice.view.isHidden = !offersPhoto
+    if offersPhoto {
+      let side = DishCardPhotoChoice.side(in: column)
+      photoChoice.view.frame = CGRect(x: inset, y: y, width: column, height: side)
+      y += side + Tokens.Space.space4
+    }
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
     y += nameHeight + ruleTop
     let hairline = 1 / (view.window?.screen.scale ?? 2)
@@ -433,6 +447,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       x: Tokens.Layout.screenMargin,
       y: visiblePhoto - RecordPhotoThumbs.side - Tokens.Space.space4 - (isBook ? safe.bottom : 0),
       width: RecordPhotoThumbs.width(for: photos.count), height: RecordPhotoThumbs.side)
+    photoAgain.view.isHidden = !request.photoPicked || zoom.isHidden
+    let again = photoAgain.sizeThatFits(in: CGSize(width: column, height: visiblePhoto))
+    photoAgain.view.frame = CGRect(
+      x: Tokens.Layout.screenMargin,
+      y: visiblePhoto - again.height - Tokens.Space.space4 - (isBook ? safe.bottom : 0),
+      width: again.width, height: again.height)
     let zoomTouch = Tokens.Touch.touchLeast
     zoom.frame = CGRect(
       x: max(0, photographWidth - zoomTouch),
@@ -556,6 +576,17 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
           }, seed: photograph, fillsFrame: true, explains: true
         ).id(print.id))
     }
+    let choose: () -> Void = { [weak self] in self?.choosePhoto() }
+    photoChoice.rootView =
+      offersPhoto ? appearance.apply(DishCardPhotoChoice(choose: choose)) : AnyView(EmptyView())
+    photoAgain.rootView =
+      request.photoPicked
+      ? appearance.apply(
+        WideButton(
+          title: Text(.pickAgain), kind: .photo, fitsTitle: true, singleLine: true,
+          action: choose
+        ).accessibilityIdentifier("record.dish.pickAgain"))
+      : AnyView(EmptyView())
     refreshStamps()
     refreshButtons()
     let style = UITraitCollection(
@@ -638,6 +669,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     draft.feelingAnsweredAt = stampAnsweredAt ?? Int64(Date().timeIntervalSince1970 * 1000)
     reportDraft()
     refresh()
+  }
+
+  /// Hands over to the owner of the card, which gives the photo back in `request.photo`.
+  private func choosePhoto() {
+    guard !request.itemGone, acceptsCardInput, travel.acceptsAction, overlay == nil else { return }
+    view.endEditing(true)
+    request.choosePhoto?()
   }
 
   /// Dismisses the keyboard first or opens the photo at its current position.
@@ -734,9 +772,12 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       zoom.center.y = max(0, photoFrame.height - scroll - Tokens.Touch.touchLeast / 2)
       thumbnails.view.frame.origin.y =
         photoFrame.height - scroll - RecordPhotoThumbs.side - Tokens.Space.space4
+      photoAgain.view.frame.origin.y =
+        photoFrame.height - scroll - photoAgain.view.frame.height - Tokens.Space.space4
     }
     zoom.alpha = book || photoFrame.height - scroll > navigationBottom + 32 ? 1 : 0
     thumbnails.view.alpha = zoom.alpha
+    photoAgain.view.alpha = zoom.alpha
     let overlap =
       request.mealMemo == nil ? scroll - max(0, photoFrame.height - navigationBottom) : scroll
     let cap = book || band ? 0 : min(1, max(0, overlap / 16))
@@ -822,7 +863,9 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     }
   }
 
-  private var hasChanges: Bool { composing || currentDraft().hasEdits(comparedTo: original) }
+  private var hasChanges: Bool {
+    composing || request.photoPicked || currentDraft().hasEdits(comparedTo: original)
+  }
 
   /// Waits for accepted input to settle before attempting to finish the edit.
   private func done() {
@@ -839,7 +882,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     reportDraft()
     let current = draft
     guard canFinish(current) else { return }
-    guard current.hasEdits(comparedTo: original) else {
+    guard request.photoPicked || current.hasEdits(comparedTo: original) else {
       discardDraft()
       return
     }

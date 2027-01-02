@@ -26,10 +26,18 @@ struct RecordPickPageState {
   }
 
   struct Dish: Identifiable {
+    enum Standing { case chosen, leftOut, recorded }
+
     /// Its photo. The name is the draft's own, below.
     let print: RecordMealPrint
+    /// The other photos made one dish with it.
+    var more: [RecordMealPrint] = []
     var name = ""
+    var standing = Standing.chosen
+    /// The photo before it that looks the same. They are made one dish only when asked.
+    var similar: RecordMealPrint?
     var id: UUID { print.id }
+    var photos: [RecordMealPrint] { [print] + more }
   }
 
   struct Meal: Identifiable {
@@ -53,9 +61,20 @@ struct RecordPickPageState {
   var focusedDish: UUID?
   var notice: AppNotice?
   var saving = false
+  /// The photos still coming from iCloud and those that did not come. Their day is not known until
+  /// they are read, so they have no meal.
+  var loading = 0
+  var unread = 0
+  /// 保存 was pressed with photos that did not come.
+  var asksToSaveWithout = false
 
+  /// Those 保存 records.
+  var chosen: [Dish] { meals.flatMap(\.dishes).filter { $0.standing == .chosen } }
   /// The only photo is not left out: that is what × does.
-  var canLeaveOut: Bool { meals.reduce(0) { $0 + $1.dishes.count } > 1 }
+  var canLeaveOut: Bool { chosen.count + loading + unread > 1 }
+  var alone: Bool { meals.reduce(0) { $0 + $1.dishes.count } + loading + unread == 1 }
+  /// A photo on its way is waited for; the ones that did not come are asked about.
+  var canSave: Bool { !chosen.isEmpty && loading == 0 }
 }
 
 struct RecordPickPageActions {
@@ -68,8 +87,14 @@ struct RecordPickPageActions {
   /// The meal, and the dish it was asked from.
   var arrange: (UUID, UUID?) -> Void = { _, _ in }
   var leaveOut: (UUID) -> Void = { _ in }
+  var putBack: (UUID) -> Void = { _ in }
+  var showRecord: (UUID) -> Void = { _ in }
+  var joinSimilar: (UUID) -> Void = { _ in }
+  var readAgain: () -> Void = {}
   var pickAgain: () -> Void = {}
   var save: () -> Void = {}
+  /// The answer about the photos that did not come: save without them, or not yet.
+  var saveWithout: (Bool) -> Void = { _ in }
   var dismissNotice: () -> Void = {}
   var close: () -> Void = {}
 }

@@ -32,11 +32,8 @@ struct RecordWritePage: View {
         let spread = RecordEditorSpread(size: size, regions: regions, book: book, rail: rail)
         let safeTop = max(0, safeFrame.minY - fullFrame.minY)
         let top = max(safeTop, rail ? RailPlace.pageTop : 0)
-        let dockedKeyboard = windowBottom.map { fullFrame.maxY < $0 } ?? focusName
-        let bottom =
-          dockedKeyboard
-          ? Tokens.Space.space2
-          : max(Tokens.Layout.bottomEdgeMin, fullFrame.maxY - safeFrame.maxY)
+        let bottom = PageBottomInset.height(
+          full: fullFrame, safe: safeFrame, windowBottom: windowBottom, typing: focusName)
         let paperWidth = spread.rightEdge - spread.rightStart
         let margin = book ? Tokens.Space.space6 : Tokens.Layout.screenMargin
         ZStack(alignment: .topLeading) {

@@ -1,6 +1,15 @@
 import { samplePhotos as photos, type SamplePhoto } from '@honome/fixtures'
 import { type Arranged, merge, openArrangement, split } from './arrange.ts'
-import { type DaysStart, history, mealSample, shot } from './dayScenes.ts'
+import {
+  type DaysStart,
+  detail,
+  endedLunch,
+  history,
+  list,
+  mealSample,
+  select,
+  shot,
+} from './dayScenes.ts'
 import {
   type ArrangeStart,
   type ArrangeStep,
@@ -76,6 +85,111 @@ const trip = [breakfast, night, dinner, lunch]
 /** The two photos of the café, which are to be a meal of their own. */
 const cafe = lunch.dishes.slice(0, 2).map(({ id }) => id)
 
+/** Of five photos, three are still coming from iCloud, and then two of them do not come. */
+const read = mealSample({
+  id: 'pick-cloud',
+  day: 'yesterday',
+  place: spa,
+  dishes: [
+    shot(photos.homeBreakfast, '8:05'),
+    shot(photos.coffee, '8:12'),
+    shot(photos.fruit, '8:20'),
+  ],
+})
+const readFirst: Meal = { ...read, dishes: read.dishes.slice(1) }
+
+/** A photo without its day, and one without its place. */
+const undated = mealSample({
+  id: 'pick-undated',
+  day: 'today',
+  now: true,
+  place: { type: 'none' },
+  dishes: [shot(photos.spritz, '9:41')],
+})
+const placeless = mealSample({
+  id: 'pick-placeless',
+  day: 'yesterday',
+  place: { type: 'none' },
+  dishes: [shot(photos.gyoza, '18:20')],
+})
+
+/** The evening already recorded, and photos chosen from it again with others of the same meal. */
+const evening = mealSample({
+  id: 'pick-evening',
+  day: 'yesterday',
+  place: '酒場 つきあかり',
+  dishes: [
+    {
+      ...shot(photos.sashimi, '19:30'),
+      name: 'お造りの盛り合わせ',
+      feeling: 'love',
+    },
+    { ...shot(photos.redWine, '19:42'), name: '赤ワイン', feeling: 'like' },
+    shot(photos.fruit, '19:50'),
+  ],
+})
+const again = mealSample({
+  id: 'pick-again',
+  day: 'yesterday',
+  place: evening.place,
+  dishes: [
+    shot(photos.sashimi, '19:30'),
+    shot(photos.yakitori, '19:36'),
+    shot(photos.yakitori, '19:36'),
+    shot(photos.beer, '19:38'),
+  ],
+})
+const againJoined: Meal = {
+  ...again,
+  dishes: again.dishes.filter(({ id }) => id !== 'pick-again-3'),
+}
+
+/** Photos put into a meal recorded before: two into the evening, one into today's lunch. */
+const forEvening = mealSample({
+  id: 'pick-for-evening',
+  day: evening.day,
+  place: evening.place,
+  dishes: [shot(photos.yakitori, '19:36'), shot(photos.beer, '19:38')],
+})
+const forLunch = mealSample({
+  id: 'pick-for-lunch',
+  day: endedLunch.day,
+  place: endedLunch.place,
+  dishes: [shot(photos.tea, '12:30')],
+})
+
+/** Puts the photos into the meal in the order they were taken. */
+function withPhotos(meal: Meal, added: Meal): Meal {
+  const minute = (time: string) => Number(time.replace(':', ''))
+  return {
+    ...meal,
+    dishes: [...meal.dishes, ...added.dishes].sort(
+      (a, b) => minute(b.time) - minute(a.time),
+    ),
+  }
+}
+
+/** A meal with a dish recorded by name alone, and the same after a photo is chosen for it. */
+const skewers = { name: '焼き鳥', feeling: 'like' } as const
+function tavern(photographed: boolean): Meal {
+  return mealSample({
+    id: 'pick-tavern',
+    day: evening.day,
+    place: evening.place,
+    dishes: [
+      {
+        ...shot(photos.sashimi, '19:30'),
+        name: 'お造りの盛り合わせ',
+        feeling: 'love',
+      },
+      photographed
+        ? { ...shot(photos.yakitori, '19:36'), ...skewers }
+        : { written: true, time: '19:36', ...skewers },
+      { ...shot(photos.redWine, '19:42'), name: '赤ワイン', feeling: 'like' },
+    ],
+  })
+}
+
 /** The page of the photos chosen. */
 interface PickScene {
   /** Newest first. */
@@ -90,6 +204,26 @@ interface PickScene {
   readonly startTimes?: boolean
   /** Compared with the line under each meal: the meal's title opens 品をまとめる・分ける. */
   readonly titleOpensArrange?: boolean
+  /** The photos go into a meal recorded before. */
+  readonly addsToMeal?: boolean
+  /** The meal of the photos whose day is not known. */
+  readonly undated?: string
+  /** The dishes left out, and those recorded already. */
+  readonly leftOut?: readonly string[]
+  readonly recorded?: readonly string[]
+  /** Each dish that looks like another, with the other. */
+  readonly similar?: Readonly<Record<string, string>>
+  /** The other photos of a dish that has several. */
+  readonly morePhotos?: Readonly<Record<string, readonly string[]>>
+  /** How many photos are still coming, and how many did not come. */
+  readonly loading?: number
+  readonly unread?: number
+  /** 保存 was pressed with photos that did not come. */
+  readonly asksToSaveWithout?: boolean
+  /** The dish whose name is being written. */
+  readonly writing?: string
+  /** The dish whose photo is open large. */
+  readonly enlarged?: string
 }
 
 /** The page after an action of 品をまとめる・分ける. */
@@ -121,6 +255,21 @@ function arranged(
 
 const onLunch = { meals: trip, startMeal: mealKey(lunch) }
 const onNight = { meals: trip, startMeal: mealKey(night) }
+const unread = { meals: [read], unread: 2 }
+const breakfastNamed: Meal = {
+  ...breakfast,
+  dishes: breakfast.dishes.map((dish) =>
+    dish.id === 'pick-breakfast-1' ? { ...dish, name: '宿の朝ごはん' } : dish,
+  ),
+}
+const tripNamed = [breakfastNamed, night, dinner, lunch]
+
+const divided = arranged(
+  mealKey(lunch),
+  (opened) => split(opened, new Set(cafe)),
+  'split',
+  cafe.length,
+)
 
 /** /pick/<name>: the page of the photos chosen. */
 export const pickScenes: Readonly<Record<string, PickScene>> = {
@@ -143,12 +292,8 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
       confirming: 'split',
     },
   },
-  'split-done': arranged(
-    mealKey(lunch),
-    (opened) => split(opened, new Set(cafe)),
-    'split',
-    cafe.length,
-  ),
+  'split-done': divided,
+  'split-settled': { ...divided, outcome: undefined },
   merge: { ...onNight, arranging: { mealId: mealKey(night) } },
   'merge-ask': {
     ...onNight,
@@ -160,17 +305,70 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
     'merge',
     1,
   ),
+  'trip-writing': { meals: trip, writing: 'pick-breakfast-1' },
+  'left-out-menu': { meals: trip },
+  'left-out': { meals: trip, leftOut: ['pick-breakfast-1'] },
+  loading: { meals: [readFirst], loading: 3 },
+  unread,
+  'unread-ask': { ...unread, asksToSaveWithout: true },
+  undated: { meals: [undated, placeless], undated: mealKey(undated) },
+  similar: {
+    meals: [again],
+    recorded: ['pick-again-1'],
+    similar: { 'pick-again-3': 'pick-again-2' },
+  },
+  'similar-joined': {
+    meals: [againJoined],
+    recorded: ['pick-again-1'],
+    morePhotos: { 'pick-again-2': [photos.yakitori.key] },
+  },
+  large: { meals: trip, enlarged: 'pick-breakfast-1' },
+  'large-writing': {
+    meals: trip,
+    enlarged: 'pick-breakfast-1',
+    writing: 'pick-breakfast-1',
+  },
+  'large-named': { meals: tripNamed, enlarged: 'pick-breakfast-1' },
+  'large-next': { meals: tripNamed, enlarged: 'pick-breakfast-2' },
+  'large-after': { meals: tripNamed },
+  'add-evening': { meals: [forEvening], addsToMeal: true },
+  'add-lunch': { meals: [forLunch], addsToMeal: true },
 }
 
-/** /pick/<name>: the stand-in for iOS's picker, with the photos chosen in it. */
-export const pickLibraries: Readonly<Record<string, readonly SamplePhoto[]>> = {
-  'library-one': [photos.toast],
-  // The OS lists the oldest first.
-  'library-many': trip
+/** The photos of the meals as the OS lists them, the oldest first. */
+function shots(meals: readonly Meal[]): SamplePhoto[] {
+  return meals
     .flatMap(({ dishes }) =>
       dishes.flatMap(({ photo }) => (photo ? [photo] : [])),
     )
-    .reverse(),
+    .reverse()
+}
+
+/** What is chosen in iOS's picker. */
+interface PickLibrary {
+  readonly chosen: readonly SamplePhoto[]
+  /** The part of 日々 it opens over, by its name below. The paper of a dish's card without one. */
+  readonly over?: string
+}
+
+const fromDays = 'pick-from-days'
+
+/** /pick/<name>: the stand-in for iOS's picker, with the photos chosen in it. */
+export const pickLibraries: Readonly<Record<string, PickLibrary>> = {
+  'library-one': { chosen: [photos.toast], over: fromDays },
+  'library-many': { chosen: shots(trip), over: fromDays },
+  'library-cloud': {
+    chosen: [...shots([read]), photos.yogurt, photos.tea],
+    over: fromDays,
+  },
+  'library-undated': { chosen: shots([undated, placeless]), over: fromDays },
+  'library-similar': { chosen: shots([again]), over: 'pick-evening-days' },
+  'library-evening': {
+    chosen: shots([forEvening]),
+    over: 'pick-evening-detail',
+  },
+  'library-lunch': { chosen: shots([forLunch]), over: 'pick-lunch-sheet' },
+  'library-card': { chosen: [photos.yakitori] },
 }
 
 /** 日々 around the choice. */
@@ -180,7 +378,45 @@ interface PickDaysScene {
   readonly sync?: SyncState
   /** What the strip or the meal says after saving. */
   readonly writeResult?: 'added' | 'kept'
+  readonly addedCount?: number
 }
+
+/** A meal recorded before, open at the first of the photos just put into it. */
+function addedTo(
+  meal: Meal,
+  photosAdded: Meal,
+  records: Partial<Records>,
+): PickDaysScene {
+  const after = withPhotos(meal, photosAdded)
+  const first = after.dishes.findIndex(
+    ({ id }) => id === photosAdded.dishes.at(-1)?.id,
+  )
+  const swap = (item: Meal) => (item === meal ? after : item)
+  return {
+    ...detail(after, {
+      meal: records.meal ? swap(records.meal) : null,
+      past: records.past?.map(swap),
+      mealSelection: select(after, after.dishes.length - 1 - first),
+    }),
+    writeResult: 'added',
+    addedCount: photosAdded.dishes.length,
+  }
+}
+
+const withEvening = { meal: null, past: [evening, ...earlier] }
+const afterLunch = { meal: endedLunch, past: [evening, ...earlier] }
+
+/** The evening with the dish recorded by name, at that dish. */
+function atSkewers(photographed: boolean, records: Partial<Records> = {}) {
+  const meal = tavern(photographed)
+  return detail(meal, {
+    meal: null,
+    past: [meal, ...earlier],
+    mealSelection: select(meal, 1),
+    ...records,
+  })
+}
+const skewersID = 'pick-tavern-2'
 
 /** /days/<name> in stage 8. */
 export const pickDaysScenes: Readonly<Record<string, PickDaysScene>> = {
@@ -194,4 +430,34 @@ export const pickDaysScenes: Readonly<Record<string, PickDaysScene>> = {
     records: { past: [...trip, ...earlier] },
     writeResult: 'kept',
   },
+  'pick-unread-after': {
+    records: { past: [read, ...earlier] },
+    writeResult: 'kept',
+  },
+  'pick-undated-after': {
+    records: { meal: undated, past: [placeless, ...earlier] },
+    writeResult: 'kept',
+  },
+  'pick-evening-days': list(withEvening),
+  'pick-evening-menu': list(withEvening),
+  'pick-evening-detail': detail(evening, withEvening),
+  'pick-evening-add': detail(evening, withEvening),
+  'pick-evening-added': addedTo(evening, forEvening, withEvening),
+  'pick-lunch-strip': list(afterLunch),
+  'pick-lunch-sheet': list({ ...afterLunch, open: 'meal' }),
+  'pick-lunch-add': list({ ...afterLunch, open: 'meal' }),
+  'pick-lunch-added': addedTo(endedLunch, forLunch, afterLunch),
+  'pick-card-days': list({ meal: null, past: [tavern(false), ...earlier] }),
+  'pick-card-detail': atSkewers(false),
+  'pick-card-menu': atSkewers(false, { dishMenu: skewersID }),
+  'pick-card': atSkewers(false, { editing: skewersID }),
+  'pick-card-picked': atSkewers(false, {
+    editing: skewersID,
+    cardStart: { picked: photos.yakitori },
+  }),
+  'pick-card-discard': atSkewers(false, {
+    editing: skewersID,
+    cardStart: { picked: photos.yakitori, discarding: true },
+  }),
+  'pick-card-after': atSkewers(true),
 }

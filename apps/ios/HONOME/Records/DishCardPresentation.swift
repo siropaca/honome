@@ -28,6 +28,10 @@ struct DishCardRequest: Identifiable {
   var itemGone = false
   var handle: DishCardHandle?
   var photoChosen: (UUID?) -> Void = { _ in }
+  /// Opens the choice of a photo, for a dish recorded without one. Nil where none can be given.
+  var choosePhoto: (() -> Void)?
+  /// `photo` was chosen on this card. It is the dish's from ✓, and until then can be another.
+  var photoPicked = false
   var shown: () -> Void = {}
   var draftChanged: @MainActor (DishCardDraft) async -> Void = { _ in }
   var park: ((DishCardDraft) async -> Bool)?

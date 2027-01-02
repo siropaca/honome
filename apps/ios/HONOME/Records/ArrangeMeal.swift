@@ -343,21 +343,7 @@ struct ArrangeMeal: View {
                 .paper.opacity(Tokens.Opacity.arrangeSelectedPhoto))
             }
           }
-          .overlay(alignment: .bottomLeading) {
-            if let second = photos.dropFirst().first {
-              ArrangePrint(print: second, edge: 36, loadsWhenVisible: true)
-                .overlay {
-                  if photos.count > 2 {
-                    PhotoOverflowCount(count: photos.count - 1)
-                  }
-                }
-                .overlay {
-                  RoundedRectangle(cornerRadius: Tokens.Radius.radiusPhoto)
-                    .strokeBorder(.paper, lineWidth: Tokens.Line.noteRule)
-                }
-                .padding(Tokens.Space.space1)
-            }
-          }
+          .overlay(alignment: .bottomLeading) { SecondPhotoPrint(photos: photos) }
           .overlay(alignment: .bottomTrailing) {
             if !asking || chosen {
               ArrangePickBadge(chosen: chosen, onPhoto: !dish.cover.photoAbsent)

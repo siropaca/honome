@@ -9,6 +9,8 @@ struct RecordNameEntry<Menu: View>: View {
   let focused: Bool
   /// The example stays while the field is empty or being written in.
   let showsExample: Bool
+  /// Keeps the example's room while it is hidden, so that what is below stays where it is.
+  var reservesExample = false
   var editable = true
   let freezesMotion: Bool
   /// The room for the whole entry, when the page has no more to scroll.
@@ -32,17 +34,19 @@ struct RecordNameEntry<Menu: View>: View {
       RecordWriteNameInput(
         id: id, name: name, focused: focused, editable: editable, freezesMotion: freezesMotion,
         maximumHeight: maximumHeight - labelHeight - Tokens.Line.hairline - 2
-          * Tokens.Space.space1 - (showsExample ? exampleHeight + Tokens.Space.space1 : 0),
+          * Tokens.Space.space1
+          - (showsExample || reservesExample ? exampleHeight + Tokens.Space.space1 : 0),
         change: change, focusChanged: focusChanged, markedNameChanged: markedNameChanged
       )
       .frame(maxWidth: .infinity)
       PaperRule()
-      if showsExample {
+      if showsExample || reservesExample {
         Text(.writeExample)
           .textStyle(Tokens.Typography.caption)
           .foregroundStyle(.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
           .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { exampleHeight = $0 }
+          .opacity(showsExample ? 1 : 0)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

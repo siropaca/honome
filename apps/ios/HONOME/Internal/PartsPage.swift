@@ -258,9 +258,15 @@
         section("RecordPickDishRow") {
           RecordPickDishRow(
             dish: .init(print: .init(id: UUID(), image: samplePhoto?.cgImage)),
-            width: Tokens.Layout.controlMaxWidth, focused: false, editable: false,
-            freezesMotion: true, menu: .init(withOthers: {}, leaveOut: {}), enlarge: {},
-            changeName: { _ in }, focusName: { _ in }, markedNameChanged: { _ in })
+            width: Tokens.Layout.controlMaxWidth, focused: false, alone: true, editable: false,
+            freezesMotion: true,
+            actions: .init(menu: .init(withOthers: {}, leaveOut: {})))
+        }
+        comparison("PhotoNoteRow") { _ in
+          PhotoNoteRow(
+            words: String(localized: .pickLeftOut),
+            action: ("parts.photoNote", .pickPutBack, {})
+          ) { PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) }) }
         }
         comparison("MealHeading") { _ in
           MealHeading(

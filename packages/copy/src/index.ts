@@ -404,6 +404,26 @@ export const copy = {
     again: '再選択',
     /** In the menu of a dish. Nothing is recorded yet, so not 記録から外す. */
     leaveOut: '外す',
+    /** In place of a dish left out, with the way back. */
+    leftOut: 'この写真は記録しません',
+    putBack: '戻す',
+    /** A photo that is a dish already. It is not recorded again. */
+    recorded: 'この写真はもう記録しています',
+    showRecord: '記録を見る',
+    /** Beside the photo before it, which looks the same. */
+    similar: 'この写真とよく似ています',
+    /** Under the place of today's meal, for photos without a date. */
+    undated: '撮った日が分からないため、今日の食事になります。',
+    /** After the number of photos still coming from iCloud. */
+    loading: '枚を読み込んでいます',
+    /** After the number of photos that did not come. */
+    unread: '枚を読み込めませんでした',
+    /** Around the number of photos that did not come, on 保存. */
+    saveWithoutAsk: '読み込めなかった',
+    saveWithoutCount: '枚を外して保存しますか？',
+    /** Under a photo opened large: to the next one, and out of the last. */
+    next: '次へ',
+    last: '閉じる',
   },
   /** The camera (recording.md "カメラ"). */
   camera: {

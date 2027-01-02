@@ -829,7 +829,20 @@ export function stageMenuControls(stage: number, route: string) {
   if (stage === 8) {
     switch (route) {
       case '/days/pick-menu':
+      case '/days/pick-evening-menu':
         return { entry: 'record.add', row: 'record.pick' }
+      case '/days/pick-evening-add':
+        return {
+          entry: 'days.review.mealMore',
+          submenu: 'record.meal.add',
+          row: 'record.pick',
+        }
+      case '/days/pick-lunch-add':
+        return { entry: 'record.meal.add', row: 'record.pick' }
+      case '/days/pick-card-menu':
+        return { entry: 'days.review.patternDishMore', row: 'record.dish.edit' }
+      case '/pick/left-out-menu':
+        return { entry: 'pick.more', row: 'pick.leaveOut' }
       default:
         return undefined
     }

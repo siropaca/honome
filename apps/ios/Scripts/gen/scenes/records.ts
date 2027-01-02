@@ -167,6 +167,8 @@ export interface Records {
     readonly before?: Written
     /** × has been pressed after a change: it asks before it drops it. */
     readonly discarding?: boolean
+    /** The photo just chosen on it, for a dish recorded without one. */
+    readonly picked?: SamplePhoto
   }
   /** The dish whose 好み is open under its photo. */
   readonly feelingOpen: string | null

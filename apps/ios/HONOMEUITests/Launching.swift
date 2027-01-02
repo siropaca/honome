@@ -163,6 +163,7 @@ extension XCTestCase {
     case "record.meal.add": symbol = "plus"
     case "record.meal.changePlace": symbol = "honome.pin"
     case "record.meal.memo", "record.write": symbol = "pencil"
+    case "record.pick": symbol = "photo.on.rectangle"
     case "record.shoot": symbol = "camera"
     case "record.arrange.open": symbol = "honome.merge"
     case "record.removeMeal.open": symbol = "nosign"

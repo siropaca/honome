@@ -2212,6 +2212,17 @@
         }
       }
     },
+    "pick.last" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
     "pick.leaveOut" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2219,6 +2230,127 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "外す"
+          }
+        }
+      }
+    },
+    "pick.leftOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真は記録しません"
+          }
+        }
+      }
+    },
+    "pick.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚を読み込んでいます"
+          }
+        }
+      }
+    },
+    "pick.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次へ"
+          }
+        }
+      }
+    },
+    "pick.putBack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "戻す"
+          }
+        }
+      }
+    },
+    "pick.recorded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真はもう記録しています"
+          }
+        }
+      }
+    },
+    "pick.saveWithoutAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込めなかった"
+          }
+        }
+      }
+    },
+    "pick.saveWithoutCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚を外して保存しますか？"
+          }
+        }
+      }
+    },
+    "pick.showRecord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を見る"
+          }
+        }
+      }
+    },
+    "pick.similar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真とよく似ています"
+          }
+        }
+      }
+    },
+    "pick.undated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮った日が分からないため、今日の食事になります。"
+          }
+        }
+      }
+    },
+    "pick.unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "枚を読み込めませんでした"
           }
         }
       }

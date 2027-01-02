@@ -5,7 +5,7 @@
   /// Stands in for iOS's photo picker in the patterns. The OS draws the real one, over the app.
   struct PickLibraryStandIn: View {
     let photos: [(key: String, image: UIImage?)]
-    let chosen: Set<String>
+    let chosen: [String]
 
     private static let gap: CGFloat = 2
 
@@ -16,7 +16,7 @@
             columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: 3),
             spacing: Self.gap
           ) {
-            ForEach(photos, id: \.key) { photo in
+            ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
               Color.surface
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {

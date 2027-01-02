@@ -28,6 +28,8 @@
 
       let before: Written?
       let discarding: Bool?
+      /// The photo just chosen for a dish recorded without one.
+      let picked: String?
     }
 
     var content: DaysContent
@@ -45,6 +47,8 @@
     let outcome: ArrangeOutcomeFixture?
     enum WriteResult: String, Decodable { case added, kept }
     let writeResult: WriteResult?
+    /// How many dishes `added` says. One unless given.
+    let addedCount: Int?
   }
 
   struct DaysPatternPage: View {
@@ -555,7 +559,7 @@
       if let outcome = staged?.outcome { notice = outcome.notice }
       if writeResult == .added, let meal = content.start.mealID {
         command = .init(mealID: meal, dishID: content.start.dishID, kind: .addedDish)
-        notice = RecordWords.writeAddedNotice(count: 1, timed: false)
+        notice = RecordWords.writeAddedNotice(count: staged?.addedCount ?? 1, timed: false)
       }
       if let picker = staged?.placePicker {
         fixturePlacePicker = picker
@@ -921,13 +925,19 @@
       let draft = DishCardDraft(
         name: dish.name ?? "", memo: dish.memo ?? "", feeling: dish.feeling,
         focus: field.map { $0 == .name ? .name : .memo })
+      var shown = dish
+      if let picked = fixture?.picked {
+        shown.photo = .init(id: picked, state: .ready, aspectRatio: 1)
+      }
       let request = DishCardRequest(
-        photo: cardPrint(dish),
+        photo: cardPrint(shown),
         initial: draft,
         original: fixture?.before?.draft,
         scrollToEnd: atLaunch && content.start.cardScrollEnd == true,
         problem: fixture?.discarding == true ? .discard : nil,
         staticFixture: atLaunch, freezesMotion: atLaunch && LaunchOptions.freezesPatternMotion,
+        choosePhoto: stage >= 8 && dish.photo.state == .none ? {} : nil,
+        photoPicked: fixture?.picked != nil,
         shown: { [weak self] in self?.firstCardShown = true },
         save: { [weak self] value, _ in
           guard let self, findDish(dish.id) != nil else { return .gone }

@@ -15,6 +15,7 @@ struct RecordPickPage: View {
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var regions = CameraRegions()
+  @State private var windowBottom: CGFloat?
   @State private var position = ScrollPosition()
   @State private var started = false
   /// Where each meal's title stands on the page as it scrolls.
@@ -39,7 +40,10 @@ struct RecordPickPage: View {
             footer
               .padding(.top, Tokens.Space.space1)
               .padding(
-                .bottom, max(Tokens.Layout.bottomEdgeMin, safe.safeAreaInsets.bottom))
+                .bottom,
+                PageBottomInset.height(
+                  full: full.frame(in: .global), safe: safe.frame(in: .global),
+                  windowBottom: windowBottom, typing: state.focusedDish != nil))
           }
           .frame(width: width)
           standingTitle(top: titleTop).frame(width: width)
@@ -67,7 +71,19 @@ struct RecordPickPage: View {
       }
       .ignoresSafeArea(.container)
     }
-    .background { PaperBackground().ignoresSafeArea() }
+    .background {
+      PaperBackground()
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxY }) {
+          windowBottom = $0
+        }
+        .ignoresSafeArea()
+    }
+    .confirmAlert(
+      saveWithoutTitle,
+      isPresented: .init(
+        get: { state.asksToSaveWithout }, set: { if !$0 { actions.saveWithout(false) } }),
+      cancelID: "pick.saveWithout.no", confirmTitle: Text(.previewSave),
+      confirmID: "pick.saveWithout.yes", confirm: { actions.saveWithout(true) })
   }
 
   /// The meals, newest first, each under its title. The first title's place is left to the one that
@@ -90,6 +106,7 @@ struct RecordPickPage: View {
           }
           .id(meal.id)
         }
+        unread
       }
       .scrollTargetLayout()
       .frame(width: content)
@@ -110,6 +127,33 @@ struct RecordPickPage: View {
     }
   }
 
+  /// The photos that have no meal yet, after all of them.
+  @ViewBuilder private var unread: some View {
+    if state.loading + state.unread > 0 {
+      VStack(spacing: gap(Tokens.Space.space2)) {
+        if state.loading > 0 {
+          PhotoNoteRow(words: RecordWords.count(state.loading, .pickLoading)) {
+            Spinner(staticFixture: freezesMotion)
+          }
+        }
+        if state.unread > 0 {
+          PhotoNoteRow(
+            words: RecordWords.count(state.unread, .pickUnread),
+            action: ("pick.readAgain", .cameraRetry, actions.readAgain)
+          ) { HonomeIcon(.photoOff, size: .row).foregroundStyle(.inkSecondary) }
+        }
+      }
+      // With no meal above them, they start under the buttons at the top.
+      .padding(.top, state.meals.isEmpty ? titleHeight : 0)
+    }
+  }
+
+  private var saveWithoutTitle: Text {
+    Text(
+      verbatim: String(localized: .pickSaveWithoutAsk)
+        + RecordWords.count(state.unread, .pickSaveWithoutCount))
+  }
+
   private func dishes(_ meal: RecordPickPageState.Meal, width: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: gap(Tokens.Space.space5)) {
       RecordPlaceLine(
@@ -118,15 +162,19 @@ struct RecordPickPage: View {
         change: meal.title.canChangePlace ? { actions.changePlace(meal.id) } : nil)
       ForEach(meal.dishes) { dish in
         RecordPickDishRow(
-          dish: dish, width: width, focused: state.focusedDish == dish.id,
+          dish: dish, width: width, focused: state.focusedDish == dish.id, alone: state.alone,
           editable: !state.saving, freezesMotion: freezesMotion,
-          menu: .init(
-            withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,
-            leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
-          enlarge: { actions.enlarge(dish.id) },
-          changeName: { actions.changeName(dish.id, $0) },
-          focusName: { actions.focusName(dish.id, $0) },
-          markedNameChanged: { actions.changeMarkedName(dish.id, $0) })
+          actions: .init(
+            menu: .init(
+              withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,
+              leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
+            enlarge: { actions.enlarge(dish.id) },
+            changeName: { actions.changeName(dish.id, $0) },
+            focusName: { actions.focusName(dish.id, $0) },
+            markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
+            putBack: { actions.putBack(dish.id) },
+            showRecord: { actions.showRecord(dish.id) },
+            joinSimilar: { actions.joinSimilar(dish.id) }))
       }
       if meal.canArrange, state.arrangeFrom == .line {
         ArrangeEntry(id: "pick.arrange") { actions.arrange(meal.id, nil) }
@@ -190,6 +238,7 @@ struct RecordPickPage: View {
         title: Text(.previewSave), tight: true, waiting: state.saving, singleLine: true,
         action: actions.save
       )
+      .disabled(!state.canSave)
       .accessibilityIdentifier("pick.save")
     }
     .frame(maxWidth: Tokens.Layout.controlMaxWidth)

@@ -338,7 +338,7 @@ test('stage 8 fixtures divide the chosen photos into meals, before and after the
   assert.deepEqual(counts('split-done'), [2, 2, 3, 2, 2])
   assert.deepEqual(counts('merge-done'), [2, 5, 4])
   assert.equal(
-    libraries['library-many']?.length,
+    libraries['library-many']?.chosen.length,
     counts('trip').reduce((sum, count) => sum + count, 0),
   )
   for (const [name, { startMeal }] of Object.entries(picks)) {
@@ -351,4 +351,31 @@ test('stage 8 fixtures divide the chosen photos into meals, before and after the
   assert.equal(picks['split-ask']?.arranging?.confirming, 'split')
   assert.ok(picks['merge-ask']?.arranging?.before)
   assert.equal(scenes['/days/pick-one-after']?.writeResult, 'kept')
+})
+
+test('stage 8 fixtures name dishes and pages that exist', () => {
+  const { scenes, picks, libraries } = stageEightFixtures()
+  for (const [name, pick] of Object.entries(picks)) {
+    const ids = new Set(
+      pick.content.days
+        .flatMap(({ meals }) => meals)
+        .flatMap(({ id, dishes }) => [id, ...dishes.map((dish) => dish.id)]),
+    )
+    const named = [
+      pick.undated,
+      pick.writing,
+      pick.enlarged,
+      ...(pick.leftOut ?? []),
+      ...(pick.recorded ?? []),
+      ...Object.entries(pick.similar ?? {}).flat(),
+      ...Object.keys(pick.morePhotos ?? {}),
+    ]
+    for (const id of named) if (id) assert.ok(ids.has(id), `${name}: ${id}`)
+  }
+  for (const [name, { over }] of Object.entries(libraries)) {
+    if (over) assert.ok(scenes[`/days/${over}`], name)
+  }
+  assert.equal(scenes['/days/pick-evening-added']?.addedCount, 2)
+  assert.equal(scenes['/days/pick-card']?.surface, 'dishCard')
+  assert.ok(scenes['/days/pick-card-picked']?.cardStart?.picked)
 })

@@ -7,38 +7,54 @@
   /// The stage 8 patterns of choosing photos: the page of the photos chosen, over the same page the
   /// live flow is to use, and the stand-in for iOS's picker. Nothing is read or saved.
   struct PickPatternPage: View {
-    private let chosen: [String]?
+    private let library: PickLibrary?
     @State private var sample: PickSample?
     @State private var choosing = true
 
     init(name: String) {
       guard let fixtures = Self.fixtures else { fatalError("Could not load the pick patterns") }
-      chosen = fixtures.libraries[name]
+      library = fixtures.libraries[name]
       let scene = fixtures.picks[name]
-      guard chosen != nil || scene != nil else { fatalError("Unknown pick pattern: \(name)") }
+      guard library != nil || scene != nil else { fatalError("Unknown pick pattern: \(name)") }
       _sample = State(initialValue: scene.map(PickSample.init))
     }
 
     var body: some View {
-      if let chosen {
-        DaysPatternPage(stage: 8, path: "/days/pick-from-days")
+      if let library {
+        behind(library)
           .sheet(isPresented: $choosing) {
-            PickLibraryStandIn(photos: Self.library(around: chosen), chosen: Set(chosen))
-              .interactiveDismissDisabled()
-              .marksPatternShown()
+            PickLibraryStandIn(
+              photos: Self.photos(around: library.chosen), chosen: library.chosen
+            )
+            .interactiveDismissDisabled()
+            .marksPatternShown()
           }
       } else if let sample {
         page(sample)
       }
     }
 
+    /// What the picker rises over: the page it was opened from, or the paper of a dish's card.
+    @ViewBuilder private func behind(_ library: PickLibrary) -> some View {
+      if let over = library.over {
+        DaysPatternPage(stage: 8, path: "/days/\(over)")
+      } else {
+        PaperBackground().ignoresSafeArea()
+      }
+    }
+
     private func page(_ sample: PickSample) -> some View {
       RecordPickPage(
-        state: sample.state,
+        state: sample.pageState,
         actions: .init(
           changeName: { sample.rename($0, to: $1) },
           focusName: { sample.focus($0, $1) },
+          enlarge: { sample.enlarged = $0 },
           arrange: { sample.arrange($0, dish: $1) },
+          leaveOut: { sample.change($0) { $0.standing = .leftOut } },
+          putBack: { sample.change($0) { $0.standing = .chosen } },
+          save: { sample.state.asksToSaveWithout = sample.state.unread > 0 },
+          saveWithout: { _ in sample.state.asksToSaveWithout = false },
           dismissNotice: { sample.state.notice = nil }),
         startMeal: sample.startMeal, freezesMotion: LaunchOptions.freezesPatternMotion,
         shown: { sample.pageShown = true }
@@ -48,6 +64,17 @@
           ArrangeMeal(
             snapshot: arrangement.snapshot, start: arrangement.start, commit: { _, _ in true },
             close: { sample.arrangement = nil }, shown: { sample.arrangementShown = true })
+        } else if let enlarged = sample.enlarged {
+          RecordPickViewer(
+            dishes: sample.state.chosen, opening: enlarged,
+            focusedDish: sample.state.focusedDish,
+            freezesMotion: LaunchOptions.freezesPatternMotion,
+            actions: .init(
+              changeName: { sample.rename($0, to: $1) }, focusName: { sample.focus($0, $1) }),
+            close: { _ in
+              sample.state.focusedDish = nil
+              sample.enlarged = nil
+            })
         }
       }
       .marksPatternShown(
@@ -55,7 +82,7 @@
     }
 
     /// The photos around those chosen, which stand clear of the buttons over the last row.
-    private static func library(around chosen: [String]) -> [(key: String, image: UIImage?)] {
+    private static func photos(around chosen: [String]) -> [(key: String, image: UIImage?)] {
       let photos = DaysFixturePhotos()
       let others = [
         "ramen", "gyoza", "sashimi", "redWine", "fruit", "herbCocktail", "yakitori", "izakaya",
@@ -69,11 +96,16 @@
 
     private struct Fixtures: Decodable {
       let picks: [String: PickScene]
-      let libraries: [String: [String]]
+      let libraries: [String: PickLibrary]
     }
 
     private static let fixtures = try? JSONDecoder().decode(
       Fixtures.self, from: Data(DaysPatternData.stageEightJSON.utf8))
+  }
+
+  private struct PickLibrary: Decodable {
+    let chosen: [String]
+    let over: String?
   }
 
   private struct PickScene: Decodable {
@@ -84,6 +116,19 @@
     let outcome: ArrangeOutcomeFixture?
     let startTimes: Bool?
     let titleOpensArrange: Bool?
+    let addsToMeal: Bool?
+    let undated: String?
+    let leftOut: [String]?
+    let recorded: [String]?
+    /// Each dish that looks like another, with the other.
+    let similar: [String: String]?
+    let loading: Int?
+    let unread: Int?
+    let asksToSaveWithout: Bool?
+    /// The other photos of a dish that has several.
+    let morePhotos: [String: [String]]?
+    let writing: String?
+    let enlarged: String?
   }
 
   @Observable
@@ -91,6 +136,13 @@
     var state: RecordPickPageState
     let startMeal: UUID?
     var arrangement: (snapshot: ArrangeMealSnapshot, start: ArrangeMealStart)?
+    var enlarged: UUID?
+    /// The name being written is the one under the large photo while one is open.
+    var pageState: RecordPickPageState {
+      var page = state
+      if enlarged != nil { page.focusedDish = nil }
+      return page
+    }
     var pageShown = false
     var arrangementShown = false
     private let scene: PickScene
@@ -114,7 +166,10 @@
           }
         },
         arrangeFrom: scene.titleOpensArrange == true ? .title : .line,
-        notice: scene.outcome?.notice)
+        focusedDish: scene.writing.flatMap { keys[$0] },
+        notice: scene.outcome?.notice, loading: scene.loading ?? 0, unread: scene.unread ?? 0,
+        asksToSaveWithout: scene.asksToSaveWithout == true)
+      enlarged = scene.enlarged.flatMap { keys[$0] }
       if let arranging = scene.arranging, let snapshot = snapshot(arranging) {
         arrangement = (snapshot, arranging.start(snapshot, key: key))
       }
@@ -134,21 +189,44 @@
       let heading = RecordWords.dayKey(day).map {
         dayHeading($0, today: DayKey(y: 2026, m: 12, d: 28))
       }
+      func print(_ dish: DaysDish) -> RecordMealPrint {
+        RecordMealPrint(id: key(dish.id), image: image(dish.photo))
+      }
+      let title: RecordPickPageState.Title =
+        if scene.addsToMeal == true, let heading {
+          .earlier(day: RecordWords.dayWords(heading))
+        } else {
+          .fresh(day: heading == .today ? nil : heading.map(RecordWords.dayWords))
+        }
       return .init(
-        id: key(meal.id),
-        title: .fresh(day: heading == .today ? nil : heading.map(RecordWords.dayWords)),
+        id: key(meal.id), title: title,
         place: .init(name: meal.place, kind: meal.placeKind),
+        placeNote: scene.undated == meal.id ? .pickUndated : nil,
         time: scene.startTimes == true ? meal.time : nil,
         dishes: meal.dishes.map { dish in
-          .init(print: .init(id: key(dish.id), image: image(dish.photo)), name: dish.name ?? "")
+          .init(
+            print: print(dish),
+            more: (scene.morePhotos?[dish.id] ?? []).map {
+              .init(
+                id: UUID(), image: image(.init(id: $0, state: .ready, aspectRatio: 1)))
+            },
+            name: dish.name ?? "",
+            standing: scene.leftOut?.contains(dish.id) == true
+              ? .leftOut : scene.recorded?.contains(dish.id) == true ? .recorded : .chosen,
+            similar: scene.similar?[dish.id].flatMap { other in
+              meal.dishes.first { $0.id == other }.map(print)
+            })
         },
-        canArrange: meal.dishes.count > 1 || entry?.before != nil || entry?.after != nil)
+        canArrange: scene.addsToMeal != true
+          && (meal.dishes.count > 1 || entry?.before != nil || entry?.after != nil))
     }
 
-    func rename(_ id: UUID, to name: String) {
+    func rename(_ id: UUID, to name: String) { change(id) { $0.name = name } }
+
+    func change(_ id: UUID, _ edit: (inout RecordPickPageState.Dish) -> Void) {
       for meal in state.meals.indices {
         for dish in state.meals[meal].dishes.indices where state.meals[meal].dishes[dish].id == id {
-          state.meals[meal].dishes[dish].name = name
+          edit(&state.meals[meal].dishes[dish])
         }
       }
     }
