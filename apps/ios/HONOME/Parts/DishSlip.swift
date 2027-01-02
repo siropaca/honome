@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The name of a dish recorded without a photo, on either a square or the full review width.
 struct DishSlip: View {
+  /// These dishes always have a name, so nil means it is not read yet and the slip stays blank.
   let name: String?
   let width: CGFloat
   var fullWidth = false
@@ -10,7 +11,8 @@ struct DishSlip: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   private var words: String {
-    let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard let name else { return "" }
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? String(localized: .dishUnnamed) : trimmed
   }
 

@@ -146,7 +146,8 @@
         do {
           try await seedWrittenMeal(
             in: storage, missingLink: args.contains("-record-test-slip-missing-link"),
-            grouped: args.contains("-record-test-slip-grouped"))
+            grouped: args.contains("-record-test-slip-grouped"),
+            earlier: args.contains("-record-test-slip-earlier"))
         } catch {
           assertionFailure("Could not seed the written meal fixture: \(error)")
           return nil
@@ -228,9 +229,10 @@
     /// Seeds the projected rows for written dishes without opening the separate entry flow.
     @MainActor
     private static func seedWrittenMeal(
-      in storage: RecordStorage, missingLink: Bool, grouped: Bool
+      in storage: RecordStorage, missingLink: Bool, grouped: Bool, earlier: Bool
     ) async throws {
-      let now = RecordClock.milliseconds()
+      let launched = RecordClock.milliseconds()
+      let now = launched - (earlier ? 5 * 60 * 60 * 1000 : 0)
       try await seedMeal(
         in: storage, count: 2, endingAt: now, namedDishes: false, neighboringMeals: false)
       let snapshot = try await storage.recordSnapshot(
@@ -238,6 +240,7 @@
       guard let meal = snapshot.meal else { throw RecordStoreError.staleRevision }
       let items = meal.items
       if grouped, items.count == 1, items[0].isGrouped { return }
+      if earlier, items.count == 1 { return }
       guard items.count == 2 else {
         throw RecordStoreError.staleRevision
       }
@@ -264,6 +267,8 @@
             action: .pair(selected: Set(items.map(\.id)), selectedName: items.last?.id), atMs: now)
         else { throw RecordStoreError.staleRevision }
       }
+      // A newer meal, so that the written one is no longer the latest.
+      if earlier { try await seedDishes(in: storage, count: 1, endingAt: launched) }
     }
 
     /// Provides real records for the lifecycle and scroll regressions.
@@ -276,6 +281,17 @@
         try await storage.recordSnapshot(.init(nowMs: now, offsetMinutes: nil, online: false)).meal
           == nil
       else { return }
+      try await seedDishes(
+        in: storage, count: count, endingAt: now, namedDishes: namedDishes,
+        neighboringMeals: neighboringMeals, yesterdayCount: yesterdayCount)
+    }
+
+    /// Saves camera dishes a minute apart, whatever is already recorded.
+    @MainActor
+    private static func seedDishes(
+      in storage: RecordStorage, count: Int, endingAt now: Int64,
+      namedDishes: Bool = false, neighboringMeals: Bool = false, yesterdayCount: Int = 0
+    ) async throws {
       let bytes = DeveloperCamera.fixture().bytes
       let install = UUID()
       let offset = TimeZone.current.secondsFromGMT() / 60

@@ -41,8 +41,6 @@ final class DaysLive {
   @ObservationIgnored private var clockTask: Task<Void, Never>?
   @ObservationIgnored private var worker: RecordSync?
   @ObservationIgnored private var online: Bool
-  @ObservationIgnored private var nameTasks: [UUID: Task<Void, Never>] = [:]
-  @ObservationIgnored private var names: [String: String] = [:]
   @ObservationIgnored private var observedIDs: Set<UUID> = []
   @ObservationIgnored private var explicitReview: UUID?
   @ObservationIgnored private var sheetPriority: [UUID] = []
@@ -78,7 +76,6 @@ final class DaysLive {
       return
     }
     observeAppearances()
-    observeNames()
     observeReview()
     schedulePriority()
     defer { if runID == run { stop() } }
@@ -94,8 +91,6 @@ final class DaysLive {
     observedIDs = []
     appearanceWindowTask?.cancel()
     appearanceTask?.cancel()
-    for task in nameTasks.values { task.cancel() }
-    nameTasks = [:]
     reviewTask?.cancel()
     reviewSyncTask?.cancel()
     if reviewLoading {
@@ -287,13 +282,11 @@ final class DaysLive {
     appearanceWindowTask?.cancel()
     if immediate {
       observeAppearances()
-      observeNames()
     } else {
       appearanceWindowTask = Task { [weak self] in
         do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
         guard let self else { return }
         observeAppearances()
-        observeNames()
       }
     }
   }
@@ -326,36 +319,6 @@ final class DaysLive {
     }
   }
 
-  private func observeNames() {
-    guard active else { return }
-    let ids =
-      listVisible
-      ? Set(
-        viewport.visible.compactMap { dish in
-          dish.photo.state == .none ? UUID(uuidString: dish.id) : nil
-        }) : []
-    for id in nameTasks.keys where !ids.contains(id) {
-      nameTasks.removeValue(forKey: id)?.cancel()
-      names[id.uuidString] = nil
-    }
-    for id in ids where nameTasks[id] == nil {
-      nameTasks[id] = Task { [weak self, storage = band.storage] in
-        await RecordObservationRetry.run { [weak self] in
-          let values = try await storage.observeEditedItem(
-            id, online: true, nowMs: { RecordClock.milliseconds() })
-          for try await snapshot in values {
-            guard let self, !Task.isCancelled else { return }
-            let name = snapshot?.meal?.items.first { $0.id == id }?.name
-            if names[id.uuidString] != name {
-              names[id.uuidString] = name
-              publishAppearances()
-            }
-          }
-        }
-      }
-    }
-  }
-
   private func publishAppearances() {
     var photos: [String: DaysPhoto] = Dictionary(
       uniqueKeysWithValues: itemAppearances.compactMap { appearance in
@@ -368,6 +331,12 @@ final class DaysLive {
             wait: band.photoWait(photo.photoID))
         )
       })
+    // A row accepts these only when its own record has no photo, never for a missing photo link.
+    for appearance in itemAppearances where photos[appearance.itemID.uuidString] == nil {
+      let id = appearance.itemID.uuidString
+      photos[id] = DaysPhoto(
+        id: id, state: .none, aspectRatio: 1, caption: appearance.name ?? "")
+    }
     // The first-upload observation can arrive before an appearance row is installed.
     for entry in viewport.visible + viewport.observed where photos[entry.id] == nil {
       if let photo = entry.photo.photoID, let wait = band.photoWait(photo) {
@@ -375,9 +344,6 @@ final class DaysLive {
           id: photo, itemID: UUID(uuidString: entry.id), sourceItemID: entry.photo.sourceItemID,
           wait: wait)
       }
-    }
-    for (id, name) in names {
-      photos[id] = DaysPhoto(id: id, state: .none, aspectRatio: 1, caption: name)
     }
     if appearances != photos { appearances = photos }
   }

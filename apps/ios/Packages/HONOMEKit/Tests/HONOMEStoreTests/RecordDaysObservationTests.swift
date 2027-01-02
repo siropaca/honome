@@ -98,6 +98,45 @@ struct RecordDaysObservationTests: RecordReviewFixture {
     #expect(newDays != initialDays)
   }
 
+  /// A dish in an earlier meal keeps its name on the list after a newer meal is recorded.
+  @Test(.timeLimit(.minutes(1))) func writtenNamesDoNotDependOnTheLatestMeal() async throws {
+    let storage = try openStorage()
+    let item = try await storage.beginWriteDraftLocation(openedAt: fixtureTime, expectedRevision: 0)
+    let revision = try await storage.updateWriteDraft(
+      RecordWriteDraftPayload(
+        openedAt: fixtureTime, offsetMinutes: 540, entry: .plus(currentMeal: nil),
+        items: [.init(name: "Soup")], selectedPlace: .home, mealChoice: .new,
+        measurementItemID: item),
+      expectedRevision: 0, updatedAt: fixtureTime)
+    let written = try await storage.completeWriteDraft(
+      expectedRevision: revision, atMs: fixtureTime + 1)
+    let later = try cap(fixtureTime + 5 * 3_600_000)
+    _ = try await take(storage, later)
+    let latest = try await storage.recordSnapshot(req(later.atMs)).meal
+    #expect(latest?.id != written.mealID)
+
+    var items = try await storage.observeDayItemAppearances(
+      itemIDs: [written.itemID, later.itemID]
+    ).makeAsyncIterator()
+    let initial = try #require(try await items.next())
+    #expect(initial.map(\.itemID) == [written.itemID, later.itemID])
+    #expect(initial.map(\.name) == ["Soup", nil])
+    #expect(initial.first?.photo == nil)
+
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: """
+          INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
+          VALUES (?, ?, ?, 'name', 'Hot soup', ?)
+          """,
+        arguments: [
+          owner, written.itemID.recordKey, try rid(later.atMs + 1).recordKey, later.atMs + 1,
+        ])
+    }
+    let renamed = try #require(try await items.next())
+    #expect(renamed.map(\.name) == ["Hot soup", nil])
+  }
+
   @Test func listUsesThePlaceWinnerAndRejectsAnInvalidParent() async throws {
     let storage = try openStorage()
     let capture = try cap()

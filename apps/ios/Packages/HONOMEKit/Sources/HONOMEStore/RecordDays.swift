@@ -67,6 +67,7 @@ public struct RecordPhotoAttributes: Equatable, Sendable {
 
 public struct RecordDayItemAppearance: Equatable, Sendable {
   public let itemID: UUID
+  public let name: String?
   public let feelingAnswer: FeelingAnswer?
   public var feeling: Feeling? { feelingAnswer?.feeling }
   public let photo: RecordPhotoAttributes?
@@ -382,20 +383,20 @@ extension RecordStore {
     } else {
       place = items.contains(where: \.locating) ? .locating : .unknown
     }
-    let pairFeelings = Dictionary(
+    let pairFields = Dictionary(
       uniqueKeysWithValues: items.filter { $0.pairOp != nil }.map {
-        ($0.id.recordKey, $0.editFields.feeling)
+        ($0.id.recordKey, $0.editFields)
       })
     return .init(
       id: id, clock: first.clock,
       place: place, items: items,
-      appearances: try dayItemAppearances(db, itemIDs: items.map(\.id), pairFeelings: pairFeelings),
+      appearances: try dayItemAppearances(db, itemIDs: items.map(\.id), pairFields: pairFields),
       memo: try displayedMealMemo(db, meal: id.recordKey, links: links),
       shopCaptureRegion: try winner.flatMap { try shopCaptureRegion(db, decision: $0) })
   }
 
   fileprivate func dayItemAppearances(
-    _ db: Database, itemIDs: [UUID], pairFeelings: [String: CurrentItemFeeling]? = nil
+    _ db: Database, itemIDs: [UUID], pairFields: [String: CurrentItemFields]? = nil
   ) throws
     -> [RecordDayItemAppearance]
   {
@@ -405,6 +406,7 @@ extension RecordStore {
       sql: """
         SELECT i.item_id, a.pair_op, face.item_id AS photo_item_id,
           p.photo_id, p.pixel_w, p.pixel_h, p.orientation, l.state, l.publication_version,
+          edit_name.value AS name,
           (SELECT value FROM item_edits e WHERE e.account_id = i.account_id AND e.item_id = i.item_id
             AND e.field = 'feeling' ORDER BY e.changed_at DESC, e.op DESC LIMIT 1) AS feeling
         FROM json_each(?) AS requested
@@ -414,30 +416,32 @@ extension RecordStore {
         \(Self.groupFaces)
         LEFT JOIN photos p ON p.account_id = face.account_id AND p.photo_id = face.photo_id
         LEFT JOIN local_photos l ON l.account_id = p.account_id AND l.photo_id = p.photo_id
+        \(Self.itemEditJoin("name"))
         WHERE m.lead_id = m.item_id
           AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id)
         ORDER BY requested.key
         """, arguments: [keys, owner]
     )
-    let grouped: [String: CurrentItemFeeling]
-    if let pairFeelings {
-      grouped = pairFeelings
+    let grouped: [String: CurrentItemFields]
+    if let pairFields {
+      grouped = pairFields
     } else {
       let leads = rows.compactMap {
         ($0["pair_op"] as String?) != nil ? $0["item_id"] as String? : nil
       }
-      grouped = try arrangedDishes(db, leads: leads).mapValues { $0.fields.feeling }
+      grouped = try arrangedDishes(db, leads: leads).mapValues(\.fields)
     }
     return rows.compactMap { row in
       let key: String = row["item_id"]
       guard let item = UUID(uuidString: key) else { return nil }
       let photo: String? = row["photo_id"]
       let feeling =
-        grouped[key]
+        grouped[key]?.feeling
         ?? CurrentItemFeeling(
           answer: (row["feeling"] as String?).flatMap(FeelingAnswer.init(rawValue:)))
       return .init(
-        itemID: item, feelingAnswer: feeling.answer,
+        itemID: item, name: grouped[key].map(\.name.value) ?? row["name"],
+        feelingAnswer: feeling.answer,
         photo:
           photo
           .flatMap(UUID.init(uuidString:)).map { id in
