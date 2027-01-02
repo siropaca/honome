@@ -83,6 +83,144 @@ private func readMealCandidate(_ input: JSONValue) throws -> JSONValue {
   return try .write(result)
 }
 
+private func forEachPermutation<Element>(
+  _ values: [Element], visit: ([Element]) -> Void
+) {
+  if values.isEmpty {
+    visit([])
+    return
+  }
+  for index in values.indices {
+    var rest = values
+    let first = rest.remove(at: index)
+    forEachPermutation(rest) { visit([first] + $0) }
+  }
+}
+
+private func readAssignPickedPhotos(_ input: JSONValue) throws -> JSONValue {
+  struct Input: Decodable {
+    struct Photo: Decodable {
+      let id: String
+      let originalSha256: String
+      let position: RecordPosition?
+      let clock: PickedPhotoClock
+      let isInJapan: Bool?
+      let selectedTimeZone: String?
+    }
+    let items: [MealCaseItem]
+    let photos: [Photo]
+    let fixed: PickedMealConstraints?
+    let now: PickedClock
+    let opened: PickedClock?
+  }
+  let value = try input.read(Input.self)
+  let records = value.items.map(\.projected)
+  let offset = try #require(value.now.offsetMinutes)
+
+  func assign(_ selection: [Input.Photo], records: [MealItem]) -> [PickedMealAssignment] {
+    let estimates = inferPhotoOffsets(
+      photos: selection.map {
+        .init(
+          id: $0.id, wallTime: $0.clock.wallTime, offsetMinutes: $0.clock.offsetMinutes,
+          isInJapan: $0.isInJapan ?? false, selectedTimeZone: $0.selectedTimeZone ?? "Etc/UTC")
+      },
+      records: records.map {
+        .init(atMs: $0.atMs, offsetMinutes: $0.capture.offsetMinutes, wallTime: $0.capture.wallTime)
+      }, nowMs: value.now.atMs)
+    let prepared = selection.map { photo in
+      let times = pickedPhotoTimes(
+        photo: photo.clock, opened: value.opened ?? value.now, nowMs: value.now.atMs,
+        currentOffsetMinutes: offset, inferredOffsetMinutes: estimates[photo.id]?.offsetMinutes)
+      return PickedMealPhoto(
+        id: photo.id, originalSha256: photo.originalSha256,
+        capture: .init(
+          atMs: times.comparisonAtMs, offsetMinutes: times.item.offsetMinutes,
+          position: photo.position, wallTime: times.item.wallTime))
+    }
+    return assignPickedPhotos(items: records, photos: prepared, fixed: value.fixed ?? .init())
+  }
+
+  let result = assign(value.photos, records: records)
+  let reversed = Array(records.reversed())
+  forEachPermutation(value.photos) { selection in
+    #expect(assign(selection, records: records) == result)
+    #expect(assign(selection, records: reversed) == result)
+  }
+  return try .write(result)
+}
+
+private func readPickedPhotoTimes(_ input: JSONValue) throws -> JSONValue {
+  struct Input: Decodable {
+    let photo: PickedPhotoClock
+    let opened: PickedClock
+    let nowMs: Int64
+    let currentOffsetMinutes: Int
+    let inferredOffsetMinutes: Int?
+    let addition: PickedAdditionWindow?
+  }
+  let value = try input.read(Input.self)
+  let times = pickedPhotoTimes(
+    photo: value.photo, opened: value.opened, nowMs: value.nowMs,
+    currentOffsetMinutes: value.currentOffsetMinutes,
+    inferredOffsetMinutes: value.inferredOffsetMinutes,
+    addition: value.addition)
+
+  func clock(atMs: Int64?, offsetMinutes: Int?, wallTime: String?, source: String) -> JSONValue {
+    .object([
+      "atMs": atMs.map { .number(Double($0)) } ?? .null,
+      "offsetMinutes": offsetMinutes.map { .number(Double($0)) } ?? .null,
+      "wallTime": wallTime.map(JSONValue.string) ?? .null,
+      "clockSource": .string(source),
+    ])
+  }
+
+  return .object([
+    "photo": clock(
+      atMs: times.photo.atMs, offsetMinutes: times.photo.offsetMinutes,
+      wallTime: times.photo.wallTime, source: times.photoSource.rawValue),
+    "item": clock(
+      atMs: times.item.atMs, offsetMinutes: times.item.offsetMinutes,
+      wallTime: times.item.wallTime, source: times.itemSource.rawValue),
+    "comparisonAtMs": .number(Double(times.comparisonAtMs)),
+    "takenAtMs": times.takenAtMs.map { .number(Double($0)) } ?? .null,
+    "countsAsLatest": .bool(times.countsAsLatest),
+  ])
+}
+
+private func readOrderPickedMealItems(_ input: JSONValue) throws -> JSONValue {
+  struct Input: Decodable {
+    struct Existing: Decodable {
+      let id: UUID
+      let atMs: Int64
+    }
+    let existing: [Existing]
+    let added: [AddedPickedItemOrder]
+    let nowMs: Int64
+  }
+  let value = try input.read(Input.self)
+  let ordered = orderPickedMealItems(
+    existing: value.existing.map { ($0.id.uuidString.lowercased(), $0.atMs) }, added: value.added)
+  let byID = Dictionary(uniqueKeysWithValues: value.added.map { ($0.id, $0) })
+  var generated = value.existing.map {
+    (itemId: $0.id, atMs: $0.atMs, label: $0.id.uuidString.lowercased())
+  }
+  for label in ordered {
+    guard let item = byID[label] else { continue }
+    let timestamp = addedItemIdTimestamp(
+      nowMs: value.nowMs, atMs: item.atMs, items: generated.map { ($0.itemId, $0.atMs) })
+    var bytes = Array(repeating: UInt8(0), count: 10)
+    bytes[9] = UInt8(generated.count)
+    let itemID = try uuidV7(timestampMs: timestamp, randomBytes: bytes)
+    generated.append((itemID, item.atMs, label))
+  }
+  let display = orderPickedMealItems(
+    existing: generated.map { ($0.itemId.uuidString.lowercased(), $0.atMs) }, added: [])
+  let labels = Dictionary(
+    uniqueKeysWithValues: generated.map { ($0.itemId.uuidString.lowercased(), $0.label) })
+  #expect(display.map { labels[$0] } == ordered.map(Optional.some))
+  return try .write(ordered)
+}
+
 private func readLatestMealItem(_ input: JSONValue) throws -> JSONValue {
   let value = try input.read(MealCaseInput.self)
   let items = value.items.map(\.projected)
@@ -106,6 +244,9 @@ private func readFirstRecordedItem(_ input: JSONValue) throws -> JSONValue {
 /// How each function reads a case's input and answers it, for the rules of every package
 /// (packages/domain, packages/design).
 private let readers: [String: @Sendable (JSONValue) throws -> JSONValue] = [
+  "assignPickedPhotos": readAssignPickedPhotos,
+  "pickedPhotoTimes": readPickedPhotoTimes,
+  "orderPickedMealItems": readOrderPickedMealItems,
   "resolveRecordArrangements": readRecordArrangements,
   "pairNameChoices": readPairNameChoices,
   "adjacentRecordMeals": readAdjacentRecordMeals,

@@ -1147,6 +1147,53 @@
         "band": false
       },
       "expected": "m"
+    },
+    {
+      "name": "A camera capture west of lunch follows the recorded origin after an earlier photo was added east",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891260000
+          },
+          {
+            "id": "east",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798890600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T11:50:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0005395929635512383,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891500000,
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "capture": {
+          "atMs": 1798891800000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T12:10:00",
+          "position": {
+            "lat": 0,
+            "lon": -0.0005395929635512383,
+            "accuracyM": 25
+          }
+        }
+      },
+      "expected": "meal"
     }
   ]
 }

@@ -1,0 +1,805 @@
+{
+  "function": "pickedPhotoTimes",
+  "cases": [
+    {
+      "name": "Observed instant and offset go on both records",
+      "input": {
+        "photo": {
+          "atMs": 1798860000000,
+          "offsetMinutes": 540,
+          "wallTime": "2027-01-02T12:20:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798860000000,
+          "offsetMinutes": 540,
+          "wallTime": "2027-01-02T12:20:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798860000000,
+          "offsetMinutes": 540,
+          "wallTime": "2027-01-02T12:20:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798860000000,
+        "takenAtMs": 1798860000000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "Only the item gets the inferred instant",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:20:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "inferredOffsetMinutes": 540
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:20:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798860000000,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:20:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798860000000,
+        "takenAtMs": 1798860000000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "An undated photo stays undated and its item uses the open clock",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null,
+          "clockSource": "unknown"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798905600000,
+        "takenAtMs": null,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A future measured instant stays on the photo",
+      "input": {
+        "photo": {
+          "atMs": 1798916400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T19:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798916400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T19:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798905600000,
+        "takenAtMs": 1798916400000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A future local recording day stays on the offsetless photo",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-03T05:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "inferredOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-03T05:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798905600000,
+        "takenAtMs": 1798952400000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A future inference today caps the comparison and uses the open instant for the item",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T19:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "inferredOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T19:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T19:00:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798912800000,
+        "takenAtMs": 1798916400000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A previous meal accepts exactly three hours before its start",
+      "input": {
+        "photo": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T09:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T09:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798880400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T09:00:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798880400000,
+        "takenAtMs": 1798880400000,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A previous meal uses its last clock one millisecond before the window",
+      "input": {
+        "photo": {
+          "atMs": 1798880399999,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T08:59:59.999"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798880399999,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T08:59:59.999",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "meal"
+        },
+        "comparisonAtMs": 1798896600000,
+        "takenAtMs": 1798880399999,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A previous meal accepts a photo between its first and last dishes",
+      "input": {
+        "photo": {
+          "atMs": 1798893600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T12:40:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798893600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T12:40:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798893600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T12:40:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798893600000,
+        "takenAtMs": 1798893600000,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A previous meal accepts its exact end",
+      "input": {
+        "photo": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798896600000,
+        "takenAtMs": 1798896600000,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A previous meal uses its last clock just past its end",
+      "input": {
+        "photo": {
+          "atMs": 1798896600001,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00.001"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798896600001,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00.001",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "meal"
+        },
+        "comparisonAtMs": 1798896600000,
+        "takenAtMs": 1798896600001,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A previous meal keeps its last clock including a null offset",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798864200000,
+            "offsetMinutes": null,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null,
+          "clockSource": "unknown"
+        },
+        "item": {
+          "atMs": 1798864200000,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "meal"
+        },
+        "comparisonAtMs": 1798864200000,
+        "takenAtMs": null,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "The recording day boundary prevents moving a previous meal to yesterday",
+      "input": {
+        "photo": {
+          "atMs": 1798865940000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T04:59:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798866060000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T05:01:00"
+          },
+          "last": {
+            "atMs": 1798869600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T06:00:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798865940000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T04:59:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798869600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T06:00:00",
+          "clockSource": "meal"
+        },
+        "comparisonAtMs": 1798869600000,
+        "takenAtMs": 1798865940000,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "A current meal falls back to the open clock for a photo from another day",
+      "input": {
+        "photo": {
+          "atMs": 1798805700000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-01T12:15:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": true,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798805700000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-01T12:15:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798905600000,
+        "takenAtMs": 1798805700000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A current meal accepts a photo after the last dish at the current instant",
+      "input": {
+        "photo": {
+          "atMs": 1798912800000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T18:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": true,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798912800000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T18:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798912800000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T18:00:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798912800000,
+        "takenAtMs": 1798912800000,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A current meal uses the open clock when capture is after now",
+      "input": {
+        "photo": {
+          "atMs": 1798912800001,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T18:00:00.001"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": true,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798912800001,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T18:00:00.001",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798905600000,
+        "takenAtMs": 1798912800001,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A previous meal uses its last clock for a dated future photo",
+      "input": {
+        "photo": {
+          "atMs": 1798916400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T19:00:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": 1798916400000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T19:00:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798896600000,
+          "offsetMinutes": 0,
+          "wallTime": "2027-01-02T13:30:00",
+          "clockSource": "meal"
+        },
+        "comparisonAtMs": 1798896600000,
+        "takenAtMs": 1798916400000,
+        "countsAsLatest": false
+      }
+    },
+    {
+      "name": "Current meal fallback uses the offset from opening",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null
+        },
+        "opened": {
+          "atMs": 1798873200000,
+          "offsetMinutes": 540
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": true,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        }
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": null,
+          "clockSource": "unknown"
+        },
+        "item": {
+          "atMs": 1798873200000,
+          "offsetMinutes": 540,
+          "wallTime": null,
+          "clockSource": "opened"
+        },
+        "comparisonAtMs": 1798873200000,
+        "takenAtMs": null,
+        "countsAsLatest": true
+      }
+    },
+    {
+      "name": "A recent offsetless photo uses EXIF for a previous meal but does not count as latest",
+      "input": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:10:00"
+        },
+        "opened": {
+          "atMs": 1798905600000,
+          "offsetMinutes": 0
+        },
+        "nowMs": 1798912800000,
+        "currentOffsetMinutes": 0,
+        "addition": {
+          "wasCurrent": false,
+          "first": {
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00"
+          },
+          "last": {
+            "atMs": 1798896600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:30:00"
+          }
+        },
+        "inferredOffsetMinutes": 0
+      },
+      "expected": {
+        "photo": {
+          "atMs": null,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:10:00",
+          "clockSource": "exif"
+        },
+        "item": {
+          "atMs": 1798891800000,
+          "offsetMinutes": null,
+          "wallTime": "2027-01-02T12:10:00",
+          "clockSource": "exif"
+        },
+        "comparisonAtMs": 1798891800000,
+        "takenAtMs": 1798891800000,
+        "countsAsLatest": false
+      }
+    }
+  ]
+}

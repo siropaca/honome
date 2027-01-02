@@ -1,0 +1,110 @@
+{
+  "function": "orderPickedMealItems",
+  "cases": [
+    {
+      "name": "Existing dishes win ties followed by captured time and selection number",
+      "input": {
+        "existing": [
+          {
+            "id": "01a2d7aa-6c40-7000-8000-000000000002",
+            "atMs": 1798896600000
+          },
+          {
+            "id": "01a2d645-5e00-7000-8000-000000000000",
+            "atMs": 1798891200000
+          },
+          {
+            "id": "01a2d7aa-6c40-7000-8000-000000000001",
+            "atMs": 1798896600000
+          }
+        ],
+        "added": [
+          {
+            "id": "late",
+            "atMs": 1798896600000,
+            "takenAtMs": 1798900200000,
+            "selectionIndex": 1
+          },
+          {
+            "id": "unknown-b",
+            "atMs": 1798896600000,
+            "takenAtMs": null,
+            "selectionIndex": 5
+          },
+          {
+            "id": "tie-b",
+            "atMs": 1798896600000,
+            "takenAtMs": 1798898400000,
+            "selectionIndex": 4
+          },
+          {
+            "id": "first",
+            "atMs": 1798890600000,
+            "takenAtMs": 1798890600000,
+            "selectionIndex": 7
+          },
+          {
+            "id": "tie-a",
+            "atMs": 1798896600000,
+            "takenAtMs": 1798898400000,
+            "selectionIndex": 2
+          },
+          {
+            "id": "unknown-a",
+            "atMs": 1798896600000,
+            "takenAtMs": null,
+            "selectionIndex": 3
+          },
+          {
+            "id": "between",
+            "atMs": 1798891500000,
+            "takenAtMs": 1798891500000,
+            "selectionIndex": 6
+          }
+        ],
+        "nowMs": 1798912800000
+      },
+      "expected": [
+        "first",
+        "01a2d645-5e00-7000-8000-000000000000",
+        "between",
+        "01a2d7aa-6c40-7000-8000-000000000001",
+        "01a2d7aa-6c40-7000-8000-000000000002",
+        "tie-a",
+        "tie-b",
+        "late",
+        "unknown-a",
+        "unknown-b"
+      ]
+    },
+    {
+      "name": "A current meal places the newly arrived later dish after the addition",
+      "input": {
+        "existing": [
+          {
+            "id": "01a2d725-abe0-7000-8000-000000000000",
+            "atMs": 1798905900000
+          },
+          {
+            "id": "01a2d722-0260-7000-8000-000000000000",
+            "atMs": 1798905600000
+          }
+        ],
+        "added": [
+          {
+            "id": "opened",
+            "atMs": 1798905600000,
+            "takenAtMs": null,
+            "selectionIndex": 1
+          }
+        ],
+        "nowMs": 1798912800000
+      },
+      "expected": [
+        "01a2d722-0260-7000-8000-000000000000",
+        "opened",
+        "01a2d725-abe0-7000-8000-000000000000"
+      ]
+    }
+  ]
+}

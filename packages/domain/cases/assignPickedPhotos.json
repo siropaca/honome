@@ -1,0 +1,2701 @@
+{
+  "function": "assignPickedPhotos",
+  "cases": [
+    {
+      "name": "Lunch and cafe close enough to form one meal",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "cafe",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798896000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00040469472266342876,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "drink",
+            "originalSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "clock": {
+              "atMs": 1798896360000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:26:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0004496608029593653,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "bread",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798892100000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:15:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "bread",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "cafe",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "drink",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "Dinner and drinks at a distant place split within three hours",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "dinner",
+            "originalSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "clock": {
+              "atMs": 1798915200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T18:40:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "fruit",
+            "originalSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "clock": {
+              "atMs": 1798916100000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T18:55:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00017986432118374611,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "ale",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798926000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T21:40:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.003147625620715557,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "beer",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798926300000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T21:45:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.003327489941899303,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "dinner",
+          "destination": {
+            "kind": "draft",
+            "id": "dinner"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "fruit",
+          "destination": {
+            "kind": "draft",
+            "id": "dinner"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "ale",
+          "destination": {
+            "kind": "draft",
+            "id": "ale"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "beer",
+          "destination": {
+            "kind": "draft",
+            "id": "ale"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A photo taken during a recorded dinner joins its preceding dish",
+      "input": {
+        "items": [
+          {
+            "id": "last",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798916100000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T18:55:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798916100000
+          },
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798915200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T18:40:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798915200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798915620000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T18:47:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00022483040147968264,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A photo before lunch joins the next meal and becomes its first dish",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798890600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T11:50:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0005395929635512383,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "next"
+        }
+      ]
+    },
+    {
+      "name": "A photo exactly three hours before the next meal joins it",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798880400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T09:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "next"
+        }
+      ]
+    },
+    {
+      "name": "A photo one millisecond earlier than the next window starts a meal",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798880399999,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T08:59:59.999"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Earlier picked photos do not move the origin away from the first saved dish",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891260000
+          },
+          {
+            "id": "east",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798890600000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T11:50:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0005395929635512383,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891500000,
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": -0.0005395929635512383,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A photo joins the containing meal after the previous meal fails distance",
+      "input": {
+        "items": [
+          {
+            "id": "a-start",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          },
+          {
+            "id": "b-start",
+            "mealId": "meal-b",
+            "removed": false,
+            "atMs": 1798894800000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798894800000
+          },
+          {
+            "id": "a-end",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798898400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T14:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798898400000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798896600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00017986432118374611,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal-a"
+          },
+          "reason": "overlapping"
+        }
+      ]
+    },
+    {
+      "name": "Content breaks simultaneous ties before IDs or selection order",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0005395929635512383,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798891260000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:01:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0010791859271024767,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "c"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Only the pair with unknown precision uses the wider distance",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798893000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0017986432118374611,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798892400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0017986432118374611,
+              "accuracyM": null
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "A photo without an offset joins against the inferred instant and its own day",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798858800000,
+            "offsetMinutes": 540,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798858800000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": "2027-01-02T11:50:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00022483040147968264,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "next"
+        }
+      ]
+    },
+    {
+      "name": "Three hours after the preceding dish is inclusive",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798902000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T15:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A millisecond after the preceding window starts a meal",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798902000001,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T15:00:00.001"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Known precision accepts exactly 75 meters",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0006744822112229887,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798892400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0006744912044390479,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798893000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0006745001976551071,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "c"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Unknown precision accepts exactly 250 meters",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.002248295021580767,
+              "accuracyM": null
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798892400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.002248304014796826,
+              "accuracyM": null
+            }
+          },
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798893000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0022483130080128855,
+              "accuracyM": null
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "c"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Known precision can expand the radius up to 250 meters",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 140
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.002248304014796826,
+              "accuracyM": 130
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798892400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0022483130080128855,
+              "accuracyM": 130
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Missing photo position does not prevent a time match",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": null
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "Missing origin position does not prevent a time match",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": null,
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:10:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "The recording day changes between 04:59 and 05:00",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798866000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T05:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798865940000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T04:59:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "Identical instants with different local recording days stay separate",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798844400000,
+              "offsetMinutes": 420,
+              "wallTime": "2027-01-02T06:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798844400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-01T23:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "b"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "The same local day can extend across the new year",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798761720000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-01T00:02:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798761300000,
+              "offsetMinutes": 0,
+              "wallTime": "2026-12-31T23:55:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "Missing and future dates compare using the open time",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798978500000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-03T12:15:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798978500000
+          }
+        ],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": null
+            },
+            "position": null
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1799031600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-04T03:00:00"
+            },
+            "position": null
+          }
+        ],
+        "now": {
+          "atMs": 1798980300000,
+          "offsetMinutes": 0
+        },
+        "opened": {
+          "atMs": 1798979400000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "An offsetless future recording day uses the open time",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798978500000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-03T12:15:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798978500000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": "2027-01-04T05:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798980300000,
+          "offsetMinutes": 0
+        },
+        "opened": {
+          "atMs": 1798979400000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "An offsetless future estimate still uses its local day when it is today",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798978500000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-03T12:15:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798978500000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": "2027-01-03T19:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798980300000,
+          "offsetMinutes": 0
+        },
+        "opened": {
+          "atMs": 1798965000000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "Undated photos with no current meal form a draft",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": null
+            },
+            "position": null
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": null
+            },
+            "position": null
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A timed late arrival bridges two automatic draft groups",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798905600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T16:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798898400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T14:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A late arrival can join edited meals without reassigning either fixed group",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798905600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T16:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798898400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T14:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "d",
+            "originalSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "clock": {
+              "atMs": 1798909200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T17:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        },
+        "fixed": {
+          "meals": [
+            {
+              "destination": {
+                "kind": "draft",
+                "id": "right"
+              },
+              "photoIds": ["c"]
+            },
+            {
+              "destination": {
+                "kind": "draft",
+                "id": "left"
+              },
+              "photoIds": ["a", "removed-photo"]
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "left"
+          },
+          "reason": "fixed"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "left"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "right"
+          },
+          "reason": "fixed"
+        },
+        {
+          "photoId": "d",
+          "destination": {
+            "kind": "draft",
+            "id": "right"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A fixed recorded destination survives its photo failing every automatic match",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798892400000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:20:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.008093894453268574,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        },
+        "fixed": {
+          "meals": [
+            {
+              "destination": {
+                "kind": "recorded",
+                "id": "meal"
+              },
+              "photoIds": ["a"]
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "fixed"
+        }
+      ]
+    },
+    {
+      "name": "Automatic draft IDs do not reuse a fixed draft ID",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798894800000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        },
+        "fixed": {
+          "meals": [
+            {
+              "destination": {
+                "kind": "draft",
+                "id": "a"
+              },
+              "photoIds": ["b"]
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a~"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "fixed"
+        }
+      ]
+    },
+    {
+      "name": "A tied recorded dish is considered before a picked photo",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798893000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 8.993216059187306e-5,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "The containing meal with the closest dish wins",
+      "input": {
+        "items": [
+          {
+            "id": "b-last",
+            "mealId": "meal-b",
+            "removed": false,
+            "atMs": 1798897200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:40:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798897200000
+          },
+          {
+            "id": "a-last",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798897500000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:45:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798897500000
+          },
+          {
+            "id": "a-first",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          },
+          {
+            "id": "b-first",
+            "mealId": "meal-b",
+            "removed": false,
+            "atMs": 1798892400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:20:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892400000
+          },
+          {
+            "id": "other",
+            "mealId": "other",
+            "removed": false,
+            "atMs": 1798894860000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:01:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798894860000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798896600000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal-b"
+          },
+          "reason": "overlapping"
+        }
+      ]
+    },
+    {
+      "name": "An overlap tie in time favors the earlier save",
+      "input": {
+        "items": [
+          {
+            "id": "a-last",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798898400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T14:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798899000000
+          },
+          {
+            "id": "b-last",
+            "mealId": "meal-b",
+            "removed": false,
+            "atMs": 1798898400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T14:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798898700000
+          },
+          {
+            "id": "a-first",
+            "mealId": "meal-a",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          },
+          {
+            "id": "b-first",
+            "mealId": "meal-b",
+            "removed": false,
+            "atMs": 1798892400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:20:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892400000
+          },
+          {
+            "id": "other",
+            "mealId": "other",
+            "removed": false,
+            "atMs": 1798895400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T13:10:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798895400000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798897500000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T13:45:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal-b"
+          },
+          "reason": "overlapping"
+        }
+      ]
+    },
+    {
+      "name": "A failed next meal does not allow skipping to a farther meal",
+      "input": {
+        "items": [
+          {
+            "id": "nearer-in-time",
+            "mealId": "first",
+            "removed": false,
+            "atMs": 1798892100000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:15:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.005395929635512383,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892100000
+          },
+          {
+            "id": "farther-in-time",
+            "mealId": "second",
+            "removed": false,
+            "atMs": 1798893000000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:30:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798893000000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        }
+      ]
+    },
+    {
+      "name": "A photo added to a previous meal cannot become the preceding anchor",
+      "input": {
+        "items": [
+          {
+            "id": "head",
+            "mealId": "past",
+            "removed": false,
+            "atMs": 1798873200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T07:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798873200000
+          },
+          {
+            "id": "recently-added",
+            "mealId": "past",
+            "removed": false,
+            "atMs": 1798893000000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:30:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798893000000,
+            "countsAsLatest": false,
+            "basis": "chosen"
+          },
+          {
+            "id": "current",
+            "mealId": "current",
+            "removed": false,
+            "atMs": 1798892400000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:20:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892400000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798893300000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:35:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "current"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "Removed records and hidden components cannot become anchors",
+      "input": {
+        "items": [
+          {
+            "id": "current",
+            "mealId": "current",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          },
+          {
+            "id": "component",
+            "mealId": "other",
+            "removed": false,
+            "atMs": 1798892700000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:25:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892700000,
+            "leadId": "current"
+          },
+          {
+            "id": "removed",
+            "mealId": "other",
+            "removed": true,
+            "atMs": 1798893000000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:30:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798893000000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798893300000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:35:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "current"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A manually merged recorded meal may use another displayed position",
+      "input": {
+        "items": [
+          {
+            "id": "first",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798891200000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:00:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798891200000
+          },
+          {
+            "id": "other",
+            "mealId": "meal",
+            "removed": false,
+            "atMs": 1798892100000,
+            "offsetMinutes": 0,
+            "wallTime": "2027-01-02T12:15:00",
+            "position": {
+              "lat": 0,
+              "lon": 0.004586540190185525,
+              "accuracyM": 25
+            },
+            "savedAtMs": 1798892100000
+          }
+        ],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798893300000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:35:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        },
+        "fixed": {
+          "mergedMealIds": ["meal"]
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "recorded",
+            "id": "meal"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A manually merged draft also accepts a position from either member",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798891200000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": 1798892100000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:15:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.004496608029593652,
+              "accuracyM": 25
+            }
+          },
+          {
+            "id": "c",
+            "originalSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "clock": {
+              "atMs": 1798893000000,
+              "offsetMinutes": 0,
+              "wallTime": "2027-01-02T12:30:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.00440667586900178,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        },
+        "fixed": {
+          "meals": [
+            {
+              "destination": {
+                "kind": "draft",
+                "id": "joined"
+              },
+              "photoIds": ["a", "b"],
+              "merged": true
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "joined"
+          },
+          "reason": "fixed"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "joined"
+          },
+          "reason": "fixed"
+        },
+        {
+          "photoId": "c",
+          "destination": {
+            "kind": "draft",
+            "id": "joined"
+          },
+          "reason": "previous"
+        }
+      ]
+    },
+    {
+      "name": "A return trip selection uses the measured clock of the nearby photo",
+      "input": {
+        "items": [],
+        "photos": [
+          {
+            "id": "b",
+            "originalSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "clock": {
+              "atMs": null,
+              "offsetMinutes": null,
+              "wallTime": "2027-01-02T12:05:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            },
+            "selectedTimeZone": "Etc/GMT+8"
+          },
+          {
+            "id": "a",
+            "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "clock": {
+              "atMs": 1798858800000,
+              "offsetMinutes": 540,
+              "wallTime": "2027-01-02T12:00:00"
+            },
+            "position": {
+              "lat": 0,
+              "lon": 0.0,
+              "accuracyM": 25
+            }
+          }
+        ],
+        "now": {
+          "atMs": 1798999200000,
+          "offsetMinutes": 0
+        }
+      },
+      "expected": [
+        {
+          "photoId": "a",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "new"
+        },
+        {
+          "photoId": "b",
+          "destination": {
+            "kind": "draft",
+            "id": "a"
+          },
+          "reason": "previous"
+        }
+      ]
+    }
+  ]
+}

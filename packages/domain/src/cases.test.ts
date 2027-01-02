@@ -50,6 +50,7 @@ import {
   resolveRecordArrangements,
 } from './recordArrangements.ts'
 import {
+  assignPickedPhotos,
   countsAsLatestFromClockSource,
   firstRecordedItem,
   isRecordable,
@@ -57,7 +58,12 @@ import {
   type MealItem,
   mealCandidate,
   offeredShops,
+  orderPickedMealItems,
+  type PickedMealConstraints,
+  type PickedPhotoTimeInput,
+  pickedPhotoTimes,
   type RecordedItemOrder,
+  type RecordPosition,
   shopName,
   showsUnsent,
   unsentItems,
@@ -175,6 +181,125 @@ function readMealCandidate(input: unknown): string | null {
   return result
 }
 
+type PickedCasePhoto = {
+  readonly id: string
+  readonly originalSha256: string
+  readonly position: RecordPosition | null
+  readonly clock: PickedPhotoTimeInput['photo']
+  readonly isInJapan?: boolean
+  readonly selectedTimeZone?: string
+}
+
+/** Enumerates all permutations of each small shared selection. */
+function* permutations<T>(values: readonly T[]): Generator<T[]> {
+  if (values.length === 0) {
+    yield []
+    return
+  }
+  for (const [index, value] of values.entries()) {
+    const rest = [...values.slice(0, index), ...values.slice(index + 1)]
+    for (const suffix of permutations(rest)) yield [value, ...suffix]
+  }
+}
+
+/** Runs the assignment with real clock preparation, in every photo order. */
+function readAssignPickedPhotos(
+  input: unknown,
+): ReturnType<typeof assignPickedPhotos> {
+  const { items, photos, fixed, now, opened } = input as {
+    readonly items: readonly MealCaseItem[]
+    readonly photos: readonly PickedCasePhoto[]
+    readonly fixed?: PickedMealConstraints
+    readonly now: PickedPhotoTimeInput['opened']
+    readonly opened?: PickedPhotoTimeInput['opened']
+  }
+  const records = items.map(mealCaseItem)
+
+  /** Uses the same clock preparation as the picker before the assignment. */
+  function assign(
+    selection: readonly PickedCasePhoto[],
+    records: readonly MealItem[],
+  ) {
+    const estimates = inferPhotoOffsets({
+      photos: selection.map((photo) => ({
+        id: photo.id,
+        wallTime: photo.clock.wallTime,
+        offsetMinutes: photo.clock.offsetMinutes,
+        isInJapan: photo.isInJapan ?? false,
+        selectedTimeZone: photo.selectedTimeZone ?? 'Etc/UTC',
+      })),
+      records,
+      nowMs: now.atMs,
+    })
+    return assignPickedPhotos(
+      records,
+      selection.map((photo) => {
+        const times = pickedPhotoTimes({
+          photo: photo.clock,
+          opened: opened ?? now,
+          nowMs: now.atMs,
+          currentOffsetMinutes: now.offsetMinutes,
+          inferredOffsetMinutes: estimates[photo.id]?.offsetMinutes ?? null,
+        })
+        return {
+          id: photo.id,
+          originalSha256: photo.originalSha256,
+          capture: {
+            ...times.item,
+            atMs: times.comparisonAtMs,
+            position: photo.position,
+          },
+        }
+      }),
+      fixed ?? {},
+    )
+  }
+
+  const result = assign(photos, records)
+  const reversed = [...records].reverse()
+  for (const selection of permutations(photos)) {
+    assert.deepEqual(assign(selection, records), result)
+    assert.deepEqual(assign(selection, reversed), result)
+  }
+  return result
+}
+
+/** Checks display order and verifies that issuing IDs in that order preserves it. */
+function readOrderPickedMealItems(input: unknown): string[] {
+  const { existing, added, nowMs } = input as {
+    readonly existing: Parameters<typeof orderPickedMealItems>[0]
+    readonly added: Parameters<typeof orderPickedMealItems>[1]
+    readonly nowMs: number
+  }
+  const ordered = orderPickedMealItems(existing, added)
+  const byId = new Map(added.map((item) => [item.id, item]))
+  const generated = existing.map(({ id, atMs }) => ({
+    itemId: id,
+    atMs,
+    label: id,
+  }))
+  for (const label of ordered) {
+    const item = byId.get(label)
+    if (!item) continue
+    const timestamp = addedItemIdTimestamp({
+      nowMs,
+      atMs: item.atMs,
+      items: generated,
+    })
+    const bytes = new Uint8Array(10)
+    bytes[9] = generated.length
+    generated.push({ itemId: uuidV7(timestamp, bytes), atMs: item.atMs, label })
+  }
+  assert.deepEqual(
+    ordered,
+    orderPickedMealItems(
+      generated.map(({ itemId: id, atMs }) => ({ id, atMs })),
+      [],
+    ).map((id) => generated.find((item) => item.itemId === id)?.label),
+  )
+  return ordered
+}
+
 /** Checks the latest anchor and its effect on both the camera and the band. */
 function readLatestMealItem(input: unknown) {
   const value = input as Parameters<typeof mealCandidate>[0]
@@ -198,6 +323,9 @@ function readFirstRecordedItem(input: unknown): string | null {
 
 /** How each function reads a case's input and answers it. */
 const readers: Readonly<Record<string, (input: unknown) => unknown>> = {
+  assignPickedPhotos: readAssignPickedPhotos,
+  pickedPhotoTimes: (input) => pickedPhotoTimes(input as PickedPhotoTimeInput),
+  orderPickedMealItems: readOrderPickedMealItems,
   inferPhotoOffsets: readPhotoOffsets,
   adjacentRecordMeals: (input) => {
     const value = input as Parameters<typeof adjacentRecordMeals>[0]

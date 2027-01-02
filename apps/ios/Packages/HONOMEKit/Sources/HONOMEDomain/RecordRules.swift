@@ -118,6 +118,8 @@ public struct MealItem: Sendable {
 
   public var atMs: Int64 { capture.atMs }
 
+  fileprivate var isDisplayed: Bool { !removed && (leadId ?? id) == id }
+
   package var anchor: MealAnchor {
     .init(id: id, mealId: mealId, capture: capture, countsAsLatest: countsAsLatest)
   }
@@ -178,7 +180,7 @@ public func distanceMm(_ a: RecordPosition, _ b: RecordPosition) -> Int {
 public func mealCandidate(
   capture: RecordCapture, items: [MealItem], band: Bool = false, mergedMealIDs: Set<String> = []
 ) -> String? {
-  let displayed = items.filter { !$0.removed && ($0.leadId ?? $0.id) == $0.id }
+  let displayed = items.filter(\.isDisplayed)
   let eligible = band ? displayed : displayed.filter { $0.atMs <= capture.atMs }
   guard
     let latest = latestMealItem(eligible.map(\.anchor)), acceptsMealTime(capture, after: latest)
@@ -209,8 +211,12 @@ private func sameMealDay(_ a: RecordCapture, _ b: RecordCapture) -> Bool {
 
 /// Accepts either direction so a photo can also precede an existing dish.
 private func withinMealTime(_ aMs: Int64, _ bMs: Int64) -> Bool {
-  let (gap, overflow) = max(aMs, bMs).subtractingReportingOverflow(min(aMs, bMs))
-  return !overflow && gap <= mealGapMs
+  mealTimeDistance(aMs, bMs) <= UInt64(mealGapMs)
+}
+
+/// Measures the absolute gap even when two signed timestamps span more than Int64.max.
+private func mealTimeDistance(_ aMs: Int64, _ bMs: Int64) -> UInt64 {
+  UInt64(bitPattern: max(aMs, bMs)) &- UInt64(bitPattern: min(aMs, bMs))
 }
 
 /// A chosen destination is not evidence of where the meal was eaten.
@@ -242,6 +248,350 @@ private func withinMealDistance(_ a: RecordPosition, _ b: RecordPosition) -> Boo
     }
   let limit = Int((radius * 1000).rounded())
   return distanceMm(a, b) <= limit
+}
+
+/// A loaded photo with the effective clock used for assigning it to a meal.
+public struct PickedMealPhoto: Decodable, Sendable {
+  public let id: String
+  public let originalSha256: String
+  public let capture: RecordCapture
+
+  public init(id: String, originalSha256: String, capture: RecordCapture) {
+    self.id = id
+    self.originalSha256 = originalSha256
+    self.capture = capture
+  }
+
+  fileprivate func draftItem(mealID: String) -> MealItem {
+    .init(
+      id: id, mealId: mealID, capture: capture, savedAtMs: 0, originalSha256: originalSha256,
+      removed: false, countsAsLatest: true)
+  }
+}
+
+/// Recorded and draft IDs belong to separate namespaces.
+public struct PickedMealDestination: Codable, Equatable, Sendable {
+  public enum Kind: String, Codable, Sendable { case recorded, draft }
+
+  public let kind: Kind
+  public let id: String
+
+  public init(kind: Kind, id: String) {
+    self.kind = kind
+    self.id = id
+  }
+}
+
+public struct FixedPickedMeal: Decodable, Sendable {
+  public let destination: PickedMealDestination
+  public let photoIds: [String]
+  public let merged: Bool?
+
+  public init(destination: PickedMealDestination, photoIDs: [String], merged: Bool = false) {
+    self.destination = destination
+    self.photoIds = photoIDs
+    self.merged = merged
+  }
+}
+
+public struct PickedMealConstraints: Decodable, Sendable {
+  public let meals: [FixedPickedMeal]?
+  public let mergedMealIds: Set<String>?
+
+  public init(meals: [FixedPickedMeal] = [], mergedMealIDs: Set<String> = []) {
+    self.meals = meals
+    self.mergedMealIds = mergedMealIDs
+  }
+}
+
+public struct PickedMealAssignment: Encodable, Equatable, Sendable {
+  public enum Reason: String, Encodable, Sendable { case fixed, previous, overlapping, next, new }
+
+  public let photoId: String
+  public let destination: PickedMealDestination
+  public let reason: Reason
+}
+
+private struct PickedMealAnchor {
+  let capture: RecordCapture
+  let destination: PickedMealDestination
+
+  init(capture: RecordCapture, destination: PickedMealDestination) {
+    self.capture = capture
+    self.destination = destination
+  }
+
+  init(_ item: MealItem) {
+    self.init(capture: item.capture, destination: .init(kind: .recorded, id: item.mealId))
+  }
+}
+
+private struct RecordedMealRange {
+  let items: [MealItem]
+  let start: MealItem
+  let end: MealItem
+
+  init?(_ items: [MealItem]) {
+    guard let start = items.first, let end = items.last else { return nil }
+    self.items = items
+    self.start = start
+    self.end = end
+  }
+}
+
+/// Time proximity breaks overlap ties before the order in which the dishes were recorded.
+private func nearerMealItem(_ a: MealItem, than b: MealItem, atMs: Int64) -> Bool {
+  let aGap = mealTimeDistance(a.atMs, atMs)
+  let bGap = mealTimeDistance(b.atMs, atMs)
+  if aGap != bGap { return aGap < bGap }
+  return a.recordedOrder.precedes(b.recordedOrder)
+}
+
+/// Assigns loaded photos in capture order. The caller supplies unique IDs and disjoint fixed meals.
+public func assignPickedPhotos(
+  items: [MealItem], photos: [PickedMealPhoto], fixed: PickedMealConstraints
+) -> [PickedMealAssignment] {
+  let recorded = items.filter(\.isDisplayed).sorted { $0.anchor.precedes($1.anchor) }
+  let ranges = Dictionary(grouping: recorded, by: \.mealId).compactMapValues(RecordedMealRange.init)
+  let ordered = photos.sorted {
+    ($0.capture.atMs, $0.originalSha256, $0.id) < ($1.capture.atMs, $1.originalSha256, $1.id)
+  }
+  let photosByID = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, $0) })
+  var fixedByPhoto: [String: PickedMealDestination] = [:]
+  var drafts: [String: [MealItem]] = [:]
+  var mergedDrafts: Set<String> = []
+  var mergedRecorded = fixed.mergedMealIds ?? []
+  for meal in fixed.meals ?? [] {
+    let destination = meal.destination
+    let members = meal.photoIds.compactMap { photosByID[$0] }
+    for photo in members { fixedByPhoto[photo.id] = destination }
+    switch destination.kind {
+    case .recorded:
+      if meal.merged == true { mergedRecorded.insert(destination.id) }
+    case .draft:
+      if members.isEmpty { continue }
+      drafts[destination.id] = members.map { $0.draftItem(mealID: destination.id) }
+      if meal.merged == true { mergedDrafts.insert(destination.id) }
+    }
+  }
+
+  func matches(_ capture: RecordCapture, _ anchor: PickedMealAnchor) -> Bool {
+    guard withinMealTime(capture.atMs, anchor.capture.atMs), sameMealDay(capture, anchor.capture)
+    else { return false }
+    let id = anchor.destination.id
+    switch anchor.destination.kind {
+    case .recorded:
+      guard let range = ranges[id] else { return false }
+      return matchesMealDistance(
+        capture.position, members: range.items, merged: mergedRecorded.contains(id))
+    case .draft:
+      guard let members = drafts[id] else { return false }
+      return matchesMealDistance(
+        capture.position, members: members, merged: mergedDrafts.contains(id))
+    }
+  }
+
+  var previous: PickedMealAnchor?
+  var nextIndex = 0
+  var result: [PickedMealAssignment] = []
+  for photo in ordered {
+    let capture = photo.capture
+    while nextIndex < recorded.count, recorded[nextIndex].atMs <= capture.atMs {
+      let item = recorded[nextIndex]
+      if item.countsAsLatest { previous = .init(item) }
+      nextIndex += 1
+    }
+
+    let destination: PickedMealDestination
+    let reason: PickedMealAssignment.Reason
+    if let pinned = fixedByPhoto[photo.id] {
+      destination = pinned
+      reason = .fixed
+    } else if let previous, matches(capture, previous) {
+      destination = previous.destination
+      reason = .previous
+    } else {
+      var overlap: MealItem?
+      for range in ranges.values
+      where range.start.atMs <= capture.atMs && capture.atMs <= range.end.atMs {
+        guard
+          let nearest = range.items.min(by: { nearerMealItem($0, than: $1, atMs: capture.atMs) }),
+          overlap.map({ nearerMealItem(nearest, than: $0, atMs: capture.atMs) }) ?? true,
+          matches(capture, .init(nearest))
+        else { continue }
+        overlap = nearest
+      }
+      if let overlap {
+        destination = .init(kind: .recorded, id: overlap.mealId)
+        reason = .overlapping
+      } else if nextIndex < recorded.count, let start = ranges[recorded[nextIndex].mealId]?.start,
+        matches(capture, .init(start))
+      {
+        destination = .init(kind: .recorded, id: start.mealId)
+        reason = .next
+      } else {
+        var id = photo.id
+        while drafts[id] != nil { id += "~" }
+        destination = .init(kind: .draft, id: id)
+        reason = .new
+      }
+    }
+
+    if destination.kind == .draft && reason != .fixed {
+      drafts[destination.id, default: []].append(photo.draftItem(mealID: destination.id))
+    }
+    result.append(.init(photoId: photo.id, destination: destination, reason: reason))
+    previous = .init(capture: capture, destination: destination)
+  }
+  return result
+}
+
+public struct PickedClock: Decodable, Equatable, Sendable {
+  public let atMs: Int64
+  public let offsetMinutes: Int?
+  public let wallTime: String?
+
+  public init(atMs: Int64, offsetMinutes: Int?, wallTime: String? = nil) {
+    self.atMs = atMs
+    self.offsetMinutes = offsetMinutes
+    self.wallTime = wallTime
+  }
+
+  fileprivate var capture: RecordCapture {
+    .init(atMs: atMs, offsetMinutes: offsetMinutes, position: nil, wallTime: wallTime)
+  }
+}
+
+public struct PickedPhotoClock: Decodable, Equatable, Sendable {
+  public let atMs: Int64?
+  public let offsetMinutes: Int?
+  public let wallTime: String?
+
+  public init(atMs: Int64?, offsetMinutes: Int?, wallTime: String?) {
+    self.atMs = atMs
+    self.offsetMinutes = offsetMinutes
+    self.wallTime = wallTime
+  }
+}
+
+/// Clock window of the destination before any photos from this batch are added.
+public struct PickedAdditionWindow: Decodable, Sendable {
+  public let wasCurrent: Bool
+  public let first: PickedClock
+  public let last: PickedClock
+
+  public init(wasCurrent: Bool, first: PickedClock, last: PickedClock) {
+    self.wasCurrent = wasCurrent
+    self.first = first
+    self.last = last
+  }
+}
+
+public struct PickedPhotoTimes: Equatable, Sendable {
+  public enum PhotoSource: String, Sendable { case exif, unknown }
+  public enum ItemSource: String, Sendable { case exif, opened, meal }
+
+  public let photo: PickedPhotoClock
+  public let photoSource: PhotoSource
+  public let item: PickedClock
+  public let itemSource: ItemSource
+  public let comparisonAtMs: Int64
+  public let takenAtMs: Int64?
+  public let countsAsLatest: Bool
+}
+
+/// Chooses the recorded and comparison clocks, retaining only observed metadata on the photo.
+public func pickedPhotoTimes(
+  photo: PickedPhotoClock, opened: PickedClock, nowMs: Int64, currentOffsetMinutes: Int,
+  inferredOffsetMinutes: Int? = nil, addition: PickedAdditionWindow? = nil
+) -> PickedPhotoTimes {
+  let localMs = recordLocalTimeMs(
+    atMs: photo.atMs, offsetMinutes: photo.offsetMinutes, wallTime: photo.wallTime)
+  let inferred: Int64? =
+    if photo.offsetMinutes == nil, let inferredOffsetMinutes, let localMs {
+      localMs - Int64(inferredOffsetMinutes) * 60_000
+    } else { nil }
+  let takenAtMs = localMs == nil ? nil : photo.atMs ?? inferred
+  let day = recordDayClock(
+    atMs: photo.atMs, offsetMinutes: photo.offsetMinutes, wallTime: photo.wallTime)?.day
+  let today = recordDayClock(atMs: nowMs, offsetMinutes: currentOffsetMinutes)?.day
+  let future: Bool
+  if photo.offsetMinutes == nil, let day, let today {
+    future = (day.y, day.m, day.d) > (today.y, today.m, today.d)
+  } else {
+    future = photo.offsetMinutes != nil && (takenAtMs ?? nowMs) > nowMs
+  }
+  let dateUnknown = takenAtMs == nil || future
+  let exif = PickedClock(
+    atMs: takenAtMs ?? opened.atMs, offsetMinutes: photo.offsetMinutes, wallTime: photo.wallTime)
+  let openedClock = PickedClock(atMs: opened.atMs, offsetMinutes: opened.offsetMinutes)
+  let item: PickedClock
+  let itemSource: PickedPhotoTimes.ItemSource
+  let comparisonAtMs: Int64
+  if let addition,
+    dateUnknown || exif.atMs > (addition.wasCurrent ? nowMs : min(nowMs, addition.last.atMs))
+      || (exif.atMs < addition.first.atMs && !withinMealTime(exif.atMs, addition.first.atMs))
+      || !sameMealDay(exif.capture, addition.first.capture)
+  {
+    item = addition.wasCurrent ? openedClock : addition.last
+    itemSource = addition.wasCurrent ? .opened : .meal
+    comparisonAtMs = item.atMs
+  } else if dateUnknown {
+    item = openedClock
+    itemSource = .opened
+    comparisonAtMs = item.atMs
+  } else if let inferred, inferred > nowMs {
+    item = .init(atMs: opened.atMs, offsetMinutes: photo.offsetMinutes, wallTime: photo.wallTime)
+    itemSource = .exif
+    comparisonAtMs = nowMs
+  } else {
+    item = exif
+    itemSource = .exif
+    comparisonAtMs = item.atMs
+  }
+  return .init(
+    photo: photo, photoSource: localMs == nil ? .unknown : .exif, item: item,
+    itemSource: itemSource,
+    comparisonAtMs: comparisonAtMs, takenAtMs: takenAtMs,
+    countsAsLatest: addition?.wasCurrent ?? true)
+}
+
+public struct AddedPickedItemOrder: Decodable, Sendable {
+  public let id: String
+  public let atMs: Int64
+  public let takenAtMs: Int64?
+  public let selectionIndex: Int
+
+  public init(id: String, atMs: Int64, takenAtMs: Int64?, selectionIndex: Int) {
+    self.id = id
+    self.atMs = atMs
+    self.takenAtMs = takenAtMs
+    self.selectionIndex = selectionIndex
+  }
+}
+
+/// Orders one meal for display and ID issuance. New IDs follow existing IDs at the same instant.
+public func orderPickedMealItems(
+  existing: [(id: String, atMs: Int64)], added: [AddedPickedItemOrder]
+) -> [String] {
+  let items =
+    existing.map { (id: $0.id, atMs: $0.atMs, added: nil as AddedPickedItemOrder?) }
+    + added.map { (id: $0.id, atMs: $0.atMs, added: Optional($0)) }
+  return items.sorted { a, b in
+    if a.atMs != b.atMs { return a.atMs < b.atMs }
+    switch (a.added, b.added) {
+    case (let a?, let b?):
+      if a.takenAtMs != b.takenAtMs {
+        guard let aTime = a.takenAtMs else { return false }
+        guard let bTime = b.takenAtMs else { return true }
+        return aTime < bTime
+      }
+      return (a.selectionIndex, a.id) < (b.selectionIndex, b.id)
+    case (nil, _?): return true
+    case (_?, nil): return false
+    case (nil, nil): return a.id < b.id
+    }
+  }.map(\.id)
 }
 
 /// The fields that order a place decision, independent of clocks.
