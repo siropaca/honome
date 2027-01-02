@@ -18,22 +18,19 @@ struct RecordPickPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var regions = CameraRegions()
   @State private var windowBottom: CGFloat?
-  @State private var position = ScrollPosition()
   @State private var started = false
   /// Where each meal's title stands on the page as it scrolls.
   @State private var titles: [UUID: CGFloat] = [:]
   /// The dish last opened on the right page.
   @State private var opened: UUID?
-  /// The height the meals are seen in, how far they are scrolled, and where the photos that have
-  /// not been read and the name being written stand in it.
-  @State private var viewport: CGFloat = 0
-  @State private var offset: CGFloat = 0
+  /// The page of the meals, and the right page of the open Duo.
+  @State private var list = RecordNameScroll(space: "pick.page")
+  @State private var right = RecordNameScroll(space: "pick.right")
+  /// Where the photos that have not been read stand in the page of the meals.
   @State private var unreadTop: CGFloat?
-  @State private var writingFoot: CGFloat?
   /// What was last asked about the dishes, whose words stay while the alert fades.
   @State private var asked: ArrangeConfirmation?
 
-  private nonisolated static let page = "pick.page"
   private var titleHeight: CGFloat { Tokens.Touch.touchLeast }
 
   var body: some View {
@@ -139,6 +136,7 @@ struct RecordPickPage: View {
     titleTop: CGFloat, clock: CGFloat, width: CGFloat, margin: CGFloat, below: CGFloat? = nil
   ) -> some View {
     let content = min(Tokens.Layout.controlMaxWidth, width - 2 * margin)
+    let space = list.space
     return ScrollView {
       VStack(spacing: gap(Tokens.Space.space8)) {
         ForEach(state.meals) { meal in
@@ -147,7 +145,7 @@ struct RecordPickPage: View {
               .opacity(hidesTitle(meal, top: titleTop) ? 0 : 1)
               .wholeAtPageFoot()
               .onGeometryChange(for: CGFloat.self) {
-                $0.frame(in: .named(Self.page)).minY
+                $0.frame(in: .named(space)).minY
               } action: {
                 titles[meal.id] = $0
               }
@@ -162,7 +160,7 @@ struct RecordPickPage: View {
             // Without a meal over it, the first stands clear of the close button.
             .padding(.top, state.meals.isEmpty ? titleHeight + gap(Tokens.Space.space4) : 0)
             .onGeometryChange(for: CGFloat.self) {
-              $0.frame(in: .named(Self.page)).minY
+              $0.frame(in: .named(space)).minY
             } action: {
               unreadTop = $0
             }
@@ -176,22 +174,14 @@ struct RecordPickPage: View {
         .bottom,
         (state.unread.isEmpty ? gap(Tokens.Space.space6) : Tokens.Layout.pressGap) + (below ?? 0))
     }
-    .coordinateSpace(.named(Self.page))
-    .scrollPosition($position)
+    .keepsNameInSight($list, writing: state.focusedDish, covered: below ?? 0)
     .scrollIndicators(.hidden)
     .scrollBounceBehavior(.basedOnSize)
-    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { offset = $1 }
-    .onGeometryChange(for: CGFloat.self, of: { [below] in $0.size.height - (below ?? 0) }) {
-      viewport = $0
-      revealWriting()
-    }
-    .onChange(of: state.focusedDish) { writingFoot = nil }
-    .onChange(of: writingFoot == nil) { revealWriting() }
     .fadesAtPageEdges(top: clock, bottom: true)
     .onChange(of: titles, initial: true) { _, known in
       guard !started, known.count == state.meals.count else { return }
       started = true
-      if let startMeal, let top = known[startMeal] { position.scrollTo(y: top - titleTop) }
+      if let startMeal, let top = known[startMeal] { list.position.scrollTo(y: top - titleTop) }
       shown()
     }
   }
@@ -217,16 +207,9 @@ struct RecordPickPage: View {
           .id(dish.id)
       }
     }
+    .keepsNameInSight($right, writing: state.focusedDish)
     .scrollIndicators(.hidden)
     .scrollBounceBehavior(.basedOnSize)
-  }
-
-  /// Scrolls until the name being written is seen with its example. The page then stays where it is
-  /// scrolled to.
-  private func revealWriting() {
-    guard state.focusedDish != nil, let writingFoot, viewport > 0 else { return }
-    let hidden = writingFoot - (viewport - Tokens.Grabber.levelHeight)
-    if hidden > 0 { position.scrollTo(y: offset + hidden) }
   }
 
   /// The photos that have no meal yet, each on a line of its own at the end of the page.
@@ -248,9 +231,8 @@ struct RecordPickPage: View {
     if let print = photo.print {
       ArrangePrint(print: print, edge: side)
     } else {
-      PhotoPlaceholder(state: photo.standing == .loading ? .waiting : .lost)
+      PhotoPrint(state: photo.standing == .loading ? .waiting : .lost)
         .frame(width: side, height: side)
-        .clipShape(.rect(cornerRadius: Tokens.Radius.radiusPhoto))
         .overlay {
           if photo.standing == .loading { Spinner(staticFixture: freezesMotion) }
         }
@@ -259,8 +241,8 @@ struct RecordPickPage: View {
 
   /// Whether those lines are in sight, or there are none.
   private var showsUnread: Bool {
-    guard !state.unread.isEmpty, let unreadTop, viewport > 0 else { return true }
-    return unreadTop + PhotoNoteRow<EmptyView>.leadSide <= viewport
+    guard !state.unread.isEmpty, let unreadTop, list.viewport > 0 else { return true }
+    return unreadTop + PhotoNoteRow<EmptyView>.leadSide <= list.viewport
   }
 
   /// Over the buttons while the lines are further down: how many there are, with the way to them.
@@ -275,7 +257,7 @@ struct RecordPickPage: View {
           guard let unreadTop else { return }
           let top = titleTop + titleHeight + gap(Tokens.Space.space4)
           withAnimation(reduced ? nil : .smooth) {
-            position.scrollTo(y: offset + unreadTop - top)
+            list.position.scrollTo(y: list.offset + unreadTop - top)
           }
         }
       )
@@ -347,10 +329,11 @@ struct RecordPickPage: View {
     _ dish: RecordPickPageState.Dish, of meal: RecordPickPageState.Meal, width: CGFloat,
     form: RecordPickDishRow.Form
   ) -> some View {
-    RecordPickDishRow(
+    let page = if case .page = form { $right } else { $list }
+    return RecordPickDishRow(
       dish: dish, width: width, focused: state.focusedDish == dish.id,
       editable: !state.saving, freezesMotion: freezesMotion, form: form,
-      space: Self.page, nameMoved: { writingFoot = $0 },
+      space: page.wrappedValue.space, nameMoved: { page.wrappedValue.writingFoot = $0 },
       actions: .init(
         menu: .init(
           withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,

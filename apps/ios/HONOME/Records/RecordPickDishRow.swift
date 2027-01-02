@@ -82,12 +82,7 @@ struct RecordPickDishRow: View {
   }
 
   private var entry: some View {
-    let side = min(Tokens.EmptyPhotoFrame.side, width / 3)
-    let layout =
-      isPage
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.space4))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.Space.space4))
-    return layout {
+    RecordDishEntry(width: width, stacked: isPage) { side in
       Button(action: actions.enlarge) {
         RecordMealImage(print: dish.print, pixels: 700)
           .frame(width: side, height: side)
@@ -99,6 +94,7 @@ struct RecordPickDishRow: View {
       }
       .buttonStyle(PressStyle.words)
       .accessibilityIdentifier("pick.photo")
+    } name: { _ in
       RecordNameEntry(
         id: "pick.name", name: dish.name, focused: focused,
         showsExample: dish.name.isEmpty || focused, reservesExample: true,
@@ -114,7 +110,6 @@ struct RecordPickDishRow: View {
       } action: {
         if let foot = $0 { nameMoved(foot) }
       }
-      .frame(minHeight: isPage ? nil : side, alignment: .top)
     }
   }
 }

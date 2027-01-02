@@ -22,6 +22,7 @@ struct RecordPickViewer: View {
   @State private var current: UUID?
   @State private var regions = CameraRegions()
   @State private var windowBottom: CGFloat?
+  @State private var buttonHeight: CGFloat = 0
   @Environment(\.horizontalSizeClass) private var horizontal
   @Environment(\.verticalSizeClass) private var vertical
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -71,7 +72,7 @@ struct RecordPickViewer: View {
               .padding(.top, top)
               .padding(.bottom, book ? bottom : 0)
             if pages.indices.contains(index) {
-              words(pages[index].dish, book: book)
+              words(pages[index].dish, book: book, height: size.height - top - bottom)
                 .padding(.top, book ? top : 0)
                 .padding(.bottom, bottom)
                 .frame(width: spread.rightEdge - spread.rightStart)
@@ -148,12 +149,19 @@ struct RecordPickViewer: View {
     }
   }
 
-  private func words(_ dish: RecordPickPageState.Dish, book: Bool) -> some View {
-    VStack(spacing: Tokens.Space.space5) {
+  /// The name and the button, in a page of the given height. A long name scrolls in its field, for
+  /// the photo over it and the button to stay.
+  private func words(
+    _ dish: RecordPickPageState.Dish, book: Bool, height: CGFloat
+  ) -> some View {
+    let others =
+      buttonHeight + (book ? 2 : 1) * Tokens.Space.space5
+      + (book ? 0 : Tokens.EmptyPhotoFrame.side + Tokens.Space.space4)
+    return VStack(spacing: Tokens.Space.space5) {
       RecordNameEntry(
         id: "pick.viewer.name", name: dish.name, focused: focusedDish == dish.id,
         showsExample: dish.name.isEmpty || focusedDish == dish.id, reservesExample: true,
-        freezesMotion: freezesMotion,
+        freezesMotion: freezesMotion, maximumHeight: height - others,
         change: { actions.changeName(dish.id, $0) },
         focusChanged: { actions.focusName(dish.id, $0) },
         markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
@@ -173,6 +181,7 @@ struct RecordPickViewer: View {
         action: last ? leave : showNext
       )
       .accessibilityIdentifier("pick.viewer.next")
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { buttonHeight = $0 }
     }
     .frame(maxWidth: Tokens.Layout.controlMaxWidth)
     .padding(.horizontal, book ? Tokens.Space.space6 : Tokens.Layout.screenMargin)

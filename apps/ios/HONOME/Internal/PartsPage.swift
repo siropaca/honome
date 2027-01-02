@@ -255,6 +255,16 @@
         section("ArrangeEntry") {
           ArrangeEntry(id: "parts.arrangeEntry") {}
         }
+        section("RecordDishEntry") {
+          RecordDishEntry(width: Tokens.Layout.controlMaxWidth) { side in
+            EmptyPhotoFrame(width: side)
+          } name: { _ in
+            RecordNameEntry(
+              id: "parts.dishEntry", name: "", focused: false, showsExample: true,
+              editable: false, freezesMotion: true, change: { _ in }, focusChanged: { _ in },
+              markedNameChanged: { _ in }, menu: { EmptyView() })
+          }
+        }
         section("RecordPickDishRow") {
           RecordPickDishRow(
             dish: .init(print: .init(id: UUID(), image: samplePhoto?.cgImage)),

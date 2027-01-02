@@ -154,12 +154,7 @@ struct RecordWritePage: View {
   }
 
   private func dishEntry(book: Bool, width: CGFloat, height: CGFloat) -> some View {
-    let side = min(Tokens.EmptyPhotoFrame.side, width / 3)
-    let layout =
-      book
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.space4))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.Space.space4))
-    return layout {
+    RecordDishEntry(width: width, stacked: book, maximumHeight: height) { side in
       Button {
         actions.focusName(true)
       } label: {
@@ -173,7 +168,8 @@ struct RecordWritePage: View {
       } action: {
         slipFrame?($0)
       }
-      nameEntry(maximumHeight: height - (book ? side + Tokens.Space.space4 : 0))
+    } name: {
+      nameEntry(maximumHeight: $0)
     }
   }
 
