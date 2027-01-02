@@ -11,6 +11,7 @@ import {
   arrangeRestoreCase,
 } from './arrange-cases.ts'
 import { arrangeMealWriteCases } from './arrange-meal-write-cases.ts'
+import { attachmentCases } from './attachment-cases.ts'
 import { commitCases } from './commit-cases.ts'
 import { mealMemoCases } from './meal-memo-cases.ts'
 import { pendingPhotoCases, photoCases } from './photo-cases.ts'
@@ -54,6 +55,7 @@ test('record first transfer', (t) => recordFirstTransferCases(t, engine.db))
 test('record operations', (t) => commitCases(t, engine.db))
 test('written items', (t) => writtenItemCases(t, engine.db))
 test('picked photos', (t) => pickedPhotoCases(t, engine.db))
+test('photo attachments', (t) => attachmentCases(t, engine.db))
 
 test('arrange operations', (t) => arrangeCases(t, engine.db))
 test('arranged meal writes', (t) => arrangeMealWriteCases(t, engine.db))

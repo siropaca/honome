@@ -243,47 +243,6 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
   }
 
   await t.test(
-    'attachments are rejected before any stream entry is saved',
-    async () => {
-      const saved = capture(owner)
-      const { item } = saved
-      const attachOp = id()
-      const photo = {
-        ...saved.photo,
-        saveId: attachOp,
-        at: null,
-        offsetMin: null,
-        clockSource: 'unknown',
-        mediaType: 'image/png',
-      }
-      const source = { installId: item.installId, localId: null }
-      const photoLocation = {
-        state: 'unavailable',
-        position: null,
-        region: null,
-        resolvedAt: null,
-      }
-      const attach = {
-        owner,
-        op: attachOp,
-        kind: 'attach',
-        changedAt: at,
-        itemId: item.itemId,
-        photo,
-        source,
-        photoLocation,
-      }
-      const before = await head()
-      const problem = await expectProblem(
-        await commit(command(attach)),
-        'content_mismatch',
-      )
-      assert.equal('op' in problem && problem.op, attachOp)
-      assert.deepEqual(await head(), before)
-    },
-  )
-
-  await t.test(
     'build 963 still needs a verified original before its first commit',
     async () => {
       const missing = capture(owner)

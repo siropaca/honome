@@ -14,9 +14,16 @@ import {
   readMealMembership,
   readMealPresence,
 } from '../../src/records/meal-membership.ts'
+import { photoObject } from '../../src/records/photo-objects.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { snapshot } from '../../src/records/stream.ts'
 import { arrangeMove } from '../arrange-cases.ts'
+import {
+  assertRetiredAttachments,
+  attachedLinks,
+  attachment,
+  removeWrittenItem,
+} from '../attachment-cases.ts'
 import { capture, command, editItem, place } from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import {
@@ -197,6 +204,116 @@ for (const retry of [true, false]) {
       ),
       entries.slice(0, retry ? 1 : 2).map(({ op, seq }) => ({ op, seq })),
     )
+  })
+}
+
+/** Seeds a written item and prepares single-operation requests for both connections. */
+async function attachmentRaceFixture() {
+  const app = harness(dbA)
+  const client = await login(app)
+  const owner = client.account.id
+  const otherDevice = await login(app, {}, owner)
+  const { epoch } = await snapshot(dbA, owner)
+  const written = writtenItem(owner, id())
+  const { itemId } = written.item
+
+  /** Sends one operation when the chosen connection is ready. */
+  function commit(
+    wire: ReturnType<typeof command>,
+    bearer = client.session.accessToken,
+  ) {
+    /** Returns the validated receipt from the selected connection. */
+    async function sendCommit({ app }: ReturnType<typeof harness>) {
+      const route = routes['records-commit']
+      const response = await send(app, 'POST', route.path, {
+        bearer,
+        build: wire.kind === 'remove' ? 1177 : undefined,
+        body: {
+          owner,
+          epoch,
+          operations: [wire],
+          recordFirst: wire.kind === 'attach',
+        },
+      })
+      assert.equal(response.status, 200, await response.clone().text())
+      return route.response.parse(await response.json()).results[0]
+    }
+    return sendCommit
+  }
+  assert.equal((await commit(command(written))(app)).result, 'committed')
+  return { owner, written, itemId, commit, otherDevice }
+}
+
+test('concurrent attachments to one item both commit in account-lock order', async () => {
+  const { owner, itemId, commit, otherDevice } = await attachmentRaceFixture()
+  const first = attachment(owner, itemId)
+  const second = attachment(owner, itemId)
+  const [a, b] = await orderedRace(
+    'insert into record_changes',
+    commit(command(first)),
+    commit(command(second), otherDevice.session.accessToken),
+  )
+  assert.deepEqual(
+    [a, b].map(({ result, entry }) => [result, entry?.seq]),
+    [
+      ['committed', 2],
+      ['committed', 3],
+    ],
+  )
+  assert.deepEqual(
+    await attachedLinks(dbA, owner, itemId),
+    [first, second].map(({ op, photo }, ordinal) => ({
+      photoId: photo.photoId,
+      saveId: op,
+      ordinal,
+    })),
+  )
+})
+
+for (const removeFirst of [true, false]) {
+  test(`concurrent attach and removal converge when ${removeFirst ? 'removal' : 'attach'} locks first`, async () => {
+    const { owner, written, itemId, commit, otherDevice } =
+      await attachmentRaceFixture()
+    const body = attachment(owner, itemId)
+    const attach = commit(command(body))
+    const remove = commit(
+      removeWrittenItem(written),
+      otherDevice.session.accessToken,
+    )
+    const [first, second] = await orderedRace(
+      'insert into record_changes',
+      removeFirst ? remove : attach,
+      removeFirst ? attach : remove,
+    )
+    assert.equal(first.result, 'committed')
+    assert.deepEqual(await attachedLinks(dbA, owner, itemId), [])
+    assert.deepEqual(
+      await dbA.query(
+        'select 1 from items where account_id=$1 and item_id=$2',
+        [owner, itemId],
+      ),
+      [],
+    )
+    if (removeFirst) {
+      assert.equal(second.result, 'removed')
+      assert.deepEqual(second.entry, first.entry)
+      assert.equal(
+        await photoObject(dbA, { owner, photoId: body.photo.photoId }),
+        undefined,
+      )
+      assert.equal((await snapshot(dbA, owner)).high, 2)
+    } else {
+      assert.equal(second.result, 'committed')
+      await assertRetiredAttachments(dbA, owner, [body.photo.photoId])
+      assert.deepEqual(
+        await dbA.query(
+          'select kind,body,digest from record_changes where account_id=$1 and op=$2',
+          [owner, body.op],
+        ),
+        [{ kind: 'purged', body: null, digest: null }],
+      )
+      assert.equal((await snapshot(dbA, owner)).high, 3)
+    }
   })
 }
 

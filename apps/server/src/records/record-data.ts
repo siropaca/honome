@@ -4,6 +4,7 @@ import { failRecordOperation } from '../errors.ts'
 
 export type Save = Extract<RecordBody, { kind: 'save' }>
 type Picked = Extract<RecordBody, { kind: 'pick' }>
+type Attachment = Extract<RecordBody, { kind: 'attach' }>
 type Write = Extract<RecordBody, { kind: 'write' }>
 export type Locate = Extract<RecordBody, { kind: 'locate' }>
 export type Place = Extract<RecordBody, { kind: 'place' }>
@@ -16,7 +17,9 @@ const regionColumns =
 const shopColumns = 'shopId name createdAt createdOp saveId position'
 const decisionColumns =
   'decisionId mealId saveId kind shopId region origin surface selectedAt previousId depth'
-const locationColumns = 'itemId op saveId state position region resolvedAt'
+const locationDetails = 'state position region resolvedAt'
+const locationColumns = `itemId op saveId ${locationDetails}`
+const photoLocationColumns = `photoId ${locationDetails}`
 const membershipColumns =
   'itemId op mealId saveId action basis rule dayKey shownDecisionId choice decidedAt'
 
@@ -46,6 +49,7 @@ type Table =
   | 'items'
   | 'photos'
   | 'photo_sources'
+  | 'photo_locations'
   | 'item_photos'
   | 'memberships'
   | 'item_locations'
@@ -101,10 +105,36 @@ export async function saveItem(sql: Sql, body: Save | Write | Picked) {
 
 /** Stores a new item with its original photo and association. */
 export async function saveCapture(sql: Sql, body: Save | Picked) {
+  await saveItem(sql, body)
+  await storePhoto(sql, body, body.kind === 'save' ? body.link.ordinal : 0)
+}
+
+/** Appends an attachment in the order serialized by the account lock. */
+export async function saveAttachment(sql: Sql, body: Attachment) {
+  const [{ ordinal }] = await sql.query<{ ordinal: number }>(
+    `select coalesce(max(ordinal) + 1, 0)::float8 as ordinal from item_photos
+     where account_id=$1 and item_id=$2`,
+    [body.owner, body.itemId],
+  )
+  await storePhoto(sql, body, ordinal)
+  await insert(
+    sql,
+    'photo_locations',
+    body.owner,
+    { ...body.photoLocation, photoId: body.photo.photoId },
+    photoLocationColumns,
+  )
+}
+
+/** Stores the photo and its association with the operation that carried it. */
+async function storePhoto(
+  sql: Sql,
+  body: Save | Picked | Attachment,
+  ordinal: number,
+) {
   const { owner } = body
   const { itemId, saveId, photo } = photoRecord(body)
   const { photoId } = photo
-  await saveItem(sql, body)
   await insert(
     sql,
     'photos',
@@ -116,15 +146,10 @@ export async function saveCapture(sql: Sql, body: Save | Picked) {
     sql,
     'item_photos',
     owner,
-    {
-      itemId,
-      photoId,
-      ordinal: body.kind === 'save' ? body.link.ordinal : 0,
-      saveId,
-    },
+    { itemId, photoId, ordinal, saveId },
     'itemId photoId ordinal saveId',
   )
-  if (body.kind === 'pick')
+  if (body.kind !== 'save')
     await insert(
       sql,
       'photo_sources',

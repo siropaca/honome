@@ -22,6 +22,7 @@ import {
 import { matchesPhoto, type PhotoChecksum, photoKey } from './photo-store.ts'
 import {
   type Save,
+  saveAttachment,
   saveCapture,
   saveItem,
   saveLocation,
@@ -36,9 +37,8 @@ export interface Command {
   body: Exclude<RecordBody, { kind: 'voidRemove' }>
 }
 
-type SupportedBody = Exclude<Command['body'], { kind: 'attach' }>
 type PhotoBody = Extract<
-  SupportedBody,
+  Command['body'],
   { kind: (typeof photoRecordKinds)[number] }
 >
 
@@ -61,9 +61,9 @@ function isSweptReservation(row: PhotoObject) {
   return row.state === 'erased' && row.retiredAt === null
 }
 
-/** Limits photo handling to the operation kinds currently supported by commit. */
+/** Identifies commands that carry an original photo. */
 export function isPhotoCommand(body: Command['body']): body is PhotoBody {
-  return body.kind !== 'attach' && isPhotoRecordKind(body.kind)
+  return isPhotoRecordKind(body.kind)
 }
 
 /** Inspects R2 without a DB lock, deferring failures until the operation actually needs bytes. */
@@ -206,14 +206,13 @@ function receipt(
 }
 
 /** Resolves the item identity for item operations, including removed captures. */
-async function relatedItem(sql: Sql, body: SupportedBody) {
+async function relatedItem(sql: Sql, body: Command['body']) {
+  if (isPhotoCommand(body)) return photoRecord(body).itemId
   switch (body.kind) {
     case 'place':
     case 'mealMemo':
     case 'arrange':
       return null
-    case 'save':
-    case 'pick':
     case 'write':
       return body.item.itemId
     case 'locate':
@@ -250,7 +249,6 @@ async function apply(
   options?: CommitOptions,
 ): Promise<Receipt> {
   const { owner, op } = body
-  if (body.kind === 'attach') failRecordOperation('content_mismatch', op)
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
     `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
     [owner, op],
@@ -287,17 +285,19 @@ async function apply(
           : 'request_mismatch',
         op,
       )
-    if (isPhotoCommand(body)) {
-      if (options?.recordFirst)
-        await recordFirstPhoto(sql, body, probe, now, true)
-      else if (!(await verifyCapture(sql, body, probe, now)))
-        return receipt(wire, 'needPhoto', null, body.photo.photoId)
-    }
+    if (
+      isPhotoCommand(body) &&
+      !(await acceptPhoto(sql, body, probe, now, options?.recordFirst, true))
+    )
+      return receipt(wire, 'needPhoto', null, body.photo.photoId)
     return receipt(wire, 'committed', entry)
   }
 
   if (
-    (isPhotoCommand(body) || body.kind === 'write' || body.kind === 'locate') &&
+    (body.kind === 'save' ||
+      body.kind === 'pick' ||
+      body.kind === 'write' ||
+      body.kind === 'locate') &&
     body.pairedPlaceId &&
     !pairedMeal
   )
@@ -327,12 +327,18 @@ async function apply(
         break
       }
       photoId = body.photo.photoId
-      if (options?.recordFirst) await recordFirstPhoto(sql, body, probe, now)
-      else if (!(await verifyCapture(sql, body, probe, now)))
+      if (!(await acceptPhoto(sql, body, probe, now, options?.recordFirst)))
         return receipt(wire, 'needPhoto', null, photoId)
       await saveCapture(sql, body)
       break
     }
+    case 'attach':
+      await requireRecordedItem(sql, owner, body.itemId)
+      photoId = body.photo.photoId
+      if (!(await acceptPhoto(sql, body, probe, now, options?.recordFirst)))
+        return receipt(wire, 'needPhoto', null, photoId)
+      await saveAttachment(sql, body)
+      break
     case 'locate': {
       const [membership] = await sql.query<{ meal_id: string }>(
         'select meal_id from memberships where account_id=$1 and item_id=$2 and save_id=$3',
@@ -390,15 +396,9 @@ async function apply(
       emptyMeals = removed.emptyMeals
       break
     }
-    case 'edit': {
-      const [present] = await sql.query(
-        `select 1 from items i join memberships m using(account_id,item_id,save_id)
-        where i.account_id=$1 and i.item_id=$2`,
-        [owner, body.itemId],
-      )
-      if (!present) fail('record_not_found')
+    case 'edit':
+      await requireRecordedItem(sql, owner, body.itemId)
       break
-    }
     case 'mealMemo': {
       mealId = body.mealId
       if (
@@ -455,6 +455,30 @@ async function apply(
     body: purged ? null : wire.body,
     digest: purged ? null : wire.digest,
   })
+}
+
+/** Requires a live original item, regardless of its current displayed meal or pair. */
+async function requireRecordedItem(sql: Sql, owner: string, itemId: string) {
+  const [present] = await sql.query(
+    `select 1 from items i join memberships m using(account_id,item_id,save_id)
+    where i.account_id=$1 and i.item_id=$2`,
+    [owner, itemId],
+  )
+  if (!present) fail('record_not_found')
+}
+
+/** Applies the original-verification mode consistently to new records and retries. */
+async function acceptPhoto(
+  sql: Sql,
+  body: PhotoBody,
+  probe: Probe,
+  now: Date,
+  recordFirst = false,
+  accepted = false,
+) {
+  if (!recordFirst) return verifyCapture(sql, body, probe, now)
+  await recordFirstPhoto(sql, body, probe, now, accepted)
+  return true
 }
 
 /** Resolves competing camera saves of the same capture. */
@@ -581,6 +605,7 @@ async function verifyCapture(
   if (!row) return false
   checkCapturePhoto(row, record)
   if (row.saveId !== saveId) {
+    if (row.linked) failRecordOperation('request_mismatch', op)
     if (row.state === 'reserved' && row.expiresAt && row.expiresAt > now)
       failRecordOperation('busy', op)
     return false

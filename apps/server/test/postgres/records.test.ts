@@ -1,6 +1,7 @@
 import { after, test } from 'node:test'
 import pg from 'pg'
 import { pgDb } from '../../src/db/client.ts'
+import { attachmentCases } from '../attachment-cases.ts'
 import { commitCases } from '../commit-cases.ts'
 import { mealMemoCases } from '../meal-memo-cases.ts'
 import { pendingPhotoCases, photoCases } from '../photo-cases.ts'
@@ -39,6 +40,7 @@ test('record first transfer', (t) => recordFirstTransferCases(t, db))
 test('record operations', (t) => commitCases(t, db, true))
 test('written items', (t) => writtenItemCases(t, db))
 test('picked photos', (t) => pickedPhotoCases(t, db))
+test('photo attachments', (t) => attachmentCases(t, db))
 
 test('meal memo operations', (t) => mealMemoCases(t, db, true))
 

@@ -104,13 +104,11 @@ export async function removeCapture(
     'delete from roll_results where account_id=$1 and (save_id=$2 or photo_id=any($3::uuid[]))',
     [owner, membership?.save_id ?? null, retiredIds],
   )
-  if (retiredIds.length) {
-    for (const table of ['photo_sources', 'photo_locations', 'photos'])
-      await sql.query(
-        `delete from ${table} where account_id=$1 and photo_id=any($2::uuid[])`,
-        [owner, retiredIds],
-      )
-  }
+  if (retiredIds.length)
+    await sql.query(
+      'delete from photos where account_id=$1 and photo_id=any($2::uuid[])',
+      [owner, retiredIds],
+    )
   await sql.query(
     'delete from item_locations where account_id=$1 and item_id=$2',
     [owner, itemId],

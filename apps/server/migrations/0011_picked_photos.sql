@@ -19,7 +19,7 @@ create table photo_sources (
   original_type text check (original_type <> ''),
   check ((original_sha256 is null) = (original_type is null)),
   primary key (account_id, photo_id),
-  foreign key (account_id, photo_id) references photos(account_id, photo_id)
+  foreign key (account_id, photo_id) references photos(account_id, photo_id) on delete cascade
 );
 
 create table photo_locations (
@@ -32,5 +32,5 @@ create table photo_locations (
   check ((state = 'fixed' and position is distinct from null)
     or (state = 'unavailable' and position is not distinct from null and region is not distinct from null)),
   primary key (account_id, photo_id),
-  foreign key (account_id, photo_id) references photos(account_id, photo_id)
+  foreign key (account_id, photo_id) references photos(account_id, photo_id) on delete cascade
 );

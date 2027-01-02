@@ -11,6 +11,7 @@ import {
   routes,
   saveRecordBody,
   voidRemoveRecordBody,
+  writeRecordBody,
 } from '@honome/api'
 import * as z from 'zod'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
@@ -23,7 +24,8 @@ import {
   type PhotoStore,
   photoKey,
 } from '../src/records/photo-store.ts'
-import { type Save, saveCapture } from '../src/records/record-data.ts'
+import { type Save, saveCapture, saveItem } from '../src/records/record-data.ts'
+import { writtenItem } from './written-item-cases.ts'
 
 type ReleasedRoute = NonNullable<
   ReturnType<import('@honome/api/released').ReleasedBuild['routes']['get']>
@@ -186,6 +188,17 @@ export function releasedRecordFixture(
       const prior = result.entry
       switch (result.result) {
         case 'committed':
+          if (body.kind === 'attach') {
+            const written = writtenItem(
+              owner,
+              captured.membership.mealId,
+              false,
+              body.itemId,
+            )
+            await db.transaction((sql) =>
+              saveItem(sql, writeRecordBody.parse(written)),
+            )
+          }
           if (isPhotoCommand(body) && !request.value.recordFirst) {
             const { photo, itemId, saveId } = photoRecord(body)
             await reserve(photo, itemId, saveId)
