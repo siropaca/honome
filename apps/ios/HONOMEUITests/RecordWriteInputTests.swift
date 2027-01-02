@@ -41,14 +41,14 @@ final class RecordWriteInputTests: XCTestCase {
     let save = app.buttons["write.save"]
     XCTAssertFalse(save.isEnabled)
     app.buttons["write.test.mark"].tap()
-    XCTAssertTrue(waitFor { name.value as? String == "からあげ" && save.isEnabled })
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" && save.isEnabled })
     save.tap()
     XCTAssertTrue(name.waitForNonExistence(timeout: 10))
     let meal = app.buttons["record.meal.open"]
     XCTAssertTrue(meal.waitForExistence(timeout: 10))
     meal.tap()
     let slip = app.buttons["record.meal.slip"].firstMatch
-    XCTAssertTrue(waitFor { slip.exists && slip.label.filter { !$0.isWhitespace } == "からあげ" })
+    XCTAssertTrue(waitFor { slip.exists && slip.label.filter { !$0.isWhitespace } == "やきいも" })
   }
 
   func testGoingToBackgroundCheckpointsMarkedName() {
@@ -56,7 +56,8 @@ final class RecordWriteInputTests: XCTestCase {
     let app = launchLiveWriter()
     let name = app.textViews["write.name"]
     app.buttons["write.test.mark"].tap()
-    XCTAssertTrue(waitFor { name.value as? String == "からあげ" })
+    XCTAssertTrue(waitFor { name.value as? String == "やきいも" })
+    // Launch arguments arrive decomposed, so the name has no voiced kana to change its length.
     let checkpoint = app.staticTexts["tests.write.nameCheckpointed:12"]
     XCTAssertFalse(checkpoint.exists)
     XCUIDevice.shared.press(.home)
@@ -65,7 +66,7 @@ final class RecordWriteInputTests: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(name.waitForExistence(timeout: 15))
-    XCTAssertEqual(name.value as? String, "からあげ")
+    XCTAssertEqual(name.value as? String, "やきいも")
   }
 
   func testTooLongNameCanBeCopiedWithoutClosing() {
@@ -92,7 +93,7 @@ final class RecordWriteInputTests: XCTestCase {
     app.launchArguments =
       [
         "-record-test", UUID().uuidString, "-uiTestFreshWindow", "-write-test-input",
-        "-write-test-mark", "からあげ",
+        "-write-test-mark", "やきいも",
       ] + extra
     app.launch()
     let add = app.buttons["record.add"]
