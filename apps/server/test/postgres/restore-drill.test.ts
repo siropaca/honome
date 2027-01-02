@@ -26,7 +26,13 @@ import { photoKey } from '../../src/records/photo-store.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { lockHead, snapshot } from '../../src/records/stream.ts'
 import { arrangeMove } from '../arrange-cases.ts'
-import { capture, command, editItem, place } from '../commit-cases.ts'
+import {
+  capture,
+  captureFixtureBytes,
+  command,
+  editItem,
+  place,
+} from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import { expectProblem, harness, login, send } from '../support.ts'
 import { writtenItem } from '../written-item-cases.ts'
@@ -89,7 +95,6 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
     const removed = capture(before.account.id)
     removed.membership.mealId = second.membership.mealId
     removed.membership.action = 'add'
-    const bytes = Buffer.from([10, 20, 30])
     const objects = new Map<string, Buffer>()
     const initial = await snapshot(live.db, before.account.id)
     await live.db.transaction(async (sql) => {
@@ -97,7 +102,7 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
       for (const item of [first, shared, second, removed]) {
         const body = command(item)
         const key = photoKey({ owner: item.owner, photoId: item.photo.photoId })
-        objects.set(key, bytes)
+        objects.set(key, captureFixtureBytes)
         await sql.query(
           `insert into photo_objects(account_id,photo_id,item_id,save_id,object_key,sha256,byte_count,media_type,state)
           values($1,$2,$3,$4,$5,$6,$7,$8,'live') on conflict do nothing`,
