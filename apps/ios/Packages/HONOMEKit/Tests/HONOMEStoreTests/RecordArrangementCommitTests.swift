@@ -362,8 +362,10 @@ struct RecordArrangementCommitTests: RecordReviewFixture {
           INSERT INTO item_photos
           SELECT ?, f.item, f.photo, 0, f.save FROM fixture_arrangement_items f;
           INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at, counts_as_latest)
           SELECT m.account_id, f.item, f.save, m.meal_id, f.save, m.action, m.basis,
-            m.rule, m.day_key, m.shown_decision_id, m.choice, m.decided_at
+            m.rule, m.day_key, m.shown_decision_id, m.choice, m.decided_at, m.counts_as_latest
           FROM fixture_arrangement_items f CROSS JOIN memberships m WHERE m.account_id = ? AND m.item_id = ?;
           DROP TABLE fixture_arrangement_items;
           """,

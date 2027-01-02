@@ -1,6 +1,41 @@
 import Foundation
 import GRDB
 
+enum RecordDraftTable: String, CaseIterable {
+  case capture = "drafts"
+  case itemEdit = "edit_drafts"
+  case mealMemo = "meal_memo_drafts"
+  case write = "write_drafts"
+  case pick = "pick_drafts"
+
+  var activeRowsSQL: String {
+    """
+    FROM \(rawValue) d WHERE d.account_id = :owner AND \(activeConditionSQL)
+    """
+  }
+
+  private var activeConditionSQL: String {
+    switch self {
+    case .capture:
+      """
+      d.status IN ('editing', 'recovered', 'damaged')
+      AND NOT EXISTS (SELECT 1 FROM items i WHERE i.account_id = d.account_id AND i.item_id = d.item_id)
+      AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = d.account_id AND r.item_id = d.item_id)
+      """
+    case .itemEdit, .mealMemo, .write, .pick:
+      "d.payload IS NOT NULL"
+    }
+  }
+
+  func hasActiveRows(_ db: Database, owner: String) throws -> Bool {
+    try Bool.fetchOne(
+      db, sql: "SELECT EXISTS (SELECT 1 \(activeRowsSQL))", arguments: ["owner": owner])
+      == true
+  }
+}
+
+let recordDraftTables = RecordDraftTable.allCases
+
 struct StoredRecordDraft<Payload: Codable>: Codable {
   let version: Int
   let payload: Payload
@@ -38,17 +73,13 @@ func nextDraftCounter(_ value: Int64) throws -> Int64 {
 }
 
 extension RecordStore {
-  /// Orders input across all three editors, even when writes share a millisecond.
+  /// Orders saved input even when writes share a millisecond or leave only a revision.
   func nextDraftUpdate(_ db: Database, atMs: Int64) throws -> Int64 {
+    let updates = recordDraftTables.filter { $0 != .capture }.map { table in
+      "SELECT max(updated_at) AS updated_at FROM \(table.rawValue) WHERE account_id = :owner"
+    }.joined(separator: " UNION ALL ")
     let latest = try Int64.fetchOne(
-      db,
-      sql: """
-        SELECT max(updated_at) FROM (
-          SELECT max(updated_at) AS updated_at FROM edit_drafts WHERE account_id = :owner
-          UNION ALL SELECT max(updated_at) FROM meal_memo_drafts WHERE account_id = :owner
-          UNION ALL SELECT max(updated_at) FROM write_drafts WHERE account_id = :owner
-        )
-        """, arguments: ["owner": owner])
+      db, sql: "SELECT max(updated_at) FROM (\(updates))", arguments: ["owner": owner])
     return try latest.map { max(try nextDraftCounter($0), atMs) } ?? atMs
   }
 }

@@ -57,6 +57,7 @@ struct RecordV8MigrationTests: RecordReviewFixture {
     await storage.stopPreviewWork()
     // The fixture uses current save and edit APIs. Recreate the 1015 schema before reopening it.
     try await queue.write { db in
+      try removeV10Schema(db)
       try db.execute(
         sql: """
           DROP VIEW record_meal_items;
@@ -135,7 +136,8 @@ struct RecordV8MigrationTests: RecordReviewFixture {
       try Dictionary(
         uniqueKeysWithValues: tables.map { table in
           let rows = try Row.fetchAll(db, sql: "SELECT rowid, * FROM \(table) ORDER BY rowid")
-          return (table, rows.map { $0.filter { $0.0 != "pair_op" }.map { $0.1.storage } })
+          let added = ["pair_op", "counts_as_latest", "save_group"]
+          return (table, rows.map { $0.filter { !added.contains($0.0) }.map { $0.1.storage } })
         })
     }
   }

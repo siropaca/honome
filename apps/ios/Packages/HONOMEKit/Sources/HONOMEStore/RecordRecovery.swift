@@ -52,9 +52,9 @@ extension RecordStore {
       guard let archive = try archivedDatabase(batch) else { return false }
       return try !archivedQueue(archive).isEmpty
         || !archivedOriginals(archive, in: batch.tree).isEmpty
-        || hasArchivedDrafts(archive, table: "edit_drafts")
-        || hasArchivedDrafts(archive, table: "meal_memo_drafts")
-        || hasArchivedDrafts(archive, table: "write_drafts")
+        || recordDraftTables.contains { table in
+          try table != .capture && hasArchivedDrafts(archive, table: table)
+        }
     }
   }
 
@@ -212,14 +212,11 @@ extension RecordStore {
         }
       }
       let queueDone = try archive.map { try restoreRemainingQueue($0) } ?? true
-      var writeDraftDone = true
-      if let archive {
-        try restoreEditDrafts(archive, table: "edit_drafts")
-        try restoreEditDrafts(archive, table: "meal_memo_drafts")
-        writeDraftDone = try restoreWriteDraft(
-          archive, batchID: batch.id, editorOpen: writeDraftIsOpen)
-      }
-      if damaged.isEmpty, queueDone, writeDraftDone {
+      let draftsDone =
+        try archive.map {
+          try restoreArchivedDrafts($0, batchID: batch.id, writeDraftIsOpen: writeDraftIsOpen)
+        } ?? true
+      if damaged.isEmpty, queueDone, draftsDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
       }
       let result = try scanActive()
@@ -615,35 +612,60 @@ private struct ArchivedSave {
 private enum ArchivedProjectionError: Error { case unreadable }
 
 extension RecordStore {
+  private func restoreArchivedDrafts(
+    _ archive: DatabaseQueue, batchID: String, writeDraftIsOpen: Bool
+  ) throws -> Bool {
+    var complete = true
+    for table in recordDraftTables {
+      switch table {
+      case .capture:
+        break  // Camera drafts are recovered with their verified originals.
+      case .itemEdit, .mealMemo:
+        try restoreEditDrafts(archive, table: table)
+      case .write:
+        if try !restoreWriteDraft(archive, batchID: batchID, editorOpen: writeDraftIsOpen) {
+          complete = false
+        }
+      case .pick:
+        // Leave the archive eligible until the picker can restore drafts with their files.
+        if try hasArchivedDrafts(archive, table: table) { complete = false }
+      }
+    }
+    return complete
+  }
+
   /// Discovers draft-only archives without opening payload pages.
-  private func hasArchivedDrafts(_ archive: DatabaseQueue, table: String) throws -> Bool {
+  private func hasArchivedDrafts(_ archive: DatabaseQueue, table: RecordDraftTable) throws -> Bool {
     try recoverableRead(archive) { db in
-      guard try db.tableExists(table) else { return false }
+      guard try db.tableExists(table.rawValue) else { return false }
+      if table == .pick { return try table.hasActiveRows(db, owner: owner) }
       return try Bool.fetchOne(
-        db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE account_id = ?)",
+        db, sql: "SELECT EXISTS (SELECT 1 FROM \(table.rawValue) WHERE account_id = ?)",
         arguments: [owner]) == true
     } ?? true
   }
 
   /// Finds row IDs separately so a damaged payload cannot hide the following draft.
-  private func archivedDraftRows(_ archive: DatabaseQueue, table: String) throws -> [Row] {
+  private func archivedDraftRows(_ archive: DatabaseQueue, table: RecordDraftTable) throws -> [Row]
+  {
+    let name = table.rawValue
     var rowIDs: Set<Int64> = []
     func collectRowIDs(_ db: Database, sql: String) throws {
       let rows = try Int64.fetchCursor(db, sql: sql, arguments: [owner])
       while let rowID = try rows.next() { rowIDs.insert(rowID) }
     }
     let indexed: Void? = try recoverableRead(archive) { db in
-      guard try db.tableExists(table) else { return }
+      guard try db.tableExists(name) else { return }
       try collectRowIDs(
         db,
         sql: """
-          SELECT rowid FROM \(table) INDEXED BY sqlite_autoindex_\(table)_1
+          SELECT rowid FROM \(name) INDEXED BY sqlite_autoindex_\(name)_1
           WHERE account_id = ?
           """)
     }
     if indexed == nil {
       _ = try recoverableRead(archive) { db in
-        try collectRowIDs(db, sql: "SELECT rowid FROM \(table) NOT INDEXED WHERE account_id = ?")
+        try collectRowIDs(db, sql: "SELECT rowid FROM \(name) NOT INDEXED WHERE account_id = ?")
       }
     }
     return try rowIDs.sorted().compactMap { rowID in
@@ -651,20 +673,20 @@ extension RecordStore {
         try Row.fetchOne(
           db,
           sql: """
-            SELECT * FROM \(table) NOT INDEXED
+            SELECT * FROM \(name) NOT INDEXED
             WHERE rowid = ? AND account_id = ?
             """, arguments: [rowID, owner])
       } ?? nil
     }
   }
 
-  private func restoreEditDrafts(_ archive: DatabaseQueue, table: String) throws {
+  private func restoreEditDrafts(_ archive: DatabaseQueue, table: RecordDraftTable) throws {
     let drafts = try archivedDraftRows(archive, table: table)
     guard !drafts.isEmpty else { return }
     try authenticatedWrite { db, _ in
       for draft in drafts {
         do {
-          if table == "meal_memo_drafts" {
+          if table == .mealMemo {
             try restoreMealMemoDraft(db, row: draft)
           } else {
             try restoreItemEditDraft(db, row: draft)
@@ -679,7 +701,7 @@ extension RecordStore {
   private func restoreWriteDraft(
     _ archive: DatabaseQueue, batchID: String, editorOpen: Bool
   ) throws -> Bool {
-    guard let row = try archivedDraftRows(archive, table: "write_drafts").first else { return true }
+    guard let row = try archivedDraftRows(archive, table: .write).first else { return true }
     do {
       guard let payload: Data = try row.decode(forColumn: "payload"),
         let updatedAt: Int64 = try row.decode(forColumn: "updated_at")
@@ -1186,6 +1208,10 @@ extension RecordStore {
     var fields = Dictionary(uniqueKeysWithValues: zip(row.columnNames, row.databaseValues))
     guard fields["account_id"] == owner.databaseValue else { throw RecordStoreError.wrongSession }
     if let replacingItem { fields["item_id"] = replacingItem.databaseValue }
+    if table == "memberships" {
+      try insertSavedMembership(db, fields: fields, ignoringConflict: true)
+      return
+    }
     if table == "outbox" {
       // SQLite derives these fields again from the exact queued body.
       fields.removeValue(forKey: "paired_place_id")

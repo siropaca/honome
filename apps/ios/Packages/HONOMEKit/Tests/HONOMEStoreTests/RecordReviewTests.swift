@@ -683,7 +683,12 @@ func waitForRecordState(_ ready: () async throws -> Bool) async throws {
               arguments: [o, item, save, t, t, install.recordKey])
             try db.execute(
               sql:
-                "INSERT INTO memberships VALUES (?,?,?,?,?,'add','automatic',2,NULL,NULL,'automatic',?)",
+                """
+                INSERT INTO memberships
+                (account_id, item_id, op, meal_id, save_id, action, basis,
+                  rule, day_key, shown_decision_id, choice, decided_at)
+                VALUES (?,?,?,?,?,'add','automatic',2,NULL,NULL,'automatic',?)
+                """,
               arguments: [o, item, save, meal, save, t])
           }
         }

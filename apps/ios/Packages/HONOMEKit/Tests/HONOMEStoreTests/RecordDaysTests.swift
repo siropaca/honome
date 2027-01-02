@@ -129,7 +129,10 @@ extension RecordDaysTests {
             at, 'camera', 'ios', '1', 1, 'fixture' FROM benchmark_rows;
           INSERT INTO photos SELECT ?, photo, at, 540, NULL, 'device', NULL,
             printf('%064d',0), 1, 'image/jpeg', 8, 6, 1 FROM benchmark_rows;
-          INSERT INTO memberships SELECT ?, item, item, meal, item, 'new', 'automatic', 1,
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          SELECT ?, item, item, meal, item, 'new', 'automatic', 1,
             NULL, NULL, 'automatic', at FROM benchmark_rows;
           INSERT INTO item_photos SELECT ?, item, photo, 0, item FROM benchmark_rows;
           """, arguments: [owner, owner, owner, owner, owner])

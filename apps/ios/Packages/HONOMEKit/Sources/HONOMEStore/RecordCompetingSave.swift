@@ -107,15 +107,7 @@ extension RecordStore {
       arguments: [accepted.saveId, owner, item])
     try db.execute(
       sql: "DELETE FROM memberships WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
-    let m = accepted.membership
-    try db.execute(
-      sql: """
-        INSERT INTO memberships VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-      arguments: [
-        owner, item, m.op, meal, accepted.saveId, m.action.rawValue, m.basis.rawValue,
-        m.rule, m.dayKey, m.shownDecisionId, m.choice.rawValue, recordMilliseconds(m.decidedAt),
-      ])
+    try insertSavedMembership(db, accepted.membership)
     try refreshArrangements(db, items: [item], batch: batch)
     try relinkMealMemoOutbox(db, meal: meal)
     let oldMeal = previous.membership.mealId

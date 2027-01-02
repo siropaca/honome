@@ -576,23 +576,34 @@ extension RecordStore {
 
   /// Redacts unused shop coordinates while preserving late items' decision and name history.
   func pruneUnusedPlaces(_ db: Database, mealTargets: String? = nil) throws {
-    let drafts = try Row.fetchAll(
-      db,
-      sql: """
-        SELECT metadata, revision FROM drafts WHERE account_id = ? AND status IN ('editing', 'recovered')
-        """, arguments: [owner])
     var draftShops: Set<String> = []
-    for row in drafts {
-      // A draft whose choices cannot be decoded may still need a registration.
-      guard let intent = try? decodeDraft(row).previewIntent() else { return }
-      switch intent.selectedPlace {
-      case .shop(let id), .newShop(let id, _): draftShops.insert(id.recordKey)
-      default: break
+    for table in recordDraftTables {
+      switch table {
+      case .capture:
+        let drafts = try Row.fetchAll(
+          db,
+          sql: """
+            SELECT metadata, revision FROM \(table.rawValue)
+            WHERE account_id = ? AND status IN ('editing', 'recovered')
+            """, arguments: [owner])
+        for row in drafts {
+          // A draft whose choices cannot be decoded may still need a registration.
+          guard let intent = try? decodeDraft(row).previewIntent() else { return }
+          switch intent.selectedPlace {
+          case .shop(let id), .newShop(let id, _): draftShops.insert(id.recordKey)
+          default: break
+          }
+        }
+      case .write:
+        if let row = try writeDraftRow(db), (row["payload"] as Data?) != nil {
+          guard let draft = try? StoredWriteDraft.read(row) else { return }
+          draftShops.formUnion(draft.payload.shopReferences)
+        }
+      case .pick:
+        if try table.hasActiveRows(db, owner: owner) { return }
+      case .itemEdit, .mealMemo:
+        break
       }
-    }
-    if let row = try writeDraftRow(db), (row["payload"] as Data?) != nil {
-      guard let draft = try? StoredWriteDraft.read(row) else { return }
-      draftShops.formUnion(draft.payload.shopReferences)
     }
     let draftKeys = String(decoding: try JSONEncoder().encode(draftShops.sorted()), as: UTF8.self)
     let redacted = try String.fetchAll(

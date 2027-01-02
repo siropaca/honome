@@ -205,16 +205,18 @@ extension RecordStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source, i.saved_at,
-          original.sha256 AS original_sha256, saved.basis, l.state, m.pair_op,
+        SELECT i.item_id, i.at, i.offset_min, i.wall_time, i.saved_at, saved.basis, saved.counts_as_latest,
+          coalesce(source.original_sha256, original.sha256) AS original_sha256, l.state, m.pair_op,
           l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced,
           \(Self.itemEditColumns)
         FROM record_meal_items m JOIN items i USING (account_id, item_id)
-        LEFT JOIN memberships saved USING (account_id, item_id, save_id)
+        JOIN memberships saved USING (account_id, item_id, save_id)
         LEFT JOIN item_photos created ON created.account_id = i.account_id
           AND created.item_id = i.item_id AND created.save_id = i.save_id AND created.ordinal = 0
         LEFT JOIN photos original ON original.account_id = created.account_id
           AND original.photo_id = created.photo_id
+        LEFT JOIN photo_sources source ON source.account_id = created.account_id
+          AND source.photo_id = created.photo_id
         \(Self.itemLocationJoin)
         \(Self.itemEditJoins)
         WHERE m.account_id = ? AND m.meal_id = ? \(lead == nil ? "" : "AND m.item_id = ?")
@@ -237,7 +239,6 @@ extension RecordStore {
         dish.flatMap { UUID(uuidString: $0.editItemId) }
         ?? group.photos.first?.itemID ?? id
       let position = try positionFromRow(row)
-      let clockSource: String = row["clock_source"]
       let savedAtMs: Int64 = row["saved_at"]
       let originalSha256: String? = row["original_sha256"]
       let basis: String? = row["basis"]
@@ -248,7 +249,7 @@ extension RecordStore {
         offsetMinutes: row["offset_min"], wallTime: row["wall_time"], position: position,
         locating: (row["state"] as String?) == "pending",
         editFields: dish?.fields ?? Self.itemEditFields(row),
-        nameOp: nameOp, countsAsLatest: countsAsLatestFromClockSource(clockSource),
+        nameOp: nameOp, countsAsLatest: row["counts_as_latest"],
         savedAtMs: savedAtMs, originalSha256: originalSha256, membershipBasis: basis)
     }
   }
@@ -379,8 +380,9 @@ extension RecordStore {
     let rows = try Row.fetchCursor(
       db,
       sql: """
-        SELECT m.meal_id, i.item_id, i.at, i.offset_min, i.wall_time, i.clock_source
+        SELECT m.meal_id, i.item_id, i.at, i.offset_min, i.wall_time, s.counts_as_latest
         FROM items i CROSS JOIN record_memberships m USING (account_id, item_id)
+        JOIN memberships s USING (account_id, item_id)
         WHERE i.account_id = ? AND i.at <= ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = i.account_id AND r.item_id = i.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
@@ -392,7 +394,7 @@ extension RecordStore {
           capture: .init(
             atMs: row["at"], offsetMinutes: row["offset_min"], position: nil,
             wallTime: row["wall_time"]),
-          countsAsLatest: countsAsLatestFromClockSource(row["clock_source"]))
+          countsAsLatest: row["counts_as_latest"])
       }
     }
   }

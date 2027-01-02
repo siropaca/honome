@@ -91,6 +91,7 @@ extension StoredRecordDraft where Payload == RecordMealMemoDraftPayload {
 public enum RecordInputDraftCandidate: Equatable, Sendable {
   case card(RecordCardDraftCandidate)
   case write(revision: Int64)
+  case pick(revision: Int64)
 }
 
 extension RecordStorage {
@@ -105,30 +106,35 @@ extension RecordStorage {
   /// Call after photography recovery. An unreadable writing slot can still be opened for its notice.
   public func recordDraftRecoveryOrder() throws -> [RecordInputDraftCandidate] {
     try readRecordRows { db, owner in
-      try Row.fetchAll(
+      let tables = recordDraftTables.filter { $0 != .capture }
+      let inputs = tables.enumerated().map { (index, table) -> String in
+        let item = table == .itemEdit ? "item_id" : "NULL"
+        let meal = table == .itemEdit || table == .mealMemo ? "meal_id" : "NULL"
+        let payload = table == .itemEdit || table == .mealMemo ? "payload" : "NULL"
+        return """
+          SELECT \(index) AS kind, \(item) AS item_id, \(meal) AS meal_id,
+            revision, updated_at, \(payload) AS payload \(table.activeRowsSQL)
+          """
+      }.joined(separator: " UNION ALL ")
+      return try Row.fetchAll(
         db,
-        sql: """
-          SELECT 0 AS kind, item_id, meal_id, revision, updated_at, payload FROM edit_drafts
-          WHERE account_id = :owner AND payload IS NOT NULL
-          UNION ALL
-          SELECT 1, NULL, meal_id, revision, updated_at, payload FROM meal_memo_drafts
-          WHERE account_id = :owner AND payload IS NOT NULL
-          UNION ALL
-          SELECT 2, NULL, NULL, revision, updated_at, NULL FROM write_drafts
-          WHERE account_id = :owner AND payload IS NOT NULL
-          ORDER BY updated_at DESC, kind, item_id, meal_id
-          """, arguments: ["owner": owner]
+        sql: "\(inputs) ORDER BY updated_at DESC, kind, item_id, meal_id",
+        arguments: ["owner": owner]
       ).compactMap { row in
-        switch row["kind"] as Int {
-        case 0:
+        switch tables[row["kind"] as Int] {
+        case .itemEdit:
           guard let draft = try? StoredItemEditDraft.read(row) else { return nil }
           return .card(.init(target: .item(draft.payload.start.itemID), revision: draft.revision))
-        case 1:
+        case .mealMemo:
           guard let draft = try? StoredMealMemoDraft.read(row) else { return nil }
           return .card(
             .init(target: .mealMemo(draft.payload.start.mealID), revision: draft.revision))
-        default:
+        case .write:
           return .write(revision: row["revision"])
+        case .pick:
+          return .pick(revision: row["revision"])
+        case .capture:
+          return nil
         }
       }
     }

@@ -195,8 +195,10 @@ struct RecordSyncStatusTests: RecordReviewFixture {
               i.wall_time, i.saved_at, i.method, i.platform, i.app_version, i.build, i.install_id
             FROM items i CROSS JOIN status_fixture f WHERE i.account_id = :owner;
           INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at, counts_as_latest)
             SELECT m.account_id, f.key, f.key, m.meal_id, f.key, m.action, m.basis, m.rule,
-              m.day_key, m.shown_decision_id, m.choice, m.decided_at
+              m.day_key, m.shown_decision_id, m.choice, m.decided_at, m.counts_as_latest
             FROM memberships m CROSS JOIN status_fixture f WHERE m.account_id = :owner;
           INSERT INTO photos
             SELECT p.account_id, f.key, p.at, p.offset_min, p.zone, p.clock_source,

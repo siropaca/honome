@@ -155,7 +155,10 @@ struct RecordShopLocationTests: RecordReviewFixture {
           INSERT OR IGNORE INTO meals VALUES (:owner, :meal);
           INSERT INTO items VALUES (:owner, :item, :save, :at, 540, NULL, 'opened', NULL,
             :at, 'written', 'ios', '1', 478, :install);
-          INSERT INTO memberships VALUES (:owner, :item, :save, :meal, :save, 'add', 'automatic',
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          VALUES (:owner, :item, :save, :meal, :save, 'add', 'automatic',
             2, NULL, NULL, 'automatic', :at);
           INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
             VALUES (:owner, :item, :save, 'name', 'Fixture dish', :at);

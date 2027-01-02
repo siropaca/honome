@@ -63,6 +63,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     expected["arranged_items"] = []
     expected["grdb_migrations"]?.append([.int64(9), .string("v9")])
     expected["write_drafts"] = []
+    includeV10Tables(in: &expected)
     try afterFailure.close()
 
     for _ in 0..<2 {
@@ -180,6 +181,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     await storage.stopPreviewWork()
     // Strip the schema additions made after build 963 from this disposable fixture.
     try await queue.write { db in
+      try removeV10Schema(db)
       try db.execute(
         sql: """
           ALTER TABLE sync_state DROP COLUMN wait_since;
@@ -202,6 +204,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     expected["arranged_items"] = []
     expected["grdb_migrations"]?.append([.int64(9), .string("v9")])
     expected["write_drafts"] = []
+    includeV10Tables(in: &expected)
     try queue.close()
 
     guard case .ready(let database) = try files.openExisting(),
@@ -264,6 +267,13 @@ struct RecordV4MigrationTests: RecordReviewFixture {
     "item_edits": ["pair_op"],
   ]
 
+  private func includeV10Tables(in expected: inout [String: [[DatabaseValue.Storage]]]) {
+    expected["grdb_migrations"]?.append([.int64(10), .string("v10")])
+    for table in ["pick_drafts", "unreadable_drafts", "photo_sources", "photo_locations"] {
+      expected[table] = []
+    }
+  }
+
   private func contents(_ reader: any DatabaseReader) throws -> [String: [[DatabaseValue.Storage]]]
   {
     try reader.read { db in
@@ -276,7 +286,7 @@ struct RecordV4MigrationTests: RecordReviewFixture {
         uniqueKeysWithValues: tables.map { name in
           let table = name.replacingOccurrences(of: "\"", with: "\"\"")
           let rows = try Row.fetchAll(db, sql: "SELECT rowid, * FROM \"\(table)\" ORDER BY rowid")
-          let added = Self.newColumns[name] ?? []
+          let added = (Self.newColumns[name] ?? []).union(["save_group", "counts_as_latest"])
           return (
             name, rows.map { row in row.filter { !added.contains($0.0) }.map { $0.1.storage } }
           )

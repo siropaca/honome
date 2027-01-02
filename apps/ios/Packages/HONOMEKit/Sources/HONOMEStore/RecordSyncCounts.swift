@@ -144,17 +144,7 @@ extension RecordStore {
   }
 
   static func hasSyncDraft(_ db: Database, owner: String) throws -> Bool {
-    try Bool.fetchOne(
-      db,
-      sql: """
-        SELECT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = :owner
-          AND d.status IN ('editing', 'recovered', 'damaged')
-          AND NOT EXISTS (SELECT 1 FROM items i WHERE i.account_id = d.account_id AND i.item_id = d.item_id)
-          AND NOT EXISTS (SELECT 1 FROM removed_items r WHERE r.account_id = d.account_id AND r.item_id = d.item_id))
-          OR EXISTS (SELECT 1 FROM edit_drafts WHERE account_id = :owner AND payload IS NOT NULL)
-          OR EXISTS (SELECT 1 FROM meal_memo_drafts WHERE account_id = :owner AND payload IS NOT NULL)
-          OR EXISTS (SELECT 1 FROM write_drafts WHERE account_id = :owner AND payload IS NOT NULL)
-        """, arguments: ["owner": owner]) == true
+    try recordDraftTables.contains { try $0.hasActiveRows(db, owner: owner) }
   }
 
   static let syncTotalCountSQL = """

@@ -58,7 +58,7 @@ private struct MealCaseItem: Decodable {
       capture: .init(
         atMs: atMs, offsetMinutes: offsetMinutes, position: position, wallTime: wallTime),
       savedAtMs: savedAtMs ?? atMs, originalSha256: originalSha256, removed: removed,
-      countsAsLatest: countsAsLatest ?? countsAsLatestFromClockSource(clockSource),
+      countsAsLatest: countsAsLatest ?? (clockSource != "meal"),
       leadId: leadId, basis: basis)
   }
 }

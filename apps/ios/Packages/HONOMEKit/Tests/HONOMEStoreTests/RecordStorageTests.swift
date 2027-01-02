@@ -117,7 +117,10 @@ struct RecordStorageTests {
             """, arguments: [owner, item, save, time, time, capture.installID?.recordKey])
         try db.execute(
           sql: """
-            INSERT INTO memberships VALUES (?, ?, ?, ?, ?, 'add', 'automatic', 2, NULL, NULL, 'automatic', ?)
+            INSERT INTO memberships
+              (account_id, item_id, op, meal_id, save_id, action, basis,
+                rule, day_key, shown_decision_id, choice, decided_at)
+            VALUES (?, ?, ?, ?, ?, 'add', 'automatic', 2, NULL, NULL, 'automatic', ?)
             """, arguments: [owner, item, save, meals[index % meals.count], save, time])
       }
       let plan = try Row.fetchAll(
@@ -816,7 +819,10 @@ struct RecordStorageTests {
       try db.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, meal])
       try db.execute(
         sql: """
-          INSERT INTO memberships VALUES (?, ?, ?, ?, ?, 'new', 'automatic', 2, NULL, NULL, 'automatic', 1)
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          VALUES (?, ?, ?, ?, ?, 'new', 'automatic', 2, NULL, NULL, 'automatic', 1)
           """, arguments: [owner, capture.name.item, save, meal, save])
       try db.execute(
         sql: """
@@ -927,7 +933,10 @@ struct RecordStorageTests {
       try db.execute(sql: "INSERT INTO meals VALUES (?, ?)", arguments: [owner, meal])
       try db.execute(
         sql: """
-          INSERT INTO memberships VALUES (?, ?, ?, ?, ?, 'new', 'automatic', 2, NULL, NULL, 'automatic', 1)
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          VALUES (?, ?, ?, ?, ?, 'new', 'automatic', 2, NULL, NULL, 'automatic', 1)
           """, arguments: [owner, itemID, save, meal, save])
     }
     let batch = try #require(next.recoveryBatches().first)

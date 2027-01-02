@@ -29,8 +29,7 @@
       let queue = try SQLiteAccountDatabase.connect(path: file.path)
       _ = try SQLiteAccountDatabase.make(
         queue: queue, build: 1, at: .now, restoring: account, through: "v2")
-      // Today's save path uses columns of v7 and the tables of v8. They are lent to v2 only while
-      // it runs, without the column that v8 adds to a table of v3.
+      // Lend the current save path newer columns and arrangement tables while building the v2 data.
       let arranged = try SQLiteAccountDatabase.sql(named: "v8")
         .replacing("ALTER TABLE item_edits ADD COLUMN pair_op TEXT;", with: "")
       try await queue.write { db in
@@ -40,7 +39,8 @@
             ALTER TABLE sync_state ADD COLUMN wait_since INTEGER;
             ALTER TABLE sync_state ADD COLUMN expired_at INTEGER;
             ALTER TABLE local_photos ADD COLUMN first_upload TEXT;
-            ALTER TABLE drafts ADD COLUMN notified_at INTEGER
+            ALTER TABLE drafts ADD COLUMN notified_at INTEGER;
+            ALTER TABLE memberships ADD COLUMN counts_as_latest INTEGER NOT NULL DEFAULT 1
             """)
       }
       let database = SQLiteAccountDatabase(
@@ -68,6 +68,7 @@
             ALTER TABLE sync_state DROP COLUMN expired_at;
             ALTER TABLE local_photos DROP COLUMN first_upload;
             ALTER TABLE drafts DROP COLUMN notified_at;
+            ALTER TABLE memberships DROP COLUMN counts_as_latest;
             DROP VIEW record_meal_items;
             DROP VIEW record_memberships;
             DROP TABLE arranged_items;

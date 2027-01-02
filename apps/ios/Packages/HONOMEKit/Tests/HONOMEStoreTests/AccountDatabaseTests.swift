@@ -235,7 +235,10 @@ struct AccountDatabaseTests {
             INSERT INTO items VALUES ('fixture', 'item', 'save', 100, 0, NULL, 'capture', NULL,
               101, 'camera', 'ios', '1', 1, 'install');
             INSERT INTO meals VALUES ('fixture', 'meal');
-            INSERT INTO memberships VALUES ('fixture', 'item', 'save', 'meal', 'save',
+            INSERT INTO memberships
+              (account_id, item_id, op, meal_id, save_id, action, basis,
+                rule, day_key, shown_decision_id, choice, decided_at)
+            VALUES ('fixture', 'item', 'save', 'meal', 'save',
               'new', 'automatic', 1, NULL, NULL, 'automatic', 101);
             """)
       }

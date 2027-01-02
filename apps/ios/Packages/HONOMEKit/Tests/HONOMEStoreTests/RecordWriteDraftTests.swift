@@ -24,14 +24,15 @@ struct RecordWriteDraftTests: RecordReviewFixture {
     let draft = try await storage.protect(jpeg(), capture: capture)
     let before = try queue.read(schema)
     #expect(before["write_drafts"] == nil)
+    try SQLiteAccountDatabase.migrate(queue, through: "v9")
+    let after = try queue.read(schema)
+    #expect(after["write_drafts"] != nil)
+    #expect(after.filter { $0.key != "write_drafts" } == before)
     try queue.close()
 
     guard case .ready(let reopened) = try files.openExisting(),
       let db = reopened as? SQLiteAccountDatabase
     else { throw RecordStoreError.unavailable }
-    let after = try db.queue.read(schema)
-    #expect(after["write_drafts"] != nil)
-    #expect(after.filter { $0.key != "write_drafts" } == before)
     let current = db.recordStorage(ticket: ticket, build: .init(version: "1", number: 1130))
     #expect(try await current.locationJobs(atMs: fixtureTime).map(\.itemID) == [capture.itemID])
     #expect(

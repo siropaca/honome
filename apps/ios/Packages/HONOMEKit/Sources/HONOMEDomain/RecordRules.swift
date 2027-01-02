@@ -127,11 +127,6 @@ public struct MealItem: Sendable {
   }
 }
 
-/// Derives the membership flag when projecting a record that predates the flag.
-package func countsAsLatestFromClockSource(_ clockSource: String?) -> Bool {
-  clockSource != "meal"
-}
-
 /// Checks whether a dish can be saved with its photo links or canonical name.
 public func isRecordable(photoCount: Int, name: String?) -> Bool {
   photoCount > 0 || name.map { !recordTrim($0).isEmpty } == true

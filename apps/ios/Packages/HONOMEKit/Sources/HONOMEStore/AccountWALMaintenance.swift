@@ -52,12 +52,12 @@ final class AccountWALMaintenance: Sendable {
   }
 
   func observe(_ writer: any DatabaseWriter) {
-    let changes = DatabaseRegionObservation(
-      tracking: Table("items"), Table("meals"), Table("memberships"), Table("place_decisions"),
-      Table("item_edits"), Table("edit_drafts"), Table("removed_items"),
-      Table("meal_memos"), Table("meal_memo_drafts"), Table("write_drafts"),
-      Table("meal_questions"),
-      Table("arrangements"), Table("arranged_items"))
+    let tables =
+      [
+        "items", "meals", "memberships", "place_decisions", "item_edits", "removed_items",
+        "meal_memos", "meal_questions", "arrangements", "arranged_items",
+      ] + recordDraftTables.map(\.rawValue)
+    let changes = DatabaseRegionObservation(tracking: tables.map { Table($0) })
     let token = changes.start(in: writer) { _ in
       Self.log.error("Could not observe record commits for WAL flushing")
     } onChange: { [weak self] _ in

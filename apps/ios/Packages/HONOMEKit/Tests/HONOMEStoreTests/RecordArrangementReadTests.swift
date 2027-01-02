@@ -268,7 +268,8 @@ struct RecordArrangementReadTests: RecordReviewFixture {
         sql: """
           UPDATE items SET method = 'written', clock_source = 'meal'
             WHERE account_id = :owner AND item_id = :item;
-          UPDATE memberships SET meal_id = :meal WHERE account_id = :owner AND item_id = :item;
+          UPDATE memberships SET meal_id = :meal, counts_as_latest = 0
+            WHERE account_id = :owner AND item_id = :item;
           DELETE FROM item_photos WHERE account_id = :owner AND item_id = :item;
           INSERT INTO item_edits (account_id, item_id, op, field, value, changed_at)
             SELECT account_id, item_id, save_id, 'name', :name, at FROM items

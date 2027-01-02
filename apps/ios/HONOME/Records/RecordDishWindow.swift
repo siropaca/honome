@@ -196,6 +196,8 @@ final class RecordDishWindow {
         await writer?.restore(revision: revision) {
           canPresent() && !presentingEdit && !mealMemo.isBusy
         }
+      case .pick:
+        continue
       }
     }
   }

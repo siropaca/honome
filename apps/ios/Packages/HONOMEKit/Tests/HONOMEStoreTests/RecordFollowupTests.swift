@@ -388,7 +388,10 @@ private func synced(_ s: RecordStorage) async throws {
         ])
       try db.execute(
         sql: """
-          INSERT INTO memberships VALUES (?,?,?,?,?,'add','automatic',2,NULL,?,'kept',?)
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          VALUES (?,?,?,?,?,'add','automatic',2,NULL,?,'kept',?)
           """,
         arguments: [
           owner, late.recordKey, save.recordKey, v.mealID.recordKey, save.recordKey, home,

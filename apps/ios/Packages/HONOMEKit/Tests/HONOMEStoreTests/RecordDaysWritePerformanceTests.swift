@@ -24,7 +24,10 @@ struct RecordDaysWritePerformanceTests: RecordReviewFixture {
           INSERT INTO meals SELECT DISTINCT ?, meal FROM b;
           INSERT INTO items SELECT ?, item, item, at, 540, NULL, 'device', NULL, at, 'camera', 'ios', '1', 1, 'fixture' FROM b;
           INSERT INTO photos SELECT ?, photo, at, 540, NULL, 'device', NULL, printf('%064d',0), 1, 'image/jpeg', 8, 6, 1 FROM b;
-          INSERT INTO memberships SELECT ?, item, item, meal, item, 'new', 'automatic', 1, NULL, NULL, 'automatic', at FROM b;
+          INSERT INTO memberships
+            (account_id, item_id, op, meal_id, save_id, action, basis,
+              rule, day_key, shown_decision_id, choice, decided_at)
+          SELECT ?, item, item, meal, item, 'new', 'automatic', 1, NULL, NULL, 'automatic', at FROM b;
           INSERT INTO item_photos SELECT ?, item, photo, 0, item FROM b;
           INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state) SELECT ?, photo, 0, 0, 'awaiting' FROM b;
           """, arguments: [owner, owner, owner, owner, owner, owner])

@@ -451,20 +451,42 @@ extension RecordStore {
   }
 
   /// Projects the original membership before applying the arrangement history.
-  func insertSavedMembership(_ db: Database, _ membership: some RecordSavedMembershipFields) throws
-  {
+  func insertSavedMembership(
+    _ db: Database, _ membership: some RecordSavedMembershipFields, countsAsLatest: Bool? = nil
+  ) throws {
+    try insertSavedMembership(
+      db,
+      fields: [
+        "item_id": membership.itemId.databaseValue, "op": membership.op.databaseValue,
+        "meal_id": membership.mealId.databaseValue, "save_id": membership.saveId.databaseValue,
+        "action": membership.action.rawValue.databaseValue,
+        "basis": membership.basis.rawValue.databaseValue, "rule": membership.rule.databaseValue,
+        "day_key": membership.dayKey.databaseValue,
+        "shown_decision_id": membership.shownDecisionId.databaseValue,
+        "choice": membership.choice.rawValue.databaseValue,
+        "decided_at": recordMilliseconds(membership.decidedAt).databaseValue,
+        "counts_as_latest": countsAsLatest.databaseValue,
+      ])
+  }
+
+  /// Uses the stored item clock for legacy saves and pre-v10 archived rows.
+  func insertSavedMembership(
+    _ db: Database, fields: [String: DatabaseValue], ignoringConflict: Bool = false
+  ) throws {
+    var arguments = fields
+    arguments["account_id"] = owner.databaseValue
+    arguments["counts_as_latest"] = fields["counts_as_latest"] ?? .null
     try db.execute(
       sql: """
         INSERT INTO memberships (account_id, item_id, op, meal_id, save_id, action, basis,
-          rule, day_key, shown_decision_id, choice, decided_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          rule, day_key, shown_decision_id, choice, decided_at, counts_as_latest)
+        VALUES (:account_id, :item_id, :op, :meal_id, :save_id, :action, :basis,
+          :rule, :day_key, :shown_decision_id, :choice, :decided_at,
+          CASE WHEN (SELECT clock_source FROM items WHERE account_id = :account_id
+            AND item_id = :item_id) = 'meal' THEN 0 ELSE coalesce(:counts_as_latest, 1) END)
+        \(ignoringConflict ? "ON CONFLICT (account_id, item_id, op) DO NOTHING" : "")
         """,
-      arguments: [
-        owner, membership.itemId, membership.op, membership.mealId, membership.saveId,
-        membership.action.rawValue, membership.basis.rawValue, membership.rule, membership.dayKey,
-        membership.shownDecisionId, membership.choice.rawValue,
-        recordMilliseconds(membership.decidedAt),
-      ])
+      arguments: StatementArguments(arguments))
   }
 
   /// Writes a location observation independently of membership.

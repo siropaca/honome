@@ -89,6 +89,7 @@ struct RecordArrangementLegacyTests: RecordReviewFixture {
     let bytes = try originals.map { try Data(contentsOf: $0) }
     await legacy.stopPreviewWork()
     try await database.queue.write { db in
+      try removeV10Schema(db)
       try db.execute(
         sql: """
           DROP VIEW record_meal_items;
