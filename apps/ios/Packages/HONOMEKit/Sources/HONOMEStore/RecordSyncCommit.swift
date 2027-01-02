@@ -9,8 +9,11 @@ extension RecordStorage {
     _ response: RecordsCommitResponse, request: RecordsCommitRequest, atMs: Int64
   ) async throws {
     let recoverable = try access { store in
-      let (removed, recoverable) = try store.write { db, _ in
-        try store.acceptSyncCommit(db, response: response, request: request, atMs: atMs)
+      let (removed, recoverable) = try store.writeWithSaveFiles { db, _, groups in
+        let result = try store.acceptSyncCommit(
+          db, response: response, request: request, atMs: atMs)
+        groups = result.0.saveGroups
+        return result
       }
       for pair in removed.files {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)

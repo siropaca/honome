@@ -660,31 +660,228 @@ struct RecordPickSaveTests: RecordReviewFixture {
     #expect(try Data(contentsOf: file) == Data([0]))
   }
 
-  @Test func rewritingTheSaveFileOmitsOriginalsAlreadyMarkedForCleanup() async throws {
+  @Test(arguments: [true, false])
+  func removingAnUnsentPickRewritesTheSaveFile(first: Bool) async throws {
     let database = try openDatabase()
     let storage = storage(database)
     let files = try files(database)
-    let revision = try await checkpoint(
-      storage, plus([try photo(1, in: files), try photo(2, in: files)]))
-    let saved = try await save(storage, revision: revision)
-    let group = saved.saveGroup.recordKey
-    let removed = saved.items[0]
-    let surviving = saved.items[1]
-    let store = try database.records(ticket: ticket, build: Self.build)
-    try store.write { db, owner in
-      try db.execute(
-        sql: "DELETE FROM item_photos WHERE account_id = ? AND item_id = ?",
-        arguments: [owner, removed.itemID.recordKey])
-      _ = try store.retireLocalPhoto(db, key: removed.photoID.recordKey)
-      try store.dropItemWork(db, item: removed.itemID.recordKey, inFlight: false, atMs: fixtureTime)
-      try store.writeSaveFile(db, saveGroup: group)
+    var draft = plus(try (1...3).map { try photo($0, in: files, withPosition: $0 == 1) })
+    let shop = try rid()
+    draft.meals[0].selectedPlace = .newShop(id: shop, name: "Fixture shop")
+    let saved = try await save(storage, revision: checkpoint(storage, draft))
+    let before = try pageWires(database, saved)
+    let removed = saved.items[first ? 0 : 1]
+    let survivors = saved.items.filter { $0.itemID != removed.itemID }
+
+    _ = try await storage.removeItem(removed.itemID, request: req(fixtureTime + 10))
+    let after = try pageWires(database, saved, photos: Set(survivors.map(\.photoID)))
+    #expect(after.map(\.kind) == ["pick", "pick", "place", "remove"])
+    #expect(after.last?.body.directItem == removed.itemID.recordKey)
+    #expect(!after.dropLast().contains { $0.body.directItem == removed.itemID.recordKey })
+    try expectValidPickPairs(after)
+    let oldPlace = try #require(before.first { $0.kind == "place" }?.body)
+    let newPlace = try #require(after.first { $0.kind == "place" }?.body)
+    guard case .place(let original) = oldPlace, case .place(let current) = newPlace else {
+      throw RecordStoreError.invalidSave
     }
-    let value = try manifests(database).read(group)
-    #expect(value.photos.map(\.photoID) == [surviving.photoID])
-    #expect(value.operations.count == 1)
+    #expect((current.op != original.op) == first)
+    #expect((current.saveId == nil) == first)
+    #expect(current.decision.shopId == shop.recordKey)
+    #expect(!FileManager.default.fileExists(atPath: files.original(removed.copyID).path))
+    for item in survivors {
+      #expect(FileManager.default.fileExists(atPath: files.original(item.copyID).path))
+    }
+  }
+
+  @Test(arguments: [true, false])
+  func receivingRemovalOfOneOriginalRewritesTheGroupedSave(removeLead: Bool) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let saved = try await save(storage, revision: checkpoint(storage, namedPage(database)))
+    let removed = saved.items[removeLead ? 0 : 1]
+    let surviving = saved.items[removeLead ? 1 : 0]
+    let at = fixtureTime + 10
+    let tombstone = RemoveRecordBody(
+      owner: owner.recordKey, op: try rid(at).recordKey, changedAt: recordDate(at),
+      itemId: removed.itemID.recordKey, removedAt: recordDate(at),
+      photoId: removed.photoID.recordKey)
+    let bytes = try APICodec.encoder().encode(tombstone)
+    let entry = RecordsChangesResponseEntriesItem(
+      seq: 1, op: tombstone.op, kind: tombstone.kind, body: String(decoding: bytes, as: UTF8.self),
+      digest: OriginalPhoto.digest(bytes))
+    let epoch = UUID().recordKey
+    try await storage.acceptSyncHead(
+      .init(owner: owner.recordKey, epoch: epoch, high: 1, needPhotoIds: [], more: false))
+    try await storage.receiveSyncPage(
+      .init(owner: owner.recordKey, epoch: epoch, high: 1, entries: [entry], more: false),
+      through: 1)
+
+    let wires = try pageWires(database, saved, photos: [surviving.photoID])
+    #expect(
+      wires.map(\.kind).sorted()
+        == (removeLead ? ["arrange", "pick", "place"] : ["arrange", "edit", "pick", "place"]))
+    #expect(!wires.contains { $0.body.directItem == removed.itemID.recordKey })
+    try expectValidPickPairs(wires)
+    let meal = try #require(try await storage.mealSnapshot(id: surviving.mealID))
+    #expect(meal.items.flatMap(\.photos).map(\.photoID) == [surviving.photoID])
+    let copies = try files(database)
+    #expect(!FileManager.default.fileExists(atPath: copies.original(removed.copyID).path))
+    #expect(FileManager.default.fileExists(atPath: copies.original(surviving.copyID).path))
+  }
+
+  @Test func removingTheWholePickedMealLeavesOnlyRemovalAndMealWork() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let saved = try await save(storage, revision: checkpoint(storage, namedPage(database)))
+    let meal = try #require(saved.items.first?.mealID)
+    let shown = try #require(try await storage.removalConfirmation(for: .meal(meal)))
+    guard case .removed = try await storage.remove(shown, request: req(fixtureTime + 10)) else {
+      throw RecordStoreError.notFound
+    }
+    let wires = try pageWires(database, saved, photos: [])
+    #expect(wires.map(\.kind).sorted() == ["arrange", "place", "remove", "remove"])
+    #expect(
+      Set(wires.filter { $0.kind == "remove" }.compactMap { $0.body.directItem })
+        == Set(saved.items.map { $0.itemID.recordKey }))
+    let copies = try files(database)
+    for item in saved.items {
+      #expect(!FileManager.default.fileExists(atPath: copies.original(item.copyID).path))
+    }
+  }
+
+  enum PickPairState: CaseIterable {
+    case ungrouped, originalOnly, replay
+  }
+
+  @Test(arguments: PickPairState.allCases)
+  func rewritingDuringSyncKeepsAUsablePickPair(state: PickPairState) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    var draft = plus([try photo(1, in: files, withPosition: true), try photo(2, in: files)])
+    draft.meals[0].selectedPlace = .home
+    let saved = try await save(storage, revision: checkpoint(storage, draft))
+    let wires = try pageWires(database, saved)
+    let place = try #require(wires.first { $0.kind == "place" })
+    guard case .place(let original) = place.body else { throw RecordStoreError.invalidSave }
+    try await storage.write { db, owner in
+      switch state {
+      case .originalOnly:
+        try db.execute(
+          sql: "UPDATE outbox SET repair = 1 WHERE account_id = ? AND op = ?",
+          arguments: [owner, original.saveId])
+        try db.execute(
+          sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, original.op])
+      case .replay:
+        try db.execute(
+          sql: "UPDATE outbox SET repair = 1, replay_order = 1 WHERE account_id = ? AND op = ?",
+          arguments: [owner, original.saveId])
+        fallthrough
+      case .ungrouped:
+        try db.execute(
+          sql: "UPDATE outbox SET save_group = NULL WHERE account_id = ? AND op = ?",
+          arguments: [owner, original.op])
+      }
+    }
+
+    _ = try await storage.removeItem(saved.items[1].itemID, request: req(fixtureTime + 10))
+    let file = try manifests(database).read(saved.saveGroup.recordKey)
+    #expect(file.photos.map(\.photoID) == [saved.items[0].photoID])
+    let remaining = try file.operations.map(decodePageWire)
+    #expect(
+      remaining.map(\.kind).sorted()
+        == (state == .originalOnly ? ["remove"] : ["pick", "place", "remove"]))
+    try expectValidPickPairs(remaining)
+  }
+
+  @Test func aFailedRemovalCommitRestoresThePreviousSaveFile() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let saved = try await save(storage, revision: checkpoint(storage, namedPage(database)))
+    let meal = try #require(saved.items.first?.mealID)
+    let shown = try #require(try await storage.removalConfirmation(for: .meal(meal)))
+    let manifests = try manifests(database)
+    let group = saved.saveGroup.recordKey
+    let original = try manifests.read(group)
+    try await storage.write { db, _ in
+      try db.execute(
+        sql: """
+          CREATE TABLE removal_parent (id INTEGER PRIMARY KEY);
+          CREATE TABLE removal_child (id INTEGER REFERENCES removal_parent DEFERRABLE INITIALLY DEFERRED);
+          CREATE TRIGGER fail_removal AFTER INSERT ON removed_items
+          BEGIN INSERT INTO removal_child VALUES (1); END;
+          """)
+    }
+    let store = try database.records(ticket: ticket, build: Self.build)
+    #expect(throws: DatabaseError.self) {
+      _ = try store.remove(shown, request: req(fixtureTime + 10)) { point in
+        if point == .beforeCommit {
+          let published = try manifests.read(group)
+          #expect(published.photos.isEmpty)
+        }
+      }
+    }
+    #expect(try manifests.read(group) == original)
+    #expect(try await storage.removalConfirmation(for: .meal(meal)) == shown)
+    let copies = try files(database)
+    for item in saved.items {
+      #expect(FileManager.default.fileExists(atPath: copies.original(item.copyID).path))
+    }
+  }
+
+  @Test func anUnwritableSaveFilePreventsRemoval() async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    let saved = try await save(
+      storage, revision: checkpoint(storage, plus([try photo(1, in: files)])))
+    let item = try #require(saved.items.first)
+    let file = try manifests(database).file(saved.saveGroup.recordKey)
+    let original = try Data(contentsOf: file)
+    try DurableRecordFiles.remove(file)
+    try DurableRecordFiles.directory(file)
+    await #expect(throws: (any Error).self) {
+      try await storage.removeItem(item.itemID, request: req(fixtureTime + 10))
+    }
+    #expect(try await storage.removalConfirmation(for: .item(item.itemID)) != nil)
+    #expect(FileManager.default.fileExists(atPath: files.original(item.copyID).path))
+    try DurableRecordFiles.remove(file)
+    try original.write(to: file)
+    _ = try await storage.removeItem(item.itemID, request: req(fixtureTime + 10))
   }
 
   #if os(macOS)
+    @Test func processDeathBeforeRemovalCommitRebuildsTheSaveFileOnLaunch() async throws {
+      let database = try openDatabase()
+      let storage = storage(database)
+      let files = try files(database)
+      let saved = try await save(
+        storage,
+        revision: checkpoint(storage, plus([try photo(1, in: files), try photo(2, in: files)])))
+      let item = try #require(saved.items.first?.itemID)
+      let manifests = try manifests(database)
+      let group = saved.saveGroup.recordKey
+      let original = try manifests.read(group)
+      let folder = try #require(database.recordsFolder).deletingLastPathComponent()
+      try database.queue.close()
+      try await #require(processExitsWith: .signal(SIGKILL)) {
+        [folder = folder as URL, item = item as UUID] in
+        let database = try Self.reopen(folder)
+        let store = try database.records(ticket: ticket, build: Self.build)
+        _ = try store.removeItem(item, request: req(fixtureTime + 10)) { point in
+          if point == .beforeCommit {
+            kill(getpid(), SIGKILL)
+            while true { pause() }
+          }
+        }
+      }
+      #expect(try manifests.read(group).photos.count == 1)
+      let reopened = try Self.reopen(folder)
+      _ = try await reopened.recordStorage(ticket: ticket, build: Self.build).recoverOnLaunch()
+      #expect(try manifests.read(group) == original)
+    }
+
     @Test(arguments: [PickSavePoint.afterSaveFile, .afterCommit])
     func processDeathLeavesTheDraftOrCompleteSave(point: PickSavePoint) async throws {
       let database = try openDatabase()
@@ -805,12 +1002,30 @@ struct RecordPickSaveTests: RecordReviewFixture {
     let body: SyncRecordBody
   }
 
+  private struct WireIdentity: Decodable {
+    let kind: String
+    let op: String
+  }
+
+  private func decodePageWire(_ raw: Data) throws -> PageWire {
+    let wire = try JSONDecoder().decode(WireIdentity.self, from: raw)
+    return try PageWire(
+      kind: wire.kind,
+      body: SyncRecordBody(kind: wire.kind, op: wire.op, body: raw, owner: owner.recordKey))
+  }
+
   private func pageWires(_ database: SQLiteAccountDatabase, _ result: RecordPickCompletion)
     throws -> [PageWire]
   {
+    try pageWires(database, result, photos: Set(result.items.map(\.photoID)))
+  }
+
+  private func pageWires(
+    _ database: SQLiteAccountDatabase, _ result: RecordPickCompletion, photos: Set<UUID>
+  ) throws -> [PageWire] {
     let group = result.saveGroup.recordKey
     let manifest = try manifests(database).read(group)
-    #expect(Set(manifest.photos.map(\.photoID)) == Set(result.items.map(\.photoID)))
+    #expect(Set(manifest.photos.map(\.photoID)) == photos)
     return try database.queue.read { db in
       let rows = try Row.fetchAll(
         db,
@@ -823,6 +1038,17 @@ struct RecordPickSaveTests: RecordReviewFixture {
           body: try SyncRecordBody(
             kind: row["kind"], op: row["op"], body: row["body"], owner: owner.recordKey))
       }
+    }
+  }
+
+  private func expectValidPickPairs(_ wires: [PageWire]) throws {
+    let places = wires.compactMap { wire -> PlaceRecordBody? in
+      if case .place(let body) = wire.body { body } else { nil }
+    }
+    for wire in wires {
+      guard case .pick(let pick) = wire.body, let pair = pick.pairedPlaceId else { continue }
+      let place = try #require(places.first { $0.op == pair })
+      #expect(place.saveId == pick.op && place.decision.mealId == pick.membership.mealId)
     }
   }
 

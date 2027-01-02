@@ -65,12 +65,15 @@ extension RecordStore {
         sql: "DELETE FROM removed_items WHERE account_id = ? AND item_id = ? AND op = ?",
         arguments: [owner, value.itemId, value.op])
       let lifted = db.changesCount > 0
-      try db.execute(
+      let groups = try Optional<String>.fetchAll(
+        db,
         sql: """
           DELETE FROM outbox AS o WHERE account_id = ? AND kind = 'remove' AND op = ?
             AND EXISTS (SELECT 1 FROM outbox_items x WHERE x.account_id = o.account_id
               AND x.op = o.op AND x.item_id = ?)
+          RETURNING save_group
           """, arguments: [owner, value.op, value.itemId])
+      removals.saveGroups.formUnion(groups.compactMap { $0 })
       guard lifted else { return }
       try refreshArrangements(db, items: [value.itemId], batch: batch)
       // Retain only sequence and item identity while the deletion is in effect.
@@ -501,10 +504,11 @@ extension RecordStore {
   }
 
   /// Applies a deletion and lets the caller clean up files after the transaction commits.
+  @discardableResult
   func receiveSyncRemoval(
     _ db: Database, _ value: RemoveRecordBody, confirmed: Bool = true,
     removals: inout SyncRemovals, batch: ArrangementProjectionBatch? = nil
-  ) throws {
+  ) throws -> String? {
     let item = value.itemId
     let meal = try liveItemSavedMeal(db, item: item)
     let displayedMeal = try String.fetchOne(
@@ -537,6 +541,7 @@ extension RecordStore {
       db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
       arguments: [owner, item])
     let creationPhoto = try creationPhotoForRemoval(db, item: item)
+    let originalGroup = try collectRemovalSaveGroups(db, item: item, into: &removals.saveGroups)
     let keys = try String.fetchAll(
       db,
       sql: """
@@ -577,7 +582,7 @@ extension RecordStore {
           AND op IN (SELECT op FROM outbox_items WHERE account_id = ? AND item_id = ?)
           """, arguments: [owner, owner, item])
     }
-    try dropItemWork(db, item: item, inFlight: true, atMs: now)
+    try dropItemWork(db, item: item, inFlight: true, atMs: now, saveGroups: &removals.saveGroups)
     try purgeRemovedInbox(db, item: item, photos: retired)
     for table in [
       "pending_fixes", "drafts", "memberships", "item_locations", "superseded", "items",
@@ -606,5 +611,6 @@ extension RecordStore {
         arguments: [owner, saved])
     }
     if visible { removals.items.append(itemID) }
+    return originalGroup
   }
 }

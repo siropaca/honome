@@ -76,6 +76,35 @@ struct RecordSaveFiles {
 extension RecordStore {
   private var saveFiles: RecordSaveFiles { .init(root: root, owner: owner) }
 
+  /// Keeps file publication and rollback under the same lock as the database write.
+  func writeWithSaveFiles<T>(
+    _ body: (Database, String, inout Set<String>) throws -> T,
+    beforeCommit: (T) throws -> Void = { _ in }
+  ) throws -> T {
+    try database.recordsLock.withLock {
+      var groups: Set<String> = []
+      var attempted: [String] = []
+      do {
+        return try authenticatedWrite { db, owner in
+          let result = try body(db, owner, &groups)
+          for group in groups.sorted() {
+            attempted.append(group)
+            try writeSaveFile(db, saveGroup: group)
+          }
+          try beforeCommit(result)
+          return result
+        }
+      } catch {
+        if !attempted.isEmpty {
+          try? read { db, _ in
+            for group in attempted { try? writeSaveFile(db, saveGroup: group) }
+          }
+        }
+        throw error
+      }
+    }
+  }
+
   func saveFileInstallID(_ db: Database) throws -> String {
     guard let install = try String.fetchOne(db, sql: "SELECT install_id FROM install WHERE id = 1"),
       syncID(install, version: 4)
@@ -102,31 +131,64 @@ extension RecordStore {
   }
 
   func reconcileSaveFiles(_ db: Database) throws {
-    let groups = try Set(
+    let groups = try pendingSaveGroups(db)
+    for group in groups { try writeSaveFile(db, saveGroup: group) }
+    try removeSettledSaveFiles(db, groups: saveFiles.groups(), pending: groups)
+    try saveFiles.clearInterruptedWrites()
+  }
+
+  /// Checks once after sync settles meal work instead of rewriting files for each receipt.
+  func pruneSettledSaveFiles() throws {
+    try database.recordsLock.withLock {
+      let groups = try saveFiles.groups()
+      guard !groups.isEmpty else { return }
+      try read { db, _ in
+        try removeSettledSaveFiles(db, groups: groups, pending: pendingSaveGroups(db))
+      }
+    }
+  }
+
+  private func removeSettledSaveFiles(_ db: Database, groups: [String], pending: Set<String>) throws
+  {
+    let install = try saveFileInstallID(db)
+    let files = saveFiles
+    for group in groups where !pending.contains(group) {
+      // A replacement database cannot decide which groups in an older file were committed.
+      guard let value = try? files.read(group), value.databaseInstallID == install else { continue }
+      try removeOriginalFile(files.file(group))
+    }
+  }
+
+  // A repair needs its body again only when a new server generation may need the record replayed.
+  private static let unsentSaveOperationSQL =
+    "receipt_epoch IS NULL AND (repair = 0 OR replay_order IS NOT NULL)"
+  private static let unconfirmedSavePhotoSQL = """
+    l.path IS NOT NULL AND l.state <> 'cleanup'
+      AND (l.needs_upload = 1 OR l.confirmed_epoch IS NULL OR l.confirmed_epoch IS NOT s.epoch)
+    """
+
+  private func pendingSaveGroups(_ db: Database) throws -> Set<String> {
+    try Set(
       String.fetchAll(
         db,
         sql: """
           SELECT save_group FROM outbox WHERE account_id = ? AND save_group IS NOT NULL
-          UNION SELECT save_group FROM local_photos WHERE account_id = ? AND save_group IS NOT NULL
+            AND \(Self.unsentSaveOperationSQL)
+          UNION SELECT l.save_group FROM local_photos l LEFT JOIN sync_state s USING (account_id)
+          WHERE l.account_id = ? AND l.save_group IS NOT NULL AND \(Self.unconfirmedSavePhotoSQL)
           """, arguments: [owner, owner]))
-    let install = try saveFileInstallID(db)
-    for group in groups { try writeSaveFile(db, saveGroup: group) }
-    let files = saveFiles
-    for group in try files.groups() where !groups.contains(group) {
-      // A replacement database cannot decide which groups in an older file were committed.
-      guard let value = try? files.read(group), value.databaseInstallID == install else { continue }
-      try writeSaveFile(db, saveGroup: group)
-    }
-    try files.clearInterruptedWrites()
   }
 
   private func saveFileSnapshot(_ db: Database, saveGroup: String) throws -> RecordSaveFile {
-    let operations = try Data.fetchAll(
+    let pending = try Row.fetchAll(
       db,
       sql: """
-        SELECT body FROM outbox WHERE account_id = ? AND save_group = ?
+        SELECT op, body, paired_place_id, save_id, meal_id FROM outbox
+        WHERE account_id = ? AND save_group = ?
+          AND \(Self.unsentSaveOperationSQL)
         ORDER BY enqueued_at, rowid
         """, arguments: [owner, saveGroup])
+    let operations = try saveFileOperations(db, pending: pending)
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -135,9 +197,7 @@ extension RecordStore {
         LEFT JOIN photos f USING (account_id, photo_id)
         LEFT JOIN item_photos p USING (account_id, photo_id)
         LEFT JOIN sync_state s USING (account_id)
-        WHERE l.account_id = ? AND l.save_group = ? AND l.path IS NOT NULL
-          AND l.state <> 'cleanup'
-          AND (l.needs_upload = 1 OR l.confirmed_epoch IS NULL OR l.confirmed_epoch IS NOT s.epoch)
+        WHERE l.account_id = ? AND l.save_group = ? AND \(Self.unconfirmedSavePhotoSQL)
         ORDER BY l.photo_id, p.item_id
         """, arguments: [owner, saveGroup])
     let photos = try rows.map { row in
@@ -153,5 +213,34 @@ extension RecordStore {
     return try .init(
       owner: owner, saveGroup: saveGroup, databaseInstallID: saveFileInstallID(db),
       operations: operations, photos: photos)
+  }
+
+  private func saveFileOperations(_ db: Database, pending: [Row]) throws -> [Data] {
+    var included = Set(pending.map { $0["op"] as String })
+    var operations = pending.map { $0["body"] as Data }
+    for root in pending {
+      guard let pair: String = root["paired_place_id"], included.insert(pair).inserted else {
+        continue
+      }
+      // Stream comparison can settle or requeue the place independently of its root.
+      let bytes = try Data.fetchOne(
+        db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ? AND kind = 'place'",
+        arguments: [owner, pair])
+      let original =
+        try bytes
+        ?? Data.fetchOne(
+          db,
+          sql:
+            "SELECT raw FROM inbox WHERE account_id = ? AND op = ? AND kind = 'place' AND applied = 1 AND raw IS NOT NULL",
+          arguments: [owner, pair])
+      guard let original,
+        case .place(let place) = try SyncRecordBody(
+          kind: "place", op: pair, body: original, owner: owner),
+        place.saveId == root["save_id"] as String?,
+        place.decision.mealId == root["meal_id"] as String?
+      else { throw RecordStoreError.invalidSave }
+      operations.append(original)
+    }
+    return operations
   }
 }

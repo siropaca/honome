@@ -185,6 +185,7 @@ extension RecordStorage {
         }
         try store.pruneUnusedPlaces(db)
       }
+      try? store.pruneSettledSaveFiles()
     }
   }
 }

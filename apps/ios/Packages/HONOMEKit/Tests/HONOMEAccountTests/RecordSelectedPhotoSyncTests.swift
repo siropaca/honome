@@ -20,48 +20,9 @@
       let originals = try [41, 53].map { try selectedPNG(tone: $0) }
       let at = recordMilliseconds(.now)
       let names = ["First dish", "Second dish"]
-      let photos = try await left.storage.access { store in
-        let files = PickedPhotoFiles(root: store.root, owner: store.ownerID)
-        try DurableRecordFiles.directory(files.directory)
-        return try originals.enumerated().map { index, bytes in
-          let copy = UUID()
-          let image = try #require(RecordImageFile(bytes))
-          try bytes.write(to: files.original(copy))
-          let hash = OriginalPhoto.digest(bytes)
-          return RecordPickedPhoto(
-            copyID: copy, libraryID: nil, selectionNumber: index, selectedTimeZone: "GMT",
-            name: names[index],
-            state: .ready(
-              .init(
-                original: .init(
-                  sha256: hash, byteCount: bytes.count, mediaType: "image/png",
-                  pixelWidth: image.pixelWidth, pixelHeight: image.pixelHeight,
-                  orientation: image.orientation),
-                originalSHA256: hash, originalType: "image/png", atMs: nil, offsetMinutes: nil,
-                wallTime: nil, position: nil)))
-        }
-      }
-      let copies = photos.map(\.copyID)
-      let draft = RecordPickDraftPayload(
-        openedAt: at, offsetMinutes: 0, entry: .plus, photos: photos,
-        meals: [
-          .init(
-            destination: .new(draftID: UUID()), assignments: copies.map { .init(copyID: $0) },
-            selectedPlace: .home)
-        ],
-        groups: [
-          .init(
-            copyIDs: copies, nameSourceCopyID: copies[1], selectedName: names[1],
-            editedName: "Renamed dish")
-        ])
-      let revision = try await left.storage.updatePickDraft(
-        draft, expectedRevision: 0, updatedAt: at)
-      let result = try await left.storage.completePickDraft(
-        expectedRevision: revision, atMs: at, offsetMinutes: 0)
-      guard case .saved(let saved) = result, let lead = saved.items.first else {
-        Issue.record("Expected to save the selected page")
-        return
-      }
+      let saved = try await saveSelectedPage(
+        left.storage, originals: originals, names: names, at: at, grouped: true, place: .home)
+      let lead = try #require(saved.items.first)
       let wires = try await left.storage.access { store in
         try RecordSaveFiles(root: store.root, owner: store.owner).read(saved.saveGroup.recordKey)
           .operations
@@ -95,6 +56,110 @@
       let separated = try #require(try await left.storage.mealSnapshot(id: meal.id))
       #expect(separated.items.map(\.id) == saved.items.map(\.itemID))
       #expect(separated.items.map(\.name) == ["Renamed dish", names[1]])
+    }
+
+    @Test(arguments: [true, false])
+    func pickedPageRoundTripsRemovalBeforeSync(wholeMeal: Bool) async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-" + UUID().recordKey
+      let left = try await device(root: root.appending(path: "left"), subject: subject, api: client)
+      let right = try await device(
+        root: root.appending(path: "right"), subject: subject, api: client)
+      let at = recordMilliseconds(.now)
+      let originals = try [25, 55, 75].map { try selectedPNG(tone: $0) }
+      let shop = try id(at)
+      let saved = try await saveSelectedPage(
+        left.storage, originals: originals, names: ["First dish", "Second dish", "Third dish"],
+        at: at, grouped: false, place: .newShop(id: shop, name: "Fixture shop"))
+      let first = try #require(saved.items.first)
+      let request = RecordReadRequest(nowMs: at + 1, offsetMinutes: 0, online: false)
+      if wholeMeal {
+        let shown = try #require(
+          try await left.storage.removalConfirmation(for: .meal(first.mealID)))
+        guard case .removed = try await left.storage.remove(shown, request: request) else {
+          throw RecordStoreError.notFound
+        }
+      } else {
+        _ = try await left.storage.removeItem(first.itemID, request: request)
+      }
+      let removed = wholeMeal ? saved.items : [first]
+      let survivors = wholeMeal ? [] : Array(saved.items.dropFirst())
+      try await left.sync.settleFixtureUploads()
+      try await right.sync.settleFixtureUploads()
+      #expect(try await left.storage.syncStatus().unsentCount == 0)
+      #expect(try await right.storage.syncStatus().removedItemIDs == Set(removed.map(\.itemID)))
+      let meal = try await right.storage.mealSnapshot(id: first.mealID)
+      if wholeMeal {
+        #expect(meal == nil)
+      } else {
+        let meal = try #require(meal)
+        #expect(Set(meal.items.map(\.id)) == Set(survivors.map(\.itemID)))
+        #expect(meal.place.selection == .shop(shop))
+        for (item, bytes) in zip(survivors, originals.dropFirst()) {
+          let file = try await right.storage.syncOriginalURL(photoID: item.photoID)
+          #expect(try Data(contentsOf: file) == bytes)
+        }
+      }
+      try await left.storage.access { store in
+        let files = RecordSaveFiles(root: store.root, owner: store.owner)
+        #expect(!FileManager.default.fileExists(atPath: files.file(saved.saveGroup.recordKey).path))
+        let copies = PickedPhotoFiles(root: store.root, owner: store.ownerID)
+        for item in removed {
+          #expect(!FileManager.default.fileExists(atPath: copies.original(item.copyID).path))
+        }
+      }
+    }
+
+    private func saveSelectedPage(
+      _ storage: RecordStorage, originals: [Data], names: [String], at: Int64, grouped: Bool,
+      place: RecordPlace
+    ) async throws -> RecordPickCompletion {
+      let photos = try await storage.access { store in
+        let files = PickedPhotoFiles(root: store.root, owner: store.ownerID)
+        try DurableRecordFiles.directory(files.directory)
+        return try originals.enumerated().map { index, bytes in
+          let copy = UUID()
+          let image = try #require(RecordImageFile(bytes))
+          try bytes.write(to: files.original(copy))
+          let hash = OriginalPhoto.digest(bytes)
+          return RecordPickedPhoto(
+            copyID: copy, libraryID: nil, selectionNumber: index, selectedTimeZone: "GMT",
+            name: names[index],
+            state: .ready(
+              .init(
+                original: .init(
+                  sha256: hash, byteCount: bytes.count, mediaType: "image/png",
+                  pixelWidth: image.pixelWidth, pixelHeight: image.pixelHeight,
+                  orientation: image.orientation),
+                originalSHA256: hash, originalType: "image/png", atMs: nil, offsetMinutes: nil,
+                wallTime: nil, position: nil)))
+        }
+      }
+      let copies = photos.map(\.copyID)
+      let draft = RecordPickDraftPayload(
+        openedAt: at, offsetMinutes: 0, entry: .plus, photos: photos,
+        meals: [
+          .init(
+            destination: .new(draftID: UUID()), assignments: copies.map { .init(copyID: $0) },
+            selectedPlace: place)
+        ],
+        groups: grouped
+          ? [
+            .init(
+              copyIDs: copies, nameSourceCopyID: copies[1], selectedName: names[1],
+              editedName: "Renamed dish")
+          ] : [])
+      let revision = try await storage.updatePickDraft(
+        draft, expectedRevision: 0, updatedAt: at)
+      let result = try await storage.completePickDraft(
+        expectedRevision: revision, atMs: at, offsetMinutes: 0)
+      guard case .saved(let saved) = result else {
+        Issue.record("Expected to save the selected page")
+        throw RecordStoreError.invalidSave
+      }
+      return saved
     }
 
     private enum SelectedKind: CaseIterable {

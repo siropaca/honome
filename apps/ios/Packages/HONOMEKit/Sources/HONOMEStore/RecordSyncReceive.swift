@@ -100,8 +100,10 @@ extension RecordStorage {
     -> [RecordSyncPhoto]
   {
     try access { store in
-      let removed = try store.write { db, _ in
-        try store.receiveSyncPage(db, page: page, through: through, atMs: atMs)
+      let removed = try store.writeWithSaveFiles { db, _, groups in
+        let removed = try store.receiveSyncPage(db, page: page, through: through, atMs: atMs)
+        groups = removed.saveGroups
+        return removed
       }
       for pair in removed.files {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)
@@ -137,7 +139,7 @@ extension RecordStorage {
   /// Retries holds made by an older decoder even at an unchanged server head.
   public func retryUpdatedSyncDecoder() throws {
     try access { store in
-      let removed = try store.write { db, _ -> SyncRemovals in
+      let removed = try store.writeWithSaveFiles { db, _, groups -> SyncRemovals in
         let version = try Int.fetchOne(
           db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?",
           arguments: [store.owner])
@@ -159,6 +161,7 @@ extension RecordStorage {
         if position.initialDone && position.mode != .compare {
           try store.restoreRetainedSyncRecords(db, atMs: recordMilliseconds(.now))
         }
+        groups = removals.saveGroups
         return removals
       }
       for pair in removed.files {
@@ -189,6 +192,7 @@ func syncDigest(_ value: String) -> Bool {
 struct SyncRemovals {
   var items: [UUID] = []
   var files: [CaptureFileName] = []
+  var saveGroups: Set<String> = []
 }
 
 extension RecordStore {
@@ -429,6 +433,7 @@ extension RecordStore {
       committed = true
       removals.items += appliedRemoval.items
       removals.files += appliedRemoval.files
+      removals.saveGroups.formUnion(appliedRemoval.saveGroups)
       return nil
     } catch RecordSyncError.missingDependency {
       return "dependency"

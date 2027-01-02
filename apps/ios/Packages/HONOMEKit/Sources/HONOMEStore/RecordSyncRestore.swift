@@ -34,8 +34,10 @@ extension RecordStorage {
     throws
   {
     try access { store in
-      let removed = try store.write { db, _ in
-        try store.applySyncCorrectionRead(db, page: page, request: request)
+      let removed = try store.writeWithSaveFiles { db, _, groups in
+        let removed = try store.applySyncCorrectionRead(db, page: page, request: request)
+        groups = removed.saveGroups
+        return removed
       }
       for pair in removed.files {
         try? store.finishRemovedPhoto(item: pair.itemID, photo: pair.photoID)

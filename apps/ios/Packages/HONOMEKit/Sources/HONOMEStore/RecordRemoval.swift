@@ -164,7 +164,9 @@ extension RecordStore {
     _ shown: RecordRemovalConfirmation, request: RecordReadRequest,
     probe: (RecordMutationBoundary) throws -> Void = { _ in }
   ) throws -> RecordConfirmedRemoval {
-    let (outcome, work) = try write { db, _ -> (RecordConfirmedRemoval, RemovedItemWork?) in
+    let (outcome, work) = try writeWithSaveFiles {
+      db, _, groups
+        -> (RecordConfirmedRemoval, RemovedItemWork?) in
       try Task.checkCancellation()
       guard shown.ticket == ticket else { throw RecordStoreError.wrongSession }
       guard let current = try refreshedRemovalConfirmation(db, shown: shown),
@@ -173,9 +175,11 @@ extension RecordStore {
       guard shown.canRemove, current.canRemove, current.matches(shown) else {
         return (.confirmationChanged(current), nil)
       }
-      let (result, work) = try commitRemoval(db, confirmation: current, request: request)
-      try probe(.beforeCommit)
+      let (result, work) = try commitRemoval(
+        db, confirmation: current, request: request, saveGroups: &groups)
       return (.removed(result), work)
+    } beforeCommit: { _, work in
+      if work != nil { try probe(.beforeCommit) }
     }
     if let work {
       try probe(.afterCommit)
@@ -191,7 +195,8 @@ extension RecordStore {
     probe: (RecordMutationBoundary) throws -> Void = { _ in }
   ) throws -> RecordRemoval {
     let item = itemID.recordKey
-    let (result, work) = try write { db, _ -> (RecordRemoval, RemovedItemWork?) in
+    let (result, work) = try writeWithSaveFiles {
+      db, _, groups -> (RecordRemoval, RemovedItemWork?) in
       if try isSyncRemoved(db, item: item) {
         let snapshot = try snapshot(db, request: request)
         let closed = try request.mealID.map { try !hasRemovalMealItems(db, meal: $0.recordKey) }
@@ -213,9 +218,10 @@ extension RecordStore {
       } else if grouped || context.isLastItem && context.hasMealMemo {
         throw RecordMemoError.removalConfirmationChanged
       }
-      let committed = try commitRemoval(db, confirmation: context.confirmation, request: request)
-      try probe(.beforeCommit)
-      return committed
+      return try commitRemoval(
+        db, confirmation: context.confirmation, request: request, saveGroups: &groups)
+    } beforeCommit: { _, work in
+      if work != nil { try probe(.beforeCommit) }
     }
     try probe(.afterCommit)
     if let work { finishRemoval(work) }
@@ -345,7 +351,7 @@ extension RecordStore {
 
   private func commitRemoval(
     _ db: Database, confirmation: RecordRemovalConfirmation,
-    request: RecordReadRequest
+    request: RecordReadRequest, saveGroups: inout Set<String>
   ) throws -> (RecordRemoval, RemovedItemWork) {
     let meal = confirmation.mealID.recordKey
     var work = RemovedItemWork()
@@ -355,7 +361,7 @@ extension RecordStore {
       for original in item.memberIDs {
         try removeConfirmedItem(
           db, item: original, lead: item.id, photos: photos[original] ?? [], meal: meal,
-          atMs: request.nowMs, work: &work)
+          atMs: request.nowMs, work: &work, saveGroups: &saveGroups)
         removed.append(original)
       }
     }
@@ -388,7 +394,7 @@ extension RecordStore {
   private func removeConfirmedItem(
     _ db: Database, item: UUID, lead: UUID, photos: [RecordRemovalConfirmation.Photo],
     meal: String, atMs: Int64,
-    work: inout RemovedItemWork
+    work: inout RemovedItemWork, saveGroups: inout Set<String>
   ) throws {
     let key = item.recordKey
     let inFlight =
@@ -417,7 +423,9 @@ extension RecordStore {
       sql: """
         INSERT INTO removed_items (account_id, item_id, op, removed_at, photo_id) VALUES (?, ?, ?, ?, ?)
         """, arguments: [owner, key, op, atMs, body.photoId])
-    try dropItemWork(db, item: key, inFlight: inFlight, atMs: atMs)
+    let originalGroup = try collectRemovalSaveGroups(db, item: key, into: &saveGroups)
+    try dropItemWork(
+      db, item: key, inFlight: inFlight, atMs: atMs, saveGroups: &saveGroups)
     try purgeRemovedInbox(db, item: key, photos: retired)
     try db.execute(
       sql: "DELETE FROM item_photos WHERE account_id = ? AND item_id = ?", arguments: [owner, key])
@@ -434,7 +442,8 @@ extension RecordStore {
         sql: "DELETE FROM \(table) WHERE account_id = ? AND item_id = ?", arguments: [owner, key])
     }
     try enqueue(
-      db, body: body, op: op, kind: body.kind, save: nil, meal: meal, atMs: atMs, items: [key])
+      db, body: body, op: op, kind: body.kind, save: nil, meal: meal, atMs: atMs, items: [key],
+      saveGroup: originalGroup)
     for photo in retired {
       if let transfer = try retireLocalPhoto(db, key: photo.recordKey) {
         work.transfers.append(transfer)
@@ -510,23 +519,55 @@ extension RecordStore {
     return work
   }
 
+  /// Collects the affected saves before their links disappear, preferring the item's creation save.
+  func collectRemovalSaveGroups(_ db: Database, item: String, into groups: inout Set<String>)
+    throws -> String?
+  {
+    let itemGroups = try String.fetchAll(
+      db,
+      sql: """
+        SELECT save_group FROM (
+          SELECT b.save_group, CASE WHEN b.op = i.save_id THEN 0 ELSE 2 END AS priority
+          FROM outbox_items x JOIN outbox b USING (account_id, op)
+          LEFT JOIN items i USING (account_id, item_id)
+          WHERE x.account_id = :owner AND x.item_id = :item AND b.save_group IS NOT NULL
+          UNION ALL
+          SELECT l.save_group, CASE WHEN p.save_id = i.save_id THEN 0 ELSE 1 END AS priority
+          FROM item_photos p JOIN local_photos l USING (account_id, photo_id)
+          LEFT JOIN items i USING (account_id, item_id)
+          WHERE p.account_id = :owner AND p.item_id = :item AND l.save_group IS NOT NULL
+        )
+        GROUP BY save_group ORDER BY min(priority), save_group
+        """, arguments: ["owner": owner, "item": item])
+    groups.formUnion(itemGroups)
+    return itemGroups.first
+  }
+
   /// Leaves the meal's decisions intact and separates their pending work from the removed item.
-  func dropItemWork(_ db: Database, item: String, inFlight: Bool, atMs: Int64) throws {
+  func dropItemWork(
+    _ db: Database, item: String, inFlight: Bool, atMs: Int64, saveGroups: inout Set<String>
+  ) throws {
     try db.execute(
       sql: "DELETE FROM item_edits WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
     let pending = try Row.fetchAll(
       db,
       sql: """
-        SELECT b.op, b.paired_place_id, b.attempts, b.accepted_seq
+        SELECT b.op, b.kind, b.paired_place_id, b.attempts, b.accepted_seq, b.save_group
         FROM outbox b JOIN outbox_items x USING (account_id, op)
         WHERE b.account_id = ? AND x.item_id = ?
           AND b.kind IN (\(Self.itemCreationKindsSQL), 'attach', 'locate', 'roll', 'edit')
         """, arguments: [owner, item])
     for row in pending {
       if let placeID: String = row["paired_place_id"],
-        !inFlight, row["attempts"] as Int == 0, row["accepted_seq"] as Int64? == nil
+        row["attempts"] as Int == 0, row["accepted_seq"] as Int64? == nil,
+        // A picked original cannot be in flight before its metadata has been attempted.
+        !inFlight || row["kind"] as String == "pick"
       {
-        try detachQueuedPlace(db, id: placeID, atMs: atMs)
+        if let group = try detachQueuedPlace(
+          db, id: placeID, rootGroup: row["save_group"], atMs: atMs)
+        {
+          saveGroups.insert(group)
+        }
       }
       try db.execute(
         sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, row["op"]])
@@ -538,16 +579,19 @@ extension RecordStore {
   }
 
   /// Gives an unsent standalone decision a new identity without modifying any attempted body.
-  private func detachQueuedPlace(_ db: Database, id: String, atMs: Int64) throws {
+  private func detachQueuedPlace(
+    _ db: Database, id: String, rootGroup: String?, atMs: Int64
+  ) throws -> String? {
     guard
-      let bytes = try Data.fetchOne(
+      let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT body FROM outbox WHERE account_id = ? AND op = ? AND kind = 'place'
+          SELECT body, save_group FROM outbox WHERE account_id = ? AND op = ? AND kind = 'place'
           AND attempts = 0 AND accepted_seq IS NULL
           """, arguments: [owner, id]),
-      let value = try? APICodec.decoder().decode(PlaceRecordBody.self, from: bytes)
-    else { return }
+      let value = try? APICodec.decoder().decode(PlaceRecordBody.self, from: row["body"])
+    else { return nil }
+    let group = (row["save_group"] as String?) ?? rootGroup
     let newID = try UUID.recordID(atMs: atMs).recordKey
     let replacement = standalonePlace(value, op: newID)
     try db.execute(
@@ -561,7 +605,7 @@ extension RecordStore {
     try enqueue(
       db, body: replacement, op: newID, kind: replacement.kind,
       save: nil, meal: replacement.decision.mealId, atMs: atMs,
-      items: liveItemKeys(db, meal: replacement.decision.mealId))
+      items: liveItemKeys(db, meal: replacement.decision.mealId), saveGroup: group)
     try db.execute(
       sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, id])
     // Keep the original choice when another body's published ancestry or shown decision names it.
@@ -573,6 +617,7 @@ extension RecordStore {
         AND NOT EXISTS (SELECT 1 FROM place_decisions child WHERE child.account_id = d.account_id
           AND child.previous_id = d.decision_id)
         """, arguments: [owner, id])
+    return group
   }
 
   /// Redacts unused shop coordinates while preserving late items' decision and name history.

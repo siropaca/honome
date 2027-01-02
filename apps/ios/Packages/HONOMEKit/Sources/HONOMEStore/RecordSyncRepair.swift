@@ -187,7 +187,7 @@ extension RecordStorage {
       let recovered = try store.recoveryRemovals(in: batch)
       for removal in recovered {
         var removed = SyncRemovals()
-        try store.write { db, owner in
+        try store.writeWithSaveFiles { db, owner, groups in
           let exists = try Bool.fetchOne(
             db,
             sql: """
@@ -206,7 +206,9 @@ extension RecordStorage {
               kind: "remove", op: removal.operationID, body: bytes, owner: owner),
             case .remove(let tombstone) = read, tombstone.itemId == removal.itemID
           else { return }
-          try store.receiveSyncRemoval(db, tombstone, confirmed: false, removals: &removed)
+          let originalGroup = try store.receiveSyncRemoval(
+            db, tombstone, confirmed: false, removals: &removed)
+          groups = removed.saveGroups
           let alreadyQueued =
             try Bool.fetchOne(
               db,
@@ -219,7 +221,8 @@ extension RecordStorage {
           } else {
             try store.enqueue(
               db, bytes: bytes, op: removal.operationID, kind: "remove",
-              save: nil, meal: nil, atMs: atMs, items: [removal.itemID])
+              save: nil, meal: nil, atMs: atMs, items: [removal.itemID],
+              saveGroup: originalGroup)
           }
         }
         for pair in removed.files {
