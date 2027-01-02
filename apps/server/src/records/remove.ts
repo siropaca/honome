@@ -1,4 +1,4 @@
-import type { RecordBody } from '@honome/api'
+import { photoRecordKinds, type RecordBody } from '@honome/api'
 import {
   type ArrangeOperation,
   type RecordPlaceDecision,
@@ -104,10 +104,13 @@ export async function removeCapture(
     'delete from roll_results where account_id=$1 and (save_id=$2 or photo_id=any($3::uuid[]))',
     [owner, membership?.save_id ?? null, retiredIds],
   )
-  await sql.query(
-    'delete from photos where account_id=$1 and photo_id=any($2::uuid[])',
-    [owner, retiredIds],
-  )
+  if (retiredIds.length) {
+    for (const table of ['photo_sources', 'photo_locations', 'photos'])
+      await sql.query(
+        `delete from ${table} where account_id=$1 and photo_id=any($2::uuid[])`,
+        [owner, retiredIds],
+      )
+  }
   await sql.query(
     'delete from item_locations where account_id=$1 and item_id=$2',
     [owner, itemId],
@@ -128,11 +131,17 @@ export async function removeCapture(
   await sql.query(
     `update record_changes set kind='purged', body=null, digest=null
     where account_id=$1 and (
-      (kind in ('save','write','locate','roll') and (item_id=$2 or save_id=$3))
+      (kind=any($5::text[]) and (item_id=$2 or save_id=$3))
       or (kind='edit' and item_id=$2)
       or (kind='roll' and photo_id=any($4::uuid[]))
     )`,
-    [owner, itemId, membership?.save_id ?? null, retiredIds],
+    [
+      owner,
+      itemId,
+      membership?.save_id ?? null,
+      retiredIds,
+      [...photoRecordKinds, 'write', 'locate', 'roll'],
+    ],
   )
   return { removedPhoto, mealId, emptyMeals }
 }

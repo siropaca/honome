@@ -30,6 +30,8 @@ const tables = [
   'photo_objects',
   'meals',
   'photos',
+  'photo_sources',
+  'photo_locations',
   'items',
   'shops',
   'place_decisions',

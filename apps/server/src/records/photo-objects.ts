@@ -1,5 +1,4 @@
-import type { photoMediaType } from '@honome/api'
-import type { infer as Infer } from 'zod'
+import type { PhotoRecord } from '@honome/api'
 import type { Sql } from '../deps.ts'
 import { fail } from '../errors.ts'
 import type { PhotoTarget } from './photo-store.ts'
@@ -18,7 +17,7 @@ export interface PhotoObject extends PhotoTarget {
   saveId: string | null
   sha256: string | null
   byteCount: number | null
-  mediaType: Infer<typeof photoMediaType> | null
+  mediaType: PhotoRecord['photo']['mediaType'] | null
   state: PhotoState
   expiresAt: Date | null
   verifiedAt: Date | null

@@ -243,13 +243,14 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
   }
 
   await t.test(
-    'new photo records are rejected before any stream entry is saved',
+    'attachments are rejected before any stream entry is saved',
     async () => {
       const saved = capture(owner)
-      const { op, item, membership, location } = saved
+      const { item } = saved
+      const attachOp = id()
       const photo = {
         ...saved.photo,
-        saveId: op,
+        saveId: attachOp,
         at: null,
         offsetMin: null,
         clockSource: 'unknown',
@@ -262,38 +263,22 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
         region: null,
         resolvedAt: null,
       }
-      const pick = {
-        owner,
-        op,
-        kind: 'pick',
-        changedAt: at,
-        item: { ...item, method: 'library', clockSource: 'opened' },
-        name: null,
-        photo,
-        source,
-        pairedPlaceId: null,
-        location: { ...location, ...photoLocation },
-        membership: { ...membership, countsAsLatest: true },
-      }
-      const attachOp = id()
       const attach = {
         owner,
         op: attachOp,
         kind: 'attach',
         changedAt: at,
         itemId: item.itemId,
-        photo: { ...photo, photoId: id(), saveId: attachOp },
+        photo,
         source,
         photoLocation,
       }
       const before = await head()
-      for (const body of [pick, attach]) {
-        const problem = await expectProblem(
-          await commit(command(body)),
-          'content_mismatch',
-        )
-        assert.equal('op' in problem && problem.op, body.op)
-      }
+      const problem = await expectProblem(
+        await commit(command(attach)),
+        'content_mismatch',
+      )
+      assert.equal('op' in problem && problem.op, attachOp)
       assert.deepEqual(await head(), before)
     },
   )

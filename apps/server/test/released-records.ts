@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   headers,
+  photoRecord,
   photoTransferHeaders,
   type RecordEntry,
   type RouteName,
-  readRecordBody,
+  readRecordsCommitRequest,
   removeRecordBody,
   routes,
   saveRecordBody,
@@ -15,6 +16,7 @@ import * as z from 'zod'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { sha256Hex } from '../src/auth/tokens.ts'
 import type { Db } from '../src/deps.ts'
+import { isPhotoCommand } from '../src/records/commit.ts'
 import {
   matchesPhoto,
   type PhotoChecksum,
@@ -176,24 +178,18 @@ export function releasedRecordFixture(
   }
   /** Sets up the earlier changes needed for this successful commit example. */
   async function prepareCommit() {
-    const { operations } = routes['records-commit'].request.parse(
-      example.request,
-    )
+    const request = readRecordsCommitRequest(example.request)
+    assert.ok(request.ok)
     const expected = routes['records-commit'].response.parse(example.response)
-    for (const [i, operation] of operations.entries()) {
-      const decoded = readRecordBody(operation, owner)
-      assert.ok(decoded.ok)
-      const body = decoded.value
+    for (const [i, body] of request.bodies.entries()) {
       const result = expected.results[i]
       const prior = result.entry
       switch (result.result) {
         case 'committed':
-          if (body.kind === 'save') {
-            await reserve(body.photo, body.item.itemId, body.saveId)
-            metadata.set(
-              photoKey({ owner, photoId: body.photo.photoId }),
-              body.photo,
-            )
+          if (isPhotoCommand(body) && !request.value.recordFirst) {
+            const { photo, itemId, saveId } = photoRecord(body)
+            await reserve(photo, itemId, saveId)
+            metadata.set(photoKey({ owner, photoId: photo.photoId }), photo)
           } else if (body.kind === 'mealMemo' && body.memo.value !== null) {
             await db.transaction((sql) =>
               saveCapture(sql, {

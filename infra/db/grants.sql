@@ -58,6 +58,11 @@ begin
     grant select on item_photos to photo_eraser;
   end if;
 
+  if to_regclass('public.photo_sources') is not null then
+    grant select, insert, delete on photo_sources, photo_locations to app;
+    grant select on photo_sources, photo_locations to backup_reader;
+  end if;
+
   if to_regclass('public.place_decisions') is not null then
     grant select, insert, delete on meals, memberships, item_locations, shops, place_decisions, roll_results to app;
     grant select on meals, memberships, item_locations, shops, place_decisions, roll_results to backup_reader;

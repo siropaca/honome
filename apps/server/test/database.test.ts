@@ -69,7 +69,14 @@ test('migrations are repeatable and refuse a changed database ledger', async () 
   }
 })
 
-test('migrations 0008 through 0010 preserve an existing stream and its camera items', async () => {
+test('migrations 0008 through 0011 preserve an existing stream and its camera items', async () => {
+  await db.query('drop table photo_sources, photo_locations')
+  await db.query('alter table memberships drop column counts_as_latest')
+  await db.query('alter table photos alter column at set not null')
+  await db.query(
+    `alter table photo_objects drop constraint photo_objects_media_type_check,
+      add constraint photo_objects_media_type_check check (media_type in ('image/heic', 'image/jpeg'))`,
+  )
   await db.query('drop index if exists record_changes_arrange')
   await db.query(
     'alter table record_changes drop column recoverable_place_digest',
@@ -90,12 +97,19 @@ test('migrations 0008 through 0010 preserve an existing stream and its camera it
     [account.id, crypto.randomUUID()],
   )
   const original = await db.query('select * from record_changes')
+  const photos = await db.query('select * from photos')
+  const memberships = await db.query('select * from memberships')
   const indexes = () =>
     db.query<{ indexdef: string }>(
       "select indexdef from pg_indexes where schemaname='public' and tablename='record_changes' order by indexname",
     )
   const before = await indexes()
   await migrate(db)
+  assert.deepEqual(await db.query('select * from photos'), photos)
+  assert.deepEqual(
+    await db.query('select * from memberships'),
+    memberships.map((row) => ({ ...row, counts_as_latest: null })),
+  )
   assert.deepEqual(
     await db.query('select item_id, method from items where account_id=$1', [
       account.id,

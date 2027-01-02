@@ -5,6 +5,7 @@ import { commitCases } from '../commit-cases.ts'
 import { mealMemoCases } from '../meal-memo-cases.ts'
 import { pendingPhotoCases, photoCases } from '../photo-cases.ts'
 import { photoPreviewCases } from '../photo-preview-cases.ts'
+import { pickedPhotoCases } from '../picked-photo-cases.ts'
 import { placeViewCases } from '../place-view-cases.ts'
 import { readCases } from '../record-cases.ts'
 import {
@@ -37,6 +38,7 @@ test('record first transfer', (t) => recordFirstTransferCases(t, db))
 
 test('record operations', (t) => commitCases(t, db, true))
 test('written items', (t) => writtenItemCases(t, db))
+test('picked photos', (t) => pickedPhotoCases(t, db))
 
 test('meal memo operations', (t) => mealMemoCases(t, db, true))
 

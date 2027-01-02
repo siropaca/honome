@@ -1,8 +1,9 @@
-import type { RecordBody } from '@honome/api'
+import { photoRecord, type RecordBody } from '@honome/api'
 import type { Sql } from '../deps.ts'
 import { failRecordOperation } from '../errors.ts'
 
 export type Save = Extract<RecordBody, { kind: 'save' }>
+type Picked = Extract<RecordBody, { kind: 'pick' }>
 type Write = Extract<RecordBody, { kind: 'write' }>
 export type Locate = Extract<RecordBody, { kind: 'locate' }>
 export type Place = Extract<RecordBody, { kind: 'place' }>
@@ -16,6 +17,8 @@ const shopColumns = 'shopId name createdAt createdOp saveId position'
 const decisionColumns =
   'decisionId mealId saveId kind shopId region origin surface selectedAt previousId depth'
 const locationColumns = 'itemId op saveId state position region resolvedAt'
+const membershipColumns =
+  'itemId op mealId saveId action basis rule dayKey shownDecisionId choice decidedAt'
 
 /** Projects known wire fields to DB columns, retaining extras only in the original change. */
 function dbFields(value: Record<string, unknown>, fields: string) {
@@ -42,6 +45,7 @@ function dbFields(value: Record<string, unknown>, fields: string) {
 type Table =
   | 'items'
   | 'photos'
+  | 'photo_sources'
   | 'item_photos'
   | 'memberships'
   | 'item_locations'
@@ -65,8 +69,8 @@ async function insert(
 }
 
 /** Stores a recorded item and the optional place the client had already seen. */
-export async function saveItem(sql: Sql, body: Save | Write) {
-  const { owner, item, membership, location, shownDecision, shownShop } = body
+export async function saveItem(sql: Sql, body: Save | Write | Picked) {
+  const { owner, item, membership, location } = body
   await sql.query('insert into meals values ($1,$2) on conflict do nothing', [
     owner,
     membership.mealId,
@@ -83,19 +87,23 @@ export async function saveItem(sql: Sql, body: Save | Write) {
     'memberships',
     owner,
     membership,
-    'itemId op mealId saveId action basis rule dayKey shownDecisionId choice decidedAt',
+    body.kind === 'pick'
+      ? `${membershipColumns} countsAsLatest`
+      : membershipColumns,
   )
   if (location)
     await insert(sql, 'item_locations', owner, location, locationColumns)
-  if (shownDecision) {
-    await storeShop(sql, owner, shownShop, body.op)
-    await storeDecision(sql, owner, shownDecision, body.op)
+  if (body.kind !== 'pick' && body.shownDecision) {
+    await storeShop(sql, owner, body.shownShop, body.op)
+    await storeDecision(sql, owner, body.shownDecision, body.op)
   }
 }
 
-/** Stores the capture with its original photo and association. */
-export async function saveCapture(sql: Sql, body: Save) {
-  const { owner, photo, link } = body
+/** Stores a new item with its original photo and association. */
+export async function saveCapture(sql: Sql, body: Save | Picked) {
+  const { owner } = body
+  const { itemId, saveId, photo } = photoRecord(body)
+  const { photoId } = photo
   await saveItem(sql, body)
   await insert(
     sql,
@@ -104,7 +112,26 @@ export async function saveCapture(sql: Sql, body: Save) {
     photo,
     `photoId ${captureColumns} sha256 byteCount mediaType pixelW pixelH orientation`,
   )
-  await insert(sql, 'item_photos', owner, link, 'itemId photoId ordinal saveId')
+  await insert(
+    sql,
+    'item_photos',
+    owner,
+    {
+      itemId,
+      photoId,
+      ordinal: body.kind === 'save' ? body.link.ordinal : 0,
+      saveId,
+    },
+    'itemId photoId ordinal saveId',
+  )
+  if (body.kind === 'pick')
+    await insert(
+      sql,
+      'photo_sources',
+      owner,
+      { ...body.source, photoId },
+      'photoId installId localId originalSha256 originalType',
+    )
 }
 
 /** Records the single late measurement of an item that started pending. */

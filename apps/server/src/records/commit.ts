@@ -1,8 +1,12 @@
-import type {
-  RecordBody,
-  RecordEntry,
-  RecordOperationRequest,
-  recordCommitResult,
+import {
+  isPhotoRecordKind,
+  type PhotoRecord,
+  photoRecord,
+  photoRecordKinds,
+  type RecordBody,
+  type RecordEntry,
+  type RecordOperationRequest,
+  type recordCommitResult,
 } from '@honome/api'
 import type { infer as Infer } from 'zod'
 import { sha256Hex, timeId } from '../auth/tokens.ts'
@@ -32,7 +36,11 @@ export interface Command {
   body: Exclude<RecordBody, { kind: 'voidRemove' }>
 }
 
-type SupportedBody = Exclude<Command['body'], { kind: 'pick' | 'attach' }>
+type SupportedBody = Exclude<Command['body'], { kind: 'attach' }>
+type PhotoBody = Extract<
+  SupportedBody,
+  { kind: (typeof photoRecordKinds)[number] }
+>
 
 type Receipt = Infer<typeof recordCommitResult>
 type Probe = {
@@ -48,22 +56,29 @@ type CommitOptions = {
   emptyPlace?: 'keep' | 'purge' | undefined
 }
 
+/** Identifies an erased reservation that has never had a committed original. */
 function isSweptReservation(row: PhotoObject) {
   return row.state === 'erased' && row.retiredAt === null
 }
 
+/** Limits photo handling to the operation kinds currently supported by commit. */
+export function isPhotoCommand(body: Command['body']): body is PhotoBody {
+  return body.kind !== 'attach' && isPhotoRecordKind(body.kind)
+}
+
 /** Inspects R2 without a DB lock, deferring failures until the operation actually needs bytes. */
-export async function inspectSave(
+export async function inspectOriginal(
   deps: Deps,
-  body: Save,
+  body: PhotoBody,
   recordFirst = false,
 ): Promise<Probe> {
-  const target = { owner: body.owner, photoId: body.photo.photoId }
+  const { itemId, saveId, photo } = photoRecord(body)
+  const target = { owner: body.owner, photoId: photo.photoId }
   const row = await photoObject(deps.db, target)
   if (
     row
-      ? row.itemId !== body.item.itemId ||
-        row.saveId !== body.saveId ||
+      ? row.itemId !== itemId ||
+        row.saveId !== saveId ||
         (!['reserved', 'live', 'missing'].includes(row.state) &&
           !(recordFirst && isSweptReservation(row)))
       : !recordFirst
@@ -76,7 +91,7 @@ export async function inspectSave(
     let actual = await deps.photos.inspect(target, undefined, () => {
       readBody = true
     })
-    if (actual && !readBody && !matchesPhoto(body.photo, actual))
+    if (actual && !readBody && !matchesPhoto(photo, actual))
       actual = await deps.photos.inspect(target, true)
     return { row, actual }
   } catch (error) {
@@ -124,7 +139,7 @@ export async function commitCommands(
           emptyPlace:
             first.result !== 'committed'
               ? undefined
-              : primaryKind === 'save' || primaryKind === 'write'
+              : isPhotoCommand(primary.body) || primaryKind === 'write'
                 ? 'keep'
                 : primaryKind === 'locate'
                   ? 'purge'
@@ -198,6 +213,7 @@ async function relatedItem(sql: Sql, body: SupportedBody) {
     case 'arrange':
       return null
     case 'save':
+    case 'pick':
     case 'write':
       return body.item.itemId
     case 'locate':
@@ -207,11 +223,16 @@ async function relatedItem(sql: Sql, body: SupportedBody) {
     case 'roll': {
       const [row] = await sql.query<{ item_id: string | null }>(
         `select coalesce(
-          (select item_id from record_changes where account_id=$1 and op=$2 and photo_id=$3 and kind in ('save','purged')),
+          (select item_id from record_changes where account_id=$1 and op=$2 and photo_id=$3 and kind=any($4::text[])),
           (select item_id from photo_objects where account_id=$1 and save_id=$2 and photo_id=$3),
           (select item_id from removed_items where account_id=$1 and photo_id=$3 order by item_id limit 1)
         ) as item_id`,
-        [body.owner, body.saveId, body.photoId],
+        [
+          body.owner,
+          body.saveId,
+          body.photoId,
+          [...photoRecordKinds, 'purged'],
+        ],
       )
       return row.item_id
     }
@@ -229,8 +250,7 @@ async function apply(
   options?: CommitOptions,
 ): Promise<Receipt> {
   const { owner, op } = body
-  if (body.kind === 'pick' || body.kind === 'attach')
-    failRecordOperation('content_mismatch', op)
+  if (body.kind === 'attach') failRecordOperation('content_mismatch', op)
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
     `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
     [owner, op],
@@ -267,7 +287,7 @@ async function apply(
           : 'request_mismatch',
         op,
       )
-    if (body.kind === 'save') {
+    if (isPhotoCommand(body)) {
       if (options?.recordFirst)
         await recordFirstPhoto(sql, body, probe, now, true)
       else if (!(await verifyCapture(sql, body, probe, now)))
@@ -277,7 +297,7 @@ async function apply(
   }
 
   if (
-    (body.kind === 'save' || body.kind === 'write' || body.kind === 'locate') &&
+    (isPhotoCommand(body) || body.kind === 'write' || body.kind === 'locate') &&
     body.pairedPlaceId &&
     !pairedMeal
   )
@@ -290,6 +310,7 @@ async function apply(
   let purged = false
   switch (body.kind) {
     case 'save':
+    case 'pick':
     case 'write': {
       mealId = body.membership.mealId
       const [existing] = await sql.query<{ save_id: string }>(
@@ -297,8 +318,9 @@ async function apply(
         [owner, body.item.itemId],
       )
       if (existing) {
-        if (body.kind === 'write') failRecordOperation('content_mismatch', op)
-        return alreadySaved(sql, wire, body, existing.save_id)
+        if (body.kind === 'save')
+          return alreadySaved(sql, wire, body, existing.save_id)
+        failRecordOperation('content_mismatch', op)
       }
       if (body.kind === 'write') {
         await saveItem(sql, body)
@@ -399,12 +421,14 @@ async function apply(
       seq,
       op,
       purged ? 'purged' : body.kind,
-      body.kind !== 'edit' &&
-      body.kind !== 'mealMemo' &&
-      body.kind !== 'arrange' &&
-      'saveId' in body
-        ? body.saveId
-        : null,
+      isPhotoCommand(body)
+        ? photoRecord(body).saveId
+        : body.kind !== 'edit' &&
+            body.kind !== 'mealMemo' &&
+            body.kind !== 'arrange' &&
+            'saveId' in body
+          ? body.saveId
+          : null,
       itemId,
       mealId,
       photoId,
@@ -433,7 +457,7 @@ async function apply(
   })
 }
 
-/** Returns the first save only when both commands name the same original. */
+/** Resolves competing camera saves of the same capture. */
 async function alreadySaved(
   sql: Sql,
   wire: RecordOperationRequest,
@@ -462,19 +486,18 @@ async function alreadySaved(
 /** Records an unverified original, or certifies it using an unchanged storage probe. */
 async function recordFirstPhoto(
   sql: Sql,
-  body: Save,
+  body: PhotoBody,
   probe: Probe,
   now: Date,
   accepted = false,
 ) {
-  const { owner, op, saveId } = body
-  const { photoId, sha256, byteCount, mediaType } = body.photo
-  const { itemId } = body.item
+  const { owner } = body
+  const record = photoRecord(body)
+  const { op, saveId, itemId, photo } = record
+  const { photoId, sha256, byteCount, mediaType } = photo
   const target = { owner, photoId }
   const row = await photoObject(sql, target, true)
-  const verified = Boolean(
-    probe.actual && matchesPhoto(body.photo, probe.actual),
-  )
+  const verified = Boolean(probe.actual && matchesPhoto(photo, probe.actual))
   const currentProbe =
     samePhotoObject(probe.row, row) && probe.row?.linked === row?.linked
   if (
@@ -484,7 +507,7 @@ async function recordFirstPhoto(
     return
 
   if (row) {
-    checkCapturePhoto(row, body)
+    checkCapturePhoto(row, record)
     if (row.saveId !== saveId) {
       if (row.state === 'reserved' && row.expiresAt && row.expiresAt > now)
         failRecordOperation('busy', op)
@@ -524,32 +547,42 @@ async function recordFirstPhoto(
 }
 
 /** Checks both commit paths against the same immutable reserved metadata. */
-function checkCapturePhoto(row: PhotoObject, body: Save) {
+function checkCapturePhoto(
+  row: PhotoObject,
+  { op, itemId, photo }: PhotoRecord,
+) {
   if (
     row.state === 'retired' ||
     (row.state === 'erased' && !isSweptReservation(row))
   )
-    failRecordOperation('retired', body.op)
+    failRecordOperation('retired', op)
   if (row.state === 'corrupt' || row.state === 'erasing')
-    failRecordOperation('busy', body.op)
+    failRecordOperation('busy', op)
   if (
-    row.itemId !== body.item.itemId ||
-    row.sha256 !== body.photo.sha256 ||
-    row.byteCount !== body.photo.byteCount ||
-    row.mediaType !== body.photo.mediaType
+    row.itemId !== itemId ||
+    row.sha256 !== photo.sha256 ||
+    row.byteCount !== photo.byteCount ||
+    row.mediaType !== photo.mediaType
   )
-    failRecordOperation('content_mismatch', body.op)
+    failRecordOperation('content_mismatch', op)
 }
 
 /** Checks the reserved metadata under lock and publishes only a complete original. */
-async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
-  const target = { owner: body.owner, photoId: body.photo.photoId }
+async function verifyCapture(
+  sql: Sql,
+  body: PhotoBody,
+  probe: Probe,
+  now: Date,
+) {
+  const record = photoRecord(body)
+  const { op, saveId, photo } = record
+  const target = { owner: body.owner, photoId: photo.photoId }
   const row = await photoObject(sql, target, true)
   if (!row) return false
-  checkCapturePhoto(row, body)
-  if (row.saveId !== body.saveId) {
+  checkCapturePhoto(row, record)
+  if (row.saveId !== saveId) {
     if (row.state === 'reserved' && row.expiresAt && row.expiresAt > now)
-      failRecordOperation('busy', body.op)
+      failRecordOperation('busy', op)
     return false
   }
   if (
@@ -562,10 +595,10 @@ async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
       row.state === 'live' &&
       row.linked &&
       probe.actual &&
-      matchesPhoto(body.photo, probe.actual)
+      matchesPhoto(photo, probe.actual)
     )
       return true
-    failRecordOperation('busy', body.op)
+    failRecordOperation('busy', op)
   }
   if (probe.error) throw probe.error
   if (!probe.actual) {
@@ -576,8 +609,8 @@ async function verifyCapture(sql: Sql, body: Save, probe: Probe, now: Date) {
       )
     return false
   }
-  if (!matchesPhoto(body.photo, probe.actual))
-    failRecordOperation('content_mismatch', body.op)
+  if (!matchesPhoto(photo, probe.actual))
+    failRecordOperation('content_mismatch', op)
   if (row.state !== 'live')
     await sql.query(
       `update photo_objects

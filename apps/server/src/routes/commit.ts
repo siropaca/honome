@@ -3,7 +3,11 @@ import type { Hono } from 'hono'
 import * as z from 'zod'
 import { sha256Hex } from '../auth/tokens.ts'
 import { fail, failRecordOperation } from '../errors.ts'
-import { commitCommands, inspectSave } from '../records/commit.ts'
+import {
+  commitCommands,
+  inspectOriginal,
+  isPhotoCommand,
+} from '../records/commit.ts'
 import { snapshot } from '../records/stream.ts'
 import { type Environment, parseBody, type Services } from './context.ts'
 import { recordAccess, withRecordLock } from './record-access.ts'
@@ -28,14 +32,11 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
       if ((await sha256Hex(wire.body)) !== wire.digest)
         failRecordOperation('content_mismatch', wire.op)
     }
-    const anchor = parsed.bodies.find(
-      (body) => body.kind === 'save' || body.kind === 'write',
-    )
+    const original = parsed.bodies.find(isPhotoCommand)
     await snapshot(deps.db, owner, epoch)
-    const probe =
-      anchor?.kind === 'save'
-        ? await inspectSave(deps, anchor, recordFirst)
-        : {}
+    const probe = original
+      ? await inspectOriginal(deps, original, recordFirst)
+      : {}
     return c.json(
       await withRecordLock(
         deps,
@@ -48,7 +49,7 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
             commands,
             probe,
             new Date(deps.clock.now()),
-            anchor?.kind === 'save' ? { recordFirst } : undefined,
+            original ? { recordFirst } : undefined,
           ),
       ),
     )

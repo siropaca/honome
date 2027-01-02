@@ -121,10 +121,8 @@ async function replay(db: Db, builds: readonly ReleasedBuild[]) {
         const response = await sendExample(db, name, example, release.build)
         if (name === 'records-commit') {
           const { operations } = routes[name].request.parse(example.request)
-          const pending = operations.find(
-            ({ kind }) => kind === 'pick' || kind === 'attach',
-          )
-          // The photo operations are published in the contract before the server applies them.
+          const pending = operations.find(({ kind }) => kind === 'attach')
+          // Attachment examples precede server support.
           if (pending) {
             const problem = await expectProblem(response, 'content_mismatch')
             assert.equal('op' in problem && problem.op, pending.op)
