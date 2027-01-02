@@ -68,16 +68,16 @@ extension RecordStore {
   }
 
   /// Decodes optional positioning columns while retaining unknown accuracy.
-  func positionFromRow(_ row: Row) throws -> CapturePosition? {
-    guard let lat: Double = try row.decode(forColumn: "lat"),
-      let lon: Double = try row.decode(forColumn: "lon"),
-      let rawSource: String = try row.decode(forColumn: "source"),
+  func positionFromRow(_ row: Row, prefix: String = "") throws -> CapturePosition? {
+    guard let lat: Double = try row.decode(forColumn: prefix + "lat"),
+      let lon: Double = try row.decode(forColumn: prefix + "lon"),
+      let rawSource: String = try row.decode(forColumn: prefix + "source"),
       let source = CapturePosition.Source(rawValue: rawSource),
-      let reduced: Bool = try row.decode(forColumn: "reduced")
+      let reduced: Bool = try row.decode(forColumn: prefix + "reduced")
     else { return nil }
     let position = CapturePosition(
-      point: .init(lat: lat, lon: lon, accuracyM: row["accuracy_m"]),
-      measuredAtMs: row["measured_at"], source: source, reduced: reduced)
+      point: .init(lat: lat, lon: lon, accuracyM: row[prefix + "accuracy_m"]),
+      measuredAtMs: row[prefix + "measured_at"], source: source, reduced: reduced)
     return position.isValid ? position : nil
   }
 
@@ -294,12 +294,19 @@ extension RecordStore {
       guard displayed?.op == shownDecisionID?.recordKey else {
         throw RecordStoreError.staleRevision
       }
+      let liveItems = try arrangementLiveItemKeys(db, meal: meal)
+      let position: CapturePosition?
+      if case .newShop = place {
+        position = try newShopPosition(db, items: items)
+      } else {
+        position = nil
+      }
       let body = try writePlace(
         db, place: place, meal: meal, save: nil, parent: parent?.decision, automatic: false,
-        surface: .sheet, position: items.compactMap(\.position).first?.wirePosition, atMs: atMs)
+        surface: .sheet, position: position?.wirePosition, atMs: atMs)
       try enqueue(
         db, body: body, op: body.op, kind: body.kind, save: nil, meal: meal,
-        atMs: atMs, items: arrangementLiveItemKeys(db, meal: meal))
+        atMs: atMs, items: liveItems)
       guard let id = UUID(uuidString: body.op) else { throw RecordStoreError.invalidSave }
       try probe(.beforeCommit)
       return id
@@ -318,19 +325,29 @@ extension RecordStore {
     let orders = decisions.compactMap(decisionOrder)
     let grouped = Dictionary(grouping: orders, by: \.mealId)
     let allOrders = Dictionary(uniqueKeysWithValues: orders.map { ($0.id, $0) })
-    let shops = try Row.fetchAll(
-      db, sql: "SELECT * FROM shops WHERE account_id = ?",
-      arguments: [owner]
-    ).map(shopFromRow)
+    let shopRows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT s.*, p.lat AS capture_lat, p.lon AS capture_lon, p.accuracy_m AS capture_accuracy_m,
+          p.measured_at AS capture_measured_at, p.source AS capture_source, p.reduced AS capture_reduced
+        FROM shops s
+        LEFT JOIN item_locations p ON p.rowid = (
+          \(Self.shopCaptureLocationSQL(
+            selecting: "l.rowid", matching: "l.lat IS NOT NULL",
+            locationOrder: "l.op <> l.save_id DESC, l.resolved_at DESC, l.op DESC"))
+        )
+        WHERE s.account_id = ?
+        """, arguments: [owner])
+    let shops = try shopRows.map(shopFromRow)
     let registrations = Dictionary(uniqueKeysWithValues: shops.map { ($0.shopId, $0) })
+    let lastPositions = try shopRows.reduce(into: [String: RecordPosition]()) { positions, row in
+      positions[row["shop_id"]] = try positionFromRow(row, prefix: "capture_")?.point
+    }
     let visits = try Row.fetchAll(
       db,
       sql: """
-        SELECT m.meal_id, i.at, i.item_id, l.lat, l.lon, l.accuracy_m, l.measured_at, l.source, l.reduced
+        SELECT m.meal_id, i.at
         FROM record_memberships m JOIN items i USING (account_id, item_id)
-        LEFT JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
-          AND l.op = (SELECT x.op FROM item_locations x WHERE x.account_id = i.account_id AND x.item_id = i.item_id
-            ORDER BY x.op <> x.save_id DESC, x.resolved_at DESC, x.op DESC LIMIT 1)
         WHERE m.account_id = ? AND m.lead_id = m.item_id AND NOT EXISTS (
           SELECT 1 FROM removed_items r WHERE r.account_id = m.account_id AND r.item_id = m.item_id
         ) ORDER BY i.at DESC, i.item_id DESC
@@ -351,11 +368,9 @@ extension RecordStore {
       }
     }
     var mostRecent: [String: Int64] = [:]
-    var lastKnown: [String: RecordPosition] = [:]
     for row in visits {
       guard let shop = shopForMeal[row["meal_id"]] else { continue }
       if mostRecent[shop] == nil { mostRecent[shop] = row["at"] }
-      if lastKnown[shop] == nil { lastKnown[shop] = try positionFromRow(row)?.point }
     }
     let projections = mostRecent.compactMap { key, time -> RecordShop? in
       guard let shop = registrations[key] else { return nil }
@@ -364,7 +379,7 @@ extension RecordStore {
       }
       return .init(
         id: key, name: shop.name, lastAtMs: time,
-        registered: registered, lastPosition: lastKnown[key])
+        registered: registered, lastPosition: lastPositions[key])
     }
     return .init(shops: registrations, projections: projections, position: position)
   }

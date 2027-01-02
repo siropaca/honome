@@ -68,25 +68,6 @@ extension RecordStore {
     return nil
   }
 
-  /// The region of a shop's capture belongs to the original decision, even after a split.
-  func shopCaptureRegion(_ db: Database, decision: PlaceRecordBody) throws -> String? {
-    guard let shop = decision.shop else { return nil }
-    let capture = decision.saveId ?? shop.saveId
-    let originalMeal = try String.fetchOne(
-      db, sql: "SELECT meal_id FROM place_decisions WHERE account_id = ? AND decision_id = ?",
-      arguments: [owner, shop.createdOp])
-    return try String.fetchOne(
-      db,
-      sql: """
-        SELECT l.label FROM memberships m JOIN items i USING (account_id, item_id)
-        JOIN item_locations l ON l.account_id = i.account_id AND l.item_id = i.item_id
-          AND l.save_id = i.save_id
-        WHERE i.account_id = ? AND (i.save_id = ? OR m.meal_id = ?) AND l.label IS NOT NULL
-        ORDER BY i.save_id IS ? DESC, i.at DESC, i.item_id, l.resolved_at DESC, l.op DESC
-        LIMIT 1
-        """, arguments: [owner, capture, originalMeal ?? decision.decision.mealId, capture])
-  }
-
   /// Writes the independent choice after the arrangement has created its destination and outbox row.
   func writeArrangementPlace(_ db: Database, change: RecordArrangementWrite) throws {
     let meal: String
