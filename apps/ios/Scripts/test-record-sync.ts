@@ -182,7 +182,14 @@ async function main() {
       return
     }
     if (!all) {
-      await warmLanes(port, ['', '/loss', '/review', '/seed1', '/seed2'])
+      await warmLanes(port, [
+        '',
+        '/loss',
+        '/review',
+        '/written',
+        '/seed1',
+        '/seed2',
+      ])
       await run(
         port,
         filter ? ['--filter', filter] : [],

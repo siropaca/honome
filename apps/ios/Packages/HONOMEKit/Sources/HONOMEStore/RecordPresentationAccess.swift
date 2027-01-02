@@ -98,7 +98,7 @@ extension RecordStorage {
             db,
             sql: """
               SELECT operation.op FROM outbox AS operation WHERE operation.account_id = ?
-              AND (NOT ? OR (operation.kind NOT IN (\(RecordStore.itemCreationKindsSQL)) AND NOT (
+              AND (NOT ? OR (operation.kind <> 'save' AND NOT (
                 operation.kind = 'place' AND (
                   EXISTS (
                     SELECT 1 FROM outbox AS creation

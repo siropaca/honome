@@ -150,13 +150,13 @@ extension RecordStorage {
         if version < 4 {
           try store.restoreLegacyPairEdits(db)
         }
-        let position = try store.syncPosition(db)
-        if position.initialDone && position.mode != .compare {
-          try store.restoreRetainedEdits(db, atMs: recordMilliseconds(.now))
-        }
         try db.execute(
           sql: "UPDATE sync_state SET decoder_version = ? WHERE account_id = ?",
           arguments: [syncDecoderVersion, store.owner])
+        let position = try store.syncPosition(db)
+        if position.initialDone && position.mode != .compare {
+          try store.restoreRetainedSyncRecords(db, atMs: recordMilliseconds(.now))
+        }
         return removals
       }
       for pair in removed.files {
@@ -168,7 +168,8 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-let syncDecoderVersion = 5
+let writtenRecordDecoderVersion = 5
+let syncDecoderVersion = writtenRecordDecoderVersion
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -477,6 +478,7 @@ extension RecordStore {
     {
       return
     }
+    if case .place = body, try hasUnconfirmedWrittenPair(db, place: entry.op) { return }
     if ["edit", "mealMemo", "arrange"].contains(entry.kind) {
       try db.execute(
         sql: """
@@ -495,6 +497,14 @@ extension RecordStore {
         ))
         """,
       arguments: [owner, entry.op, entry.kind, raw])
+    if case .write(let write, _) = body, let place = write.pairedPlaceId {
+      try db.execute(
+        sql: """
+          DELETE FROM outbox AS o WHERE account_id = ? AND op = ? AND kind = 'place'
+          AND EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = o.account_id
+            AND i.op = o.op AND i.raw = o.body AND i.applied = 1)
+          """, arguments: [owner, place])
+    }
   }
 
   /// Turns a received save into an original-only repair, preserving its exact wire bytes.
@@ -535,6 +545,15 @@ extension RecordStore {
 
   /// Removes purged bytes without changing the numbered placeholder.
   func forgetPurgedSyncOperation(_ db: Database, op: String) throws {
+    if try hasLiveWrittenSave(db, op: op) {
+      try db.execute(
+        sql: """
+          UPDATE outbox SET accepted_seq = NULL, receipt_epoch = NULL
+          WHERE account_id = ? AND op = ? AND kind = 'write'
+          """, arguments: [owner, op])
+      return
+    }
+    guard try !hasUnconfirmedWrittenPair(db, place: op) else { return }
     try db.execute(
       sql: "DELETE FROM item_edits WHERE account_id = ? AND op = ?", arguments: [owner, op])
     try db.execute(
@@ -548,5 +567,26 @@ extension RecordStore {
       try db.execute(
         sql: "DELETE FROM \(table) WHERE account_id = ? AND op = ?", arguments: [owner, op])
     }
+  }
+
+  /// A purged sequence does not identify the item's tombstone.
+  func hasLiveWrittenSave(_ db: Database, op: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM items i WHERE i.account_id = ? AND i.save_id = ?
+          AND i.method = 'written' AND NOT EXISTS (SELECT 1 FROM removed_items r
+            WHERE r.account_id = i.account_id AND r.item_id = i.item_id))
+        """, arguments: [owner, op]) == true
+  }
+
+  /// A previously seen place is still required by a write without a matching receipt.
+  func hasUnconfirmedWrittenPair(_ db: Database, place: String) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ? AND paired_place_id = ?
+          AND kind = 'write' AND receipt_epoch IS NULL AND repair = 0)
+        """, arguments: [owner, place]) == true
   }
 }

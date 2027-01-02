@@ -13,6 +13,79 @@ extension RecordStorage {
 }
 
 extension RecordStore {
+  /// Reopens a pair if the replacement stream already contains its place but lacks its root.
+  func restoreQueuedSyncPairs(_ db: Database, atMs: Int64) throws {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, kind, body, meal_id FROM outbox
+        WHERE account_id = ? AND kind IN ('write', 'locate') AND paired_place_id IS NOT NULL
+          AND receipt_epoch IS NULL
+        """, arguments: [owner])
+    for row in rows {
+      guard let meal: String = row["meal_id"],
+        let body = try? SyncRecordBody(
+          kind: row["kind"], op: row["op"], body: row["body"], owner: owner),
+        let save = body.saveID, let item = body.directItem,
+        try hasLiveWrittenSave(db, op: save)
+      else { continue }
+      _ = try restorePairedSyncPlace(
+        db, pair: body.pairedPlaceID, save: save, meal: meal, item: item, atMs: atMs)
+    }
+  }
+
+  /// Uses the exact wire bytes when available and validates the identity of any rebuilt place.
+  func restorePairedSyncPlace(
+    _ db: Database, pair: String?, save: String, meal: String, item: String, atMs: Int64
+  ) throws -> Bool {
+    guard let pair else { return true }
+    let queued = try Data.fetchOne(
+      db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, pair])
+    let streamed = try Row.fetchOne(
+      db, sql: "SELECT raw, digest FROM inbox WHERE account_id = ? AND op = ?",
+      arguments: [owner, pair])
+    let raw: Data
+    if let queued {
+      raw = queued
+    } else if let streamedRaw: Data = streamed?["raw"] {
+      raw = streamedRaw
+    } else {
+      do {
+        raw = try APICodec.encoder().encode(readDecision(db, id: pair, meal: meal))
+      } catch RecordStoreError.staleRevision {
+        return false
+      } catch RecordStoreError.invalidSave {
+        return false
+      }
+    }
+    if queued == nil, let digest: String = streamed?["digest"], OriginalPhoto.digest(raw) != digest
+    {
+      return false
+    }
+    guard let decoded = try? SyncRecordBody(kind: "place", op: pair, body: raw, owner: owner),
+      case .place(let place) = decoded, place.saveId == save, place.decision.mealId == meal
+    else { return false }
+
+    if queued == nil {
+      try enqueue(
+        db, bytes: raw, op: pair, kind: place.kind, save: save, meal: meal, atMs: atMs,
+        items: [item])
+    } else {
+      try db.execute(
+        sql: """
+          UPDATE outbox SET accepted_seq = NULL, receipt_epoch = NULL,
+            next_at = CASE WHEN last_code IN ('retryAfter', 'photoRetryAfter') THEN next_at ELSE ? END,
+            last_code = CASE WHEN last_code IN ('retryAfter', 'photoRetryAfter') THEN last_code END
+          WHERE account_id = ? AND op = ?
+          """, arguments: [atMs, owner, pair])
+      try db.execute(
+        sql: "INSERT INTO outbox_items VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+        arguments: [owner, pair, item])
+    }
+    return true
+  }
+
   /// Requests one original entry for each previously redacted shop now used by a live record.
   func requestRedactedSyncShops(_ db: Database, mealTargets: String? = nil) throws {
     try db.execute(
@@ -108,7 +181,8 @@ extension RecordStore {
         db,
         sql: """
           SELECT d.*, d.seq IS NOT NULL OR EXISTS (
-            SELECT 1 FROM inbox i WHERE i.account_id = d.account_id AND i.kind = 'save' AND i.applied = 1
+            SELECT 1 FROM inbox i WHERE i.account_id = d.account_id
+              AND i.kind IN (\(Self.itemCreationKindsSQL)) AND i.applied = 1
               AND i.shown_decision_id = d.decision_id
           ) AS confirmed
           FROM place_decisions d WHERE d.account_id = ? AND d.meal_id = ?

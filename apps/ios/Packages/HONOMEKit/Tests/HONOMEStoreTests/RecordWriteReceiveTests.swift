@@ -166,14 +166,15 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
 
   @Test func queuedWriteCountsAndSettlesOnItsOwnStreamReceipt() async throws {
     let storage = try openStorage()
+    let observations = try await storage.observeQueuedRecordOperations(excludingCameraSaves: true)
+    var iterator = observations.makeAsyncIterator()
+    #expect(try await iterator.next() == [])
     let completed = try await saveWrittenItem(storage, surface: .sheet)
     let pending = try await queued(storage)
     #expect(pending.map(\.kind) == ["place", "write"])
     #expect(try await storage.syncStatus().unsyncedItemCount == 1)
     #expect(try await storage.recordSignOutSummary().unsentCount == 1)
-    let observations = try await storage.observeQueuedRecordOperations(excludingCameraSaves: true)
-    var iterator = observations.makeAsyncIterator()
-    #expect(try await iterator.next() == [])
+    #expect(try await iterator.next() == Set(pending.filter { $0.kind == "write" }.map(\.op)))
     try await head(storage, high: pending.count)
     for (index, change) in pending.enumerated() {
       try await receive(storage, change, seq: index + 1, high: pending.count)
@@ -182,6 +183,47 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     #expect(try await storage.syncStatus().unsyncedItemCount == 0)
     let meal = try #require(try await storage.mealSnapshot(id: completed.mealID))
     #expect(meal.items.map(\.name) == ["Written dish"] && meal.place.selection == .home)
+  }
+
+  @Test(arguments: [false, true])
+  func purgedWriteOrPairedPlacePreservesTheLiveName(purgedWrite: Bool) async throws {
+    let storage = try openStorage()
+    let completed = try await saveWrittenItem(storage)
+    try await head(storage, high: 0)
+    let batch = try #require(
+      try await storage.syncOutbound(atMs: fixtureTime + 2, excluding: []).first)
+    let request = try await storage.beginSyncCommit(batch, epoch: epoch, atMs: fixtureTime + 2)
+    let results: [RecordsCommitResponseResultsItem] = request.operations.enumerated().map {
+      index, operation in
+      let purged = index == 1 || purgedWrite
+      return .init(
+        op: operation.op, result: purged ? .purged : .committed,
+        entry: .init(
+          seq: index + 1, op: operation.op, kind: purged ? "purged" : operation.kind.rawValue,
+          body: purged ? nil : operation.body, digest: purged ? nil : operation.digest),
+        photoId: nil)
+    }
+    let high = results.count
+    let response = RecordsCommitResponse(
+      owner: ticket.accountId, epoch: epoch, high: high, results: results)
+    if purgedWrite {
+      await #expect(throws: RecordSyncError.invalidReply) {
+        try await storage.acceptSyncCommit(response, request: request, atMs: fixtureTime + 3)
+      }
+    } else {
+      try await storage.acceptSyncCommit(response, request: request, atMs: fixtureTime + 3)
+    }
+    let entries = results.compactMap(\.entry).map {
+      RecordsChangesResponseEntriesItem(
+        seq: $0.seq, op: $0.op, kind: $0.kind, body: $0.body, digest: $0.digest)
+    }
+    try await storage.receiveSyncPage(
+      .init(owner: ticket.accountId, epoch: epoch, high: high, entries: entries, more: false),
+      through: high, atMs: fixtureTime + 4)
+    #expect(
+      try await storage.mealSnapshot(id: completed.mealID)?.items.map(\.name) == ["Written dish"])
+    let pending = try await queued(storage)
+    #expect(pending.map(\.kind) == (purgedWrite ? ["place", "write"] : []))
   }
 
   @Test func cameraSaveStillMaterializesPhotoMetadataWithTheItem() async throws {

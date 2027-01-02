@@ -312,6 +312,23 @@ enum SyncRecordBody {
     case .place, .roll, .mealMemo, .arrange: nil
     }
   }
+
+  var pairedPlaceID: String? {
+    switch self {
+    case .save(let value): value.pairedPlaceId
+    case .write(let value, _): value.pairedPlaceId
+    case .locate(let value): value.pairedPlaceId
+    default: nil
+    }
+  }
+
+  var creationMealID: String? {
+    switch self {
+    case .save(let value): value.membership.mealId
+    case .write(let value, _): value.membership.mealId
+    default: nil
+    }
+  }
 }
 
 /// Checks JSON object keys before Codable can silently coalesce duplicates.

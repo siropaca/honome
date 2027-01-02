@@ -130,6 +130,13 @@ struct RecordWriteSaveTests: RecordReviewFixture {
     let epoch = UUID().recordKey
     try await storage.acceptSyncHead(
       .init(owner: ticket.accountId, epoch: epoch, high: 0, needPhotoIds: [], more: false))
+    let write = try #require(
+      try await storage.syncOutbound(atMs: fixtureTime + 2, excluding: [], readySaves: []).first)
+    #expect(write.operations.map(\.kind) == [.write, .place])
+    #expect(write.prepare == nil && !write.recordFirst)
+    let request = try await storage.beginSyncCommit(write, epoch: epoch, atMs: fixtureTime + 2)
+    try await storage.deferSyncCommit(
+      request, until: fixtureTime + 1_000, code: "network", rejected: false, retryWindowMs: nil)
     #expect(try await storage.syncOutbound(atMs: fixtureTime + 2, excluding: []).isEmpty)
     let capture = try cap(fixtureTime + 3)
     let shown = try await take(storage, capture, .init(mode: .new))

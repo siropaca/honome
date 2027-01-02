@@ -39,6 +39,12 @@ extension RecordStore {
     let position = try syncPosition(db)
     guard position.epoch == request.epoch else { throw RecordSyncError.sessionChanged }
     guard response.high >= position.cursor else { throw RecordSyncError.reset(response.epoch) }
+    if request.operations.first?.kind == .write, response.results.count == 2,
+      response.results[0].result == .committed
+    {
+      let place = response.results[1].result
+      guard place == .committed || place == .purged else { throw RecordSyncError.invalidReply }
+    }
     var removed = SyncRemovals()
     var recoverable: [RecordSyncPhoto] = []
     var madeProgress = false
@@ -92,14 +98,10 @@ extension RecordStore {
             madeProgress = madeProgress || confirmed
           }
         }
-        switch sent {
-        case .save(let value):
-          try releaseSyncMealWork(
-            db, item: value.item.itemId, savedMeal: value.membership.mealId, atMs: atMs)
-        case .arrange(let operation, _):
+        if let meal = sent.creationMealID, let item = sent.directItem {
+          try releaseSyncMealWork(db, item: item, savedMeal: meal, atMs: atMs)
+        } else if case .arrange(let operation, _) = sent {
           try releaseSyncMealWork(db, arrangement: operation, atMs: atMs)
-        default:
-          break
         }
       case .needPhoto:
         guard entry == nil, let photo = receipt.photoId, syncID(photo) else {
@@ -127,6 +129,10 @@ extension RecordStore {
           arguments: [owner, photo])
       case .purged:
         guard let entry, entry.op == op.op, entry.kind == "purged" else {
+          throw RecordSyncError.invalidReply
+        }
+        if case .write = sent, try hasLiveWrittenSave(db, op: op.op) {
+          // A bodyless receipt alone cannot authorize removing the only copy of the name.
           throw RecordSyncError.invalidReply
         }
         if case .mealMemo(let memo) = sent {
@@ -227,7 +233,7 @@ extension RecordStore {
         """, arguments: [owner, item]) == true
   }
 
-  /// A late save can establish both the original meal and the meal that displays the dish.
+  /// A late creation can establish both the original meal and the meal that displays the dish.
   func releaseSyncMealWork(_ db: Database, item: String, savedMeal: String, atMs: Int64) throws {
     let shownMeal = try String.fetchOne(
       db,
@@ -382,8 +388,10 @@ extension RecordStore {
       sql: """
         DELETE FROM outbox AS o WHERE o.account_id = ? AND o.op = ?
         AND EXISTS (SELECT 1 FROM inbox i WHERE i.account_id = o.account_id
-          AND i.seq = ? AND i.op = o.op AND i.raw = o.body AND i.applied = 1)
-        """, arguments: [owner, op.op, seq])
+          AND i.seq = ? AND i.op = o.op AND i.applied = 1
+          AND (i.raw = o.body OR (i.kind = 'place' AND i.redacted_shop_id IS NOT NULL
+            AND i.raw IS NULL AND i.digest = ?)))
+        """, arguments: [owner, op.op, seq, op.digest])
   }
 
   /// Makes a confirmed and still linked original eligible for backup exclusion.

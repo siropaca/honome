@@ -161,7 +161,7 @@
       #expect(try await right.storage.mealSnapshot(id: source) == nil)
     }
 
-    private func captureForArrangement(
+    func captureForArrangement(
       _ storage: RecordStorage, meal: UUID, at: Int64, tone: Int, install: UUID,
       intent: RecordPreviewIntent
     ) async throws -> CaptureContext {
@@ -178,7 +178,7 @@
       return capture
     }
 
-    private func arrange(
+    func arrange(
       _ storage: RecordStorage, meal: UUID, action: RecordArrangementAction, at: Int64
     ) async throws -> RecordArrangementSaved {
       let shown = try #require(try await storage.mealSnapshot(id: meal))

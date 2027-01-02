@@ -287,7 +287,7 @@ extension RecordStore {
   }
 
   /// Replaces a losing local measurement after the server accepts the one terminal result.
-  private func receiveSyncLocation(_ db: Database, _ value: LocateRecordBody) throws {
+  func receiveSyncLocation(_ db: Database, _ value: LocateRecordBody) throws {
     let pending = try String.fetchAll(
       db,
       sql: """

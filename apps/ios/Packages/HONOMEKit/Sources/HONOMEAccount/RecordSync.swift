@@ -767,10 +767,14 @@ public actor RecordSync {
     let editCode =
       request.operations.first?.kind == .edit
       && (problemCode == .recordNotFound || failure?.recordOperation?.code == .requestMismatch)
+    let writeMismatch =
+      request.operations.first?.kind == .write
+      && failure?.recordOperation?.code == .contentMismatch
+      && request.operations.contains { $0.op == failure?.recordOperation?.op }
     let code =
       wait.serverDirected
       ? (fromPhotoTransfer ? "photoRetryAfter" : "retryAfter")
-      : editCode
+      : editCode || writeMismatch
         ? (failure?.recordOperation?.code.rawValue ?? problemCode?.rawValue ?? fallback)
         : failure.map { "http\($0.status)" } ?? fallback
     try await storage.deferSyncCommit(

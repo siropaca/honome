@@ -110,7 +110,7 @@ async function start() {
         return
       }
       const prefix =
-        /^\/(?:seed[0-3]|review|loss|ui-retry|ui-photos)(?=\/|$)/.exec(
+        /^\/(?:seed[0-3]|review|loss|written|ui-retry|ui-photos)(?=\/|$)/.exec(
           url.pathname,
         )?.[0] ?? ''
       url.pathname = url.pathname.slice(prefix.length) || '/'

@@ -74,10 +74,10 @@ extension RecordStorage {
           guard try !store.hasDueSyncRemovals(db, atMs: atMs) else {
             throw RecordSyncError.missingDependency
           }
-          try store.restoreRetainedEdits(db, atMs: atMs)
+        }
+        try store.restoreRetainedSyncRecords(db, atMs: atMs)
+        if position.mode == .compare {
           try store.activateSyncReplay(db, atMs: atMs)
-        } else {
-          try store.restoreRetainedEdits(db, atMs: atMs)
         }
         if position.mode == .replay {
           try db.execute(
@@ -204,6 +204,11 @@ extension RecordStore {
       let op: String = row["op"]
       let kind: String = row["kind"]
       if kind == "purged" || kind == "voidRemove" {
+        if kind == "purged",
+          try hasLiveWrittenSave(db, op: op) || hasUnconfirmedWrittenPair(db, place: op)
+        {
+          continue
+        }
         try db.execute(
           sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, op])
         continue
@@ -214,7 +219,7 @@ extension RecordStore {
       let applied: Bool = row["applied"]
       let digest: String? = row["digest"]
       let matchesProjectionDigest =
-        !["edit", "mealMemo", "arrange"].contains(kind) || digest == nil
+        !["edit", "mealMemo", "arrange", "write", "locate"].contains(kind) || digest == nil
         || OriginalPhoto.digest(raw) == digest
       guard applied, matchesProjectionDigest, let body else {
         try db.execute(
@@ -291,8 +296,8 @@ extension RecordStore {
 
   /// Gets the stable meal identity from the original body or the live record it names.
   private func syncReplayMeal(_ db: Database, body: SyncRecordBody) throws -> String? {
+    if let meal = body.creationMealID { return meal }
     switch body {
-    case .save(let save): return save.membership.mealId
     case .place(let place): return place.decision.mealId
     case .mealMemo(let memo): return memo.mealId
     case .arrange(let operation, _): return operation.replayMeal
@@ -336,7 +341,8 @@ extension RecordStore {
   }
 
   /// Replays older decoder holds only after comparing the current generation.
-  func restoreRetainedEdits(_ db: Database, atMs: Int64) throws {
+  func restoreRetainedSyncRecords(_ db: Database, atMs: Int64) throws {
+    try restoreRetainedWritesAndLocations(db, atMs: atMs)
     try restoreRetainedArrangements(db, atMs: atMs)
     try restoreRetainedMealMemos(db, atMs: atMs)
     let rows = try Row.fetchAll(
@@ -383,6 +389,100 @@ extension RecordStore {
     }
   }
 
+  /// Restores the original creation before operations that could not apply without its item.
+  private func restoreRetainedWritesAndLocations(_ db: Database, atMs: Int64) throws {
+    let version = try Int.fetchOne(
+      db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?", arguments: [owner])
+    guard let version, version >= writtenRecordDecoderVersion else { return }
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT op, kind, raw, digest FROM retained_changes WHERE account_id = ?
+          AND ((kind = 'write' AND reason = 'unknown_kind')
+            OR (kind = 'locate' AND reason = 'dependency'))
+        ORDER BY CASE kind WHEN 'write' THEN 0 ELSE 1 END, op
+        """, arguments: [owner])
+    for row in rows {
+      let op: String = row["op"]
+      let kind: String = row["kind"]
+      let raw: Data = row["raw"]
+      guard OriginalPhoto.digest(raw) == (row["digest"] as String?),
+        let body = try? SyncRecordBody(kind: kind, op: op, body: raw, owner: owner),
+        let item = body.directItem, let save = body.saveID
+      else { continue }
+      if try isSyncRemoved(db, item: item) {
+        try purgeRemovedInbox(db, item: item, photos: [])
+        try dropRetainedRemovedDependencies(db, item: item)
+        continue
+      }
+      if case .locate = body, try !hasLiveWrittenSave(db, op: save) { continue }
+      let current =
+        try Bool.fetchOne(
+          db, sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?)",
+          arguments: [owner, op]) == true
+      if !current {
+        guard let meal = try syncReplayMeal(db, body: body) else { continue }
+        if case .locate = body,
+          try hasTerminalSyncLocation(db, item: item, save: save, otherThan: op)
+        {
+          try deleteRetainedSyncRecord(db, op: op)
+          continue
+        }
+        do {
+          try db.inSavepoint {
+            let queued = try Data.fetchOne(
+              db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
+              arguments: [owner, op])
+            guard queued == nil || queued == raw,
+              try restorePairedSyncPlace(
+                db, pair: body.pairedPlaceID, save: save, meal: meal, item: item, atMs: atMs)
+            else { return .rollback }
+            switch body {
+            case .write(let write, let name):
+              try receiveSyncWrite(db, write, name: name, atMs: atMs)
+            case .locate(let locate):
+              try receiveSyncLocation(db, locate)
+              try reconcileSplitLocations(db, save: save, atMs: atMs)
+            default:
+              return .rollback
+            }
+            if queued == nil {
+              try enqueue(
+                db, bytes: raw, op: op, kind: kind, save: save, meal: meal, atMs: atMs,
+                items: [item])
+            }
+            try deleteRetainedSyncRecord(db, op: op)
+            return .commit
+          }
+        } catch RecordSyncError.invalidBody {
+          // A conflicting projection cannot replace the retained original.
+          continue
+        }
+      } else {
+        try deleteRetainedSyncRecord(db, op: op)
+      }
+    }
+  }
+
+  /// A location already accepted in this generation supersedes an older measurement.
+  private func hasTerminalSyncLocation(
+    _ db: Database, item: String, save: String, otherThan op: String
+  ) throws -> Bool {
+    try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (
+          SELECT 1 FROM item_locations l JOIN inbox i USING (account_id, op)
+          WHERE l.account_id = ? AND l.item_id = ? AND l.save_id = ? AND l.op <> ?
+            AND l.state <> 'pending' AND i.applied = 1 AND i.raw IS NOT NULL)
+        """, arguments: [owner, item, save, op]) == true
+  }
+
+  private func deleteRetainedSyncRecord(_ db: Database, op: String) throws {
+    try db.execute(
+      sql: "DELETE FROM retained_changes WHERE account_id = ? AND op = ?", arguments: [owner, op])
+  }
+
   /// Replays a validated 1015 hold when the replacement stream no longer contains it.
   private func restoreRetainedArrangements(_ db: Database, atMs: Int64) throws {
     let rows = try Row.fetchAll(
@@ -421,6 +521,7 @@ extension RecordStore {
 
   /// Restores affected item sets and restarts their visible pending time at comparison completion.
   func activateSyncReplay(_ db: Database, atMs: Int64) throws {
+    try restoreQueuedSyncPairs(db, atMs: atMs)
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -493,7 +594,8 @@ extension RecordStore {
             SELECT 1 FROM inbox i WHERE i.account_id = o.account_id AND i.op = o.op
               AND i.kind = 'save' AND i.applied = 1
           ) THEN 0 ELSE repair END,
-          enqueued_at = CASE WHEN kind <> 'save' AND accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
+          enqueued_at = CASE WHEN kind NOT IN (\(Self.itemCreationKindsSQL))
+            AND accepted_seq IS NOT NULL THEN ? ELSE enqueued_at END,
           next_at = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'
             THEN max(next_at, ?) ELSE ? END,
           last_code = CASE WHEN kind IN ('remove', 'edit', 'mealMemo') OR last_code = 'retryAfter'

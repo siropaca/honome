@@ -44,13 +44,6 @@ private struct QueuedSyncOperation {
     repair = row["repair"]
   }
 
-  var pairedID: String? {
-    switch body {
-    case .save(let value): value.pairedPlaceId
-    case .locate(let value): value.pairedPlaceId
-    default: nil
-    }
-  }
 }
 
 extension RecordStorage {
@@ -181,7 +174,8 @@ extension RecordStorage {
                   AND NOT EXISTS (SELECT 1 FROM outbox pending
                     WHERE pending.account_id = q.account_id
                       AND pending.meal_id IN (q.meal_id, :target)
-                      AND pending.kind IN ('save', 'arrange') AND pending.receipt_epoch IS NULL)
+                      AND pending.kind IN (\(RecordStore.itemCreationKindsSQL), 'arrange')
+                      AND pending.receipt_epoch IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM record_meal_items m
                     WHERE m.account_id = q.account_id AND m.meal_id = :target
                       AND NOT EXISTS (SELECT 1 FROM removed_items r
@@ -224,28 +218,38 @@ extension RecordStore {
     guard let epoch = position.epoch, try syncOutboundRetryAfter(db, atMs: atMs) == nil
     else { return [] }
     var ignored = excluding
-    var operation: QueuedSyncOperation?
     while let row = try nextSyncOutboundRow(
       db, atMs: atMs, compare: position.mode == .compare, excluding: ignored,
       readySaves: readySaves
     ) {
       if let readable = QueuedSyncOperation(row, owner: owner) {
-        operation = readable
-        break
+        if let paired = readable.body.pairedPlaceID, !readable.repair {
+          let pair = try Row.fetchOne(
+            db,
+            sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
+            arguments: [owner, paired]
+          ).flatMap { QueuedSyncOperation($0, owner: owner) }
+          if let pair, case .place = pair.body {
+            return [syncBatch(readable, paired: pair, epoch: epoch)]
+          }
+          if case .write = readable.body {
+            ignored.insert(readable.wire.op)
+            continue
+          }
+        }
+        return [syncBatch(readable, paired: nil, epoch: epoch)]
       }
       // A damaged local operation stays available for recovery and cannot stall other items.
       ignored.insert(row["op"])
     }
-    guard let operation else { return [] }
+    return []
+  }
+
+  private func syncBatch(
+    _ operation: QueuedSyncOperation, paired: QueuedSyncOperation?, epoch: String
+  ) -> RecordSyncBatch {
     var wires = [operation.wire]
-    if let paired = operation.pairedID, !operation.repair,
-      let row = try Row.fetchOne(
-        db,
-        sql: "SELECT * FROM outbox WHERE account_id = ? AND op = ? AND receipt_epoch IS NULL",
-        arguments: [owner, paired]), let place = QueuedSyncOperation(row, owner: owner)
-    {
-      wires.append(place.wire)
-    }
+    if let paired { wires.append(paired.wire) }
     var prepare: PhotosPrepareRequest?
     if case .save(let save) = operation.body, operation.repair {
       prepare = .init(
@@ -253,16 +257,14 @@ extension RecordStore {
         itemId: save.item.itemId, sha256: save.photo.sha256, byteCount: save.photo.byteCount,
         mediaType: .init(rawValue: save.photo.mediaType.rawValue))
     }
-    return [
-      .init(
-        operations: wires, prepare: prepare,
-        recordFirst: operation.wire.kind == .save && !operation.repair,
-        transientFailures: operation.transientFailures,
-        rejectionFailures: operation.rejectionFailures, editCursor: nil)
-    ]
+    return .init(
+      operations: wires, prepare: prepare,
+      recordFirst: operation.wire.kind == .save && !operation.repair,
+      transientFailures: operation.transientFailures,
+      rejectionFailures: operation.rejectionFailures, editCursor: nil)
   }
 
-  /// Selects one root, keeping write and its dependents queued until write can be received.
+  /// Selects one due root while keeping its dependencies intact.
   private func nextSyncOutboundRow(
     _ db: Database, atMs: Int64, compare: Bool, excluding: Set<String>, readySaves: Set<String>?
   ) throws -> Row? {
@@ -276,13 +278,6 @@ extension RecordStore {
         WITH ignored AS (SELECT value FROM json_each(:ignored))
         SELECT q.* FROM outbox AS q INDEXED BY outbox_non_edits
         WHERE q.account_id = :owner AND q.kind NOT IN ('edit', 'mealMemo')
-        AND q.kind <> 'write'
-        AND (q.kind <> 'arrange' OR NOT EXISTS (
-          SELECT 1 FROM outbox_items x JOIN items i USING (account_id, item_id)
-          JOIN outbox s ON s.account_id = i.account_id AND s.op = i.save_id
-          WHERE x.account_id = q.account_id AND x.op = q.op
-            AND s.kind = 'write' AND s.receipt_epoch IS NULL
-        ))
         AND q.receipt_epoch IS NULL AND q.next_at <= :at
         AND (q.accepted_seq IS NULL OR (:compare AND q.kind = 'remove'))
         AND (NOT :compare OR q.kind = 'remove') AND q.op NOT IN ignored
@@ -310,7 +305,8 @@ extension RecordStore {
         ORDER BY CASE WHEN q.kind = 'remove' THEN 0 WHEN q.repair = 1 THEN 3
           WHEN q.replay_order IS NOT NULL THEN 1 ELSE 2 END,
           q.replay_order,
-          CASE q.kind WHEN 'save' THEN 0 WHEN 'arrange' THEN 1 WHEN 'place' THEN 2 ELSE 3 END,
+          CASE WHEN q.kind IN (\(Self.itemCreationKindsSQL)) THEN 0
+            WHEN q.kind = 'arrange' THEN 1 WHEN q.kind = 'place' THEN 2 ELSE 3 END,
           q.enqueued_at, q.op LIMIT 1
         """,
       arguments: [
@@ -377,10 +373,11 @@ extension RecordStore {
       WHERE x.account_id = q.account_id AND x.op = q.op AND state.mode <> 'compare'
       AND (EXISTS (
         SELECT 1 FROM inbox r WHERE r.account_id = i.account_id AND r.op = i.save_id
-          AND r.kind = 'save' AND r.applied = 1 AND r.raw IS NOT NULL
+          AND r.kind IN (\(itemCreationKindsSQL)) AND r.applied = 1 AND r.raw IS NOT NULL
       ) OR EXISTS (
         SELECT 1 FROM outbox r WHERE r.account_id = i.account_id AND r.op = i.save_id
-          AND r.kind = 'save' AND r.receipt_epoch = state.epoch AND r.accepted_seq IS NOT NULL
+          AND r.kind IN (\(itemCreationKindsSQL)) AND r.receipt_epoch = state.epoch
+          AND r.accepted_seq IS NOT NULL
       ))
     )
     """
