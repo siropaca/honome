@@ -225,8 +225,10 @@ struct RecordPickReceiveTests: RecordReviewFixture {
   func attachmentConvergesWithWritePairAndRemoval(removed: Bool) async throws {
     let written = try written()
     let meal = try uuid(written.membership.mealId)
+    // Both items share an instant, so their IDs decide which one leads the pair.
     let companion = try picked(
-      op: rid(fixtureTime + 1).recordKey, meal: meal.recordKey, chosen: true)
+      op: rid(fixtureTime + 1).recordKey, meal: meal.recordKey,
+      item: rid(fixtureTime + 1).recordKey, chosen: true)
     let attach = try attachment(to: written.item.itemId)
     let pair = try PairArrangeRecordBody(
       owner: written.owner, op: rid(fixtureTime + 2).recordKey, changedAt: time,
