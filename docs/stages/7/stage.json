@@ -2,7 +2,7 @@
   "stage": 7,
   "title": "写真なしの記録",
   "goal": "撮り忘れた品や、撮りにくい店で口にした品も、名前だけで記録できるようになります。前の食事に、あとから品を足すこともできます。",
-  "phase": "tech",
+  "phase": "impl",
   "note": "",
   "artifact": "https://claude.ai/artifact/XT9wc4p1udZzaDD7KHacxW",
   "scope": {
@@ -1037,8 +1037,8 @@
     "requests": []
   },
   "tech": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2027-01-02",
     "asks": [
       {
         "q": "写真なしで新しい店を入れて保存したあと、続けて写真を撮るとき (3 時間以内など、ふだんなら同じ食事に続くとき)、はじめに選んでおくのはどちらにしますか？",
@@ -1053,13 +1053,13 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a"
       }
     ],
     "requests": []
   },
   "impl": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "checked": "",
     "commit": "",
