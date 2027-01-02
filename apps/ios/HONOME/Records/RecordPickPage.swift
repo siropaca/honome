@@ -3,7 +3,8 @@ import HONOMEDesign
 import SwiftUI
 
 /// The photos chosen from カメラロール, in the meals they go into, each with its name beside it. One
-/// photo and twenty-four have the same page. The open Duo's two pages are not laid out yet.
+/// photo and twenty-four have the same page. The open Duo lists the dishes on the left page and
+/// names one on the right.
 struct RecordPickPage: View {
   let state: RecordPickPageState
   let actions: RecordPickPageActions
@@ -20,6 +21,8 @@ struct RecordPickPage: View {
   @State private var started = false
   /// Where each meal's title stands on the page as it scrolls.
   @State private var titles: [UUID: CGFloat] = [:]
+  /// The dish last opened on the right page.
+  @State private var opened: UUID?
 
   private nonisolated static let page = "pick.page"
   private var titleHeight: CGFloat { Tokens.Touch.touchLeast }
@@ -30,31 +33,51 @@ struct RecordPickPage: View {
         let size = full.size
         let posture = regions.posture(
           size: size, regular: horizontal == .regular && vertical == .regular)
-        let rail = posture == .outer
+        let book = posture == .innerSideways
+        let rail = book || posture == .outer
+        let spread = RecordEditorSpread(size: size, regions: regions, book: book, rail: rail)
         let clock = max(safe.safeAreaInsets.top, rail ? RailPlace.pageTop : 0)
         let titleTop = clock + Tokens.FloatingControl.topInset
-        let width = size.width - (rail ? RailPlace.width : 0)
+        let width = spread.leftWidth
+        let paperWidth = spread.rightEdge - spread.rightStart
+        let margin = book ? Tokens.Space.space6 : Tokens.Layout.screenMargin
+        let bottom = PageBottomInset.height(
+          full: full.frame(in: .global), safe: safe.frame(in: .global),
+          windowBottom: windowBottom, typing: state.focusedDish != nil)
         ZStack(alignment: .topLeading) {
-          VStack(spacing: 0) {
-            meals(titleTop: titleTop, clock: clock, width: width)
-            footer
+          HStack(alignment: .top, spacing: spread.rightStart - (book ? width : 0)) {
+            if book {
+              meals(titleTop: titleTop, clock: clock, width: width, margin: margin, below: bottom)
+                .frame(width: width)
+            }
+            VStack(spacing: 0) {
+              if book {
+                openedDish(width: min(Tokens.Layout.controlMaxWidth, paperWidth - 2 * margin))
+                  .padding(.top, clock)
+              } else {
+                meals(titleTop: titleTop, clock: clock, width: width, margin: margin)
+              }
+              VStack(spacing: gap(Tokens.Space.space2)) {
+                unread
+                footer
+              }
+              .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+              .padding(.horizontal, margin)
               .padding(.top, Tokens.Space.space1)
-              .padding(
-                .bottom,
-                PageBottomInset.height(
-                  full: full.frame(in: .global), safe: safe.frame(in: .global),
-                  windowBottom: windowBottom, typing: state.focusedDish != nil))
+              .padding(.bottom, bottom)
+            }
+            .frame(width: paperWidth)
           }
-          .frame(width: width)
-          standingTitle(top: titleTop).frame(width: width)
+          standingTitle(top: titleTop, underToast: state.notice != nil && !book)
+            .frame(width: width)
           if let center = RailPlace.center(
             in: size, placement: rail ? .duo : .page(edge: .trailing, safeTop: clock),
             occlusions: regions.occlusions)
           {
             RoundGlassButton(icon: .close, action: actions.close)
               .accessibilityIdentifier("pick.close")
-              // The toast lies over it with a close of its own.
-              .opacity(state.notice == nil ? 1 : 0)
+              // The toast lies over it with a close of its own, except beside the rail.
+              .opacity(state.notice == nil || rail ? 1 : 0)
               .position(center)
           }
           if let notice = state.notice {
@@ -62,7 +85,8 @@ struct RecordPickPage: View {
               .frame(maxWidth: Tokens.Layout.controlMaxWidth)
               .padding(.horizontal, Tokens.Layout.screenMargin)
               .padding(.top, clock + Tokens.Space.space2)
-              .frame(width: width)
+              .frame(width: paperWidth)
+              .padding(.leading, spread.rightStart)
               .transition(TopToast.transition(reduced: reduced))
           }
         }
@@ -87,9 +111,11 @@ struct RecordPickPage: View {
   }
 
   /// The meals, newest first, each under its title. The first title's place is left to the one that
-  /// stands at the top.
-  private func meals(titleTop: CGFloat, clock: CGFloat, width: CGFloat) -> some View {
-    let margin = Tokens.Layout.screenMargin
+  /// stands at the top. The left page of the open Duo has no buttons under it: `below`
+  /// is how much of its foot is covered.
+  private func meals(
+    titleTop: CGFloat, clock: CGFloat, width: CGFloat, margin: CGFloat, below: CGFloat? = nil
+  ) -> some View {
     let content = min(Tokens.Layout.controlMaxWidth, width - 2 * margin)
     return ScrollView {
       VStack(spacing: gap(Tokens.Space.space8)) {
@@ -102,17 +128,16 @@ struct RecordPickPage: View {
               } action: {
                 titles[meal.id] = $0
               }
-            dishes(meal, width: content)
+            dishes(meal, width: content, bindingInset: below == nil ? nil : (width - content) / 2)
           }
           .id(meal.id)
         }
-        unread
       }
       .scrollTargetLayout()
       .frame(width: content)
       .frame(maxWidth: .infinity)
       .padding(.top, titleTop)
-      .padding(.bottom, gap(Tokens.Space.space6))
+      .padding(.bottom, gap(Tokens.Space.space6) + (below ?? 0))
     }
     .coordinateSpace(.named(Self.page))
     .scrollPosition($position)
@@ -127,7 +152,32 @@ struct RecordPickPage: View {
     }
   }
 
-  /// The photos that have no meal yet, after all of them.
+  /// The dish named on the right page of the open Duo: the one being written in, the one last
+  /// opened, or the next without a name.
+  private var onRightPage: RecordPickPageState.Dish? {
+    let chosen = state.chosen
+    let start = state.meals.first { $0.id == startMeal }?.dishes
+      .first { $0.standing == .chosen && $0.name.isEmpty }
+    return chosen.first { $0.id == state.focusedDish } ?? chosen.first { $0.id == opened }
+      ?? start ?? chosen.first { $0.name.isEmpty } ?? chosen.first
+  }
+
+  private func openedDish(width: CGFloat) -> some View {
+    ScrollView {
+      if let dish = onRightPage,
+        let meal = state.meals.first(where: { $0.dishes.contains { $0.id == dish.id } })
+      {
+        self.dish(dish, of: meal, width: width, form: .page)
+          .frame(width: width)
+          .frame(maxWidth: .infinity)
+          .id(dish.id)
+      }
+    }
+    .scrollIndicators(.hidden)
+    .scrollBounceBehavior(.basedOnSize)
+  }
+
+  /// The photos that have no meal yet. They stay over the buttons, however many the page has.
   @ViewBuilder private var unread: some View {
     if state.loading + state.unread > 0 {
       VStack(spacing: gap(Tokens.Space.space2)) {
@@ -143,44 +193,64 @@ struct RecordPickPage: View {
           ) { HonomeIcon(.photoOff, size: .row).foregroundStyle(.inkSecondary) }
         }
       }
-      // With no meal above them, they start under the buttons at the top.
-      .padding(.top, state.meals.isEmpty ? titleHeight : 0)
     }
   }
 
   private var saveWithoutTitle: Text {
     Text(
-      verbatim: String(localized: .pickSaveWithoutAsk)
-        + RecordWords.count(state.unread, .pickSaveWithoutCount))
+      verbatim: String(
+        localized: state.loading > 0 ? .pickSaveWithoutWaitingAsk : .pickSaveWithoutAsk)
+        + RecordWords.count(state.loading + state.unread, .pickSaveWithoutCount))
   }
 
-  private func dishes(_ meal: RecordPickPageState.Meal, width: CGFloat) -> some View {
+  private func dishes(
+    _ meal: RecordPickPageState.Meal, width: CGFloat, bindingInset: CGFloat?
+  ) -> some View {
     VStack(alignment: .leading, spacing: gap(Tokens.Space.space5)) {
       RecordPlaceLine(
         id: "pick.place", place: meal.place, time: meal.time, note: meal.placeNote,
         freezesMotion: freezesMotion,
         change: meal.title.canChangePlace ? { actions.changePlace(meal.id) } : nil)
       ForEach(meal.dishes) { dish in
-        RecordPickDishRow(
-          dish: dish, width: width, focused: state.focusedDish == dish.id, alone: state.alone,
-          editable: !state.saving, freezesMotion: freezesMotion,
-          actions: .init(
-            menu: .init(
-              withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,
-              leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
-            enlarge: { actions.enlarge(dish.id) },
-            changeName: { actions.changeName(dish.id, $0) },
-            focusName: { actions.focusName(dish.id, $0) },
-            markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
-            putBack: { actions.putBack(dish.id) },
-            showRecord: { actions.showRecord(dish.id) },
-            joinSimilar: { actions.joinSimilar(dish.id) }))
+        self.dish(
+          dish, of: meal, width: width,
+          form: bindingInset.map {
+            .summary(opened: dish.id == onRightPage?.id, bindingInset: $0)
+          } ?? .row)
       }
       if meal.canArrange, state.arrangeFrom == .line {
         ArrangeEntry(id: "pick.arrange") { actions.arrange(meal.id, nil) }
           .padding(.top, -gap(Tokens.Space.space2))
       }
     }
+  }
+
+  private func dish(
+    _ dish: RecordPickPageState.Dish, of meal: RecordPickPageState.Meal, width: CGFloat,
+    form: RecordPickDishRow.Form
+  ) -> some View {
+    let alone = if case .page = form { true } else { state.alone }
+    return RecordPickDishRow(
+      dish: dish, width: width, focused: state.focusedDish == dish.id, alone: alone,
+      editable: !state.saving, freezesMotion: freezesMotion, form: form,
+      actions: .init(
+        menu: .init(
+          withOthers: meal.canArrange ? { actions.arrange(meal.id, dish.id) } : nil,
+          leaveOut: state.canLeaveOut ? { actions.leaveOut(dish.id) } : nil),
+        open: {
+          opened = dish.id
+          actions.focusName(dish.id, true)
+        },
+        enlarge: { actions.enlarge(dish.id) },
+        changeName: { actions.changeName(dish.id, $0) },
+        focusName: {
+          if $0 { opened = dish.id }
+          actions.focusName(dish.id, $0)
+        },
+        markedNameChanged: { actions.changeMarkedName(dish.id, $0) },
+        putBack: { actions.putBack(dish.id) },
+        showRecord: { actions.showRecord(dish.id) },
+        joinSimilar: { actions.joinSimilar(dish.id) }))
   }
 
   @ViewBuilder private func title(_ meal: RecordPickPageState.Meal) -> some View {
@@ -202,12 +272,12 @@ struct RecordPickPage: View {
 
   /// The title of the meal being read. The next one pushes it up and takes its place. It is gone
   /// well before then, as the end of the page can rest between the two, and under a toast.
-  @ViewBuilder private func standingTitle(top: CGFloat) -> some View {
+  @ViewBuilder private func standingTitle(top: CGFloat, underToast: Bool) -> some View {
     if let index = standing(top: top) {
       let next = index + 1 < state.meals.count ? titles[state.meals[index + 1].id] : nil
       let push = min(0, (next ?? .infinity) - top - titleHeight - Tokens.Space.space2)
       title(state.meals[index])
-        .opacity(state.notice == nil ? max(0, 1 + 2 * push / titleHeight) : 0)
+        .opacity(underToast ? 0 : max(0, 1 + 2 * push / titleHeight))
         .padding(.top, top)
         .offset(y: push)
     }
@@ -241,8 +311,6 @@ struct RecordPickPage: View {
       .disabled(!state.canSave)
       .accessibilityIdentifier("pick.save")
     }
-    .frame(maxWidth: Tokens.Layout.controlMaxWidth)
-    .padding(.horizontal, Tokens.Layout.screenMargin)
   }
 
   /// Scales the spacing with the selected text size.

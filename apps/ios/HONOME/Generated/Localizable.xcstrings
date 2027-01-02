@@ -2311,6 +2311,17 @@
         }
       }
     },
+    "pick.saveWithoutWaitingAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んでいない"
+          }
+        }
+      }
+    },
     "pick.showRecord" : {
       "extractionState" : "manual",
       "localizations" : {

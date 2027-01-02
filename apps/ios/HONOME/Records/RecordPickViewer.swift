@@ -2,8 +2,8 @@ import HONOMECamera
 import HONOMEDesign
 import SwiftUI
 
-/// The chosen photos, one at a time and as large as they go, each with its name under it. A swipe or
-/// the button goes to the next.
+/// The chosen photos, one at a time and as large as they go, each with its name under it, or beside
+/// it on the open Duo. A swipe or the button goes to the next.
 struct RecordPickViewer: View {
   let dishes: [RecordPickPageState.Dish]
   let focusedDish: UUID?
@@ -38,22 +38,33 @@ struct RecordPickViewer: View {
         let size = full.size
         let posture = regions.posture(
           size: size, regular: horizontal == .regular && vertical == .regular)
-        let rail = posture == .outer || posture == .innerSideways
+        let book = posture == .innerSideways
+        let rail = book || posture == .outer
+        let spread = RecordEditorSpread(size: size, regions: regions, book: book, rail: rail)
         let top = max(safe.safeAreaInsets.top, rail ? RailPlace.pageTop : 0)
-        let width = size.width - (rail ? RailPlace.width : 0)
+        let bottom = PageBottomInset.height(
+          full: full.frame(in: .global), safe: safe.frame(in: .global),
+          windowBottom: windowBottom, typing: focusedDish != nil)
+        let layout =
+          book
+          ? AnyLayout(
+            HStackLayout(alignment: .top, spacing: spread.rightStart - spread.leftWidth))
+          : AnyLayout(VStackLayout(spacing: Tokens.Space.space4))
         ZStack(alignment: .topLeading) {
-          VStack(spacing: Tokens.Space.space4) {
-            photos(width: width).padding(.top, top)
+          layout {
+            photos(width: spread.leftWidth)
+              .frame(width: spread.leftWidth)
+              // The system draws the photos beside it under the rail and over the fold.
+              .clipped()
+              .padding(.top, top)
+              .padding(.bottom, book ? bottom : 0)
             if dishes.indices.contains(index) {
-              words(dishes[index])
-                .padding(
-                  .bottom,
-                  PageBottomInset.height(
-                    full: full.frame(in: .global), safe: safe.frame(in: .global),
-                    windowBottom: windowBottom, typing: focusedDish != nil))
+              words(dishes[index], book: book)
+                .padding(.top, book ? top : 0)
+                .padding(.bottom, bottom)
+                .frame(width: spread.rightEdge - spread.rightStart)
             }
           }
-          .frame(width: width)
           if let center = RailPlace.center(
             in: size, placement: rail ? .duo : .page(edge: .trailing, safeTop: top),
             occlusions: regions.occlusions)
@@ -93,9 +104,11 @@ struct RecordPickViewer: View {
     .scrollIndicators(.hidden)
     .scrollTargetBehavior(.paging)
     .scrollPosition(id: $current)
+    // A new width would leave the photo between two pages.
+    .id(width)
   }
 
-  private func words(_ dish: RecordPickPageState.Dish) -> some View {
+  private func words(_ dish: RecordPickPageState.Dish, book: Bool) -> some View {
     VStack(spacing: Tokens.Space.space5) {
       RecordNameEntry(
         id: "pick.viewer.name", name: dish.name, focused: focusedDish == dish.id,
@@ -106,6 +119,7 @@ struct RecordPickViewer: View {
         menu: { EmptyView() }
       )
       .id(dish.id)
+      if book { Spacer(minLength: 0) }
       let last = index == dishes.count - 1
       WideButton(
         title: Text(last ? .pickLast : .pickNext), kind: .quiet,
@@ -114,7 +128,7 @@ struct RecordPickViewer: View {
       .accessibilityIdentifier("pick.viewer.next")
     }
     .frame(maxWidth: Tokens.Layout.controlMaxWidth)
-    .padding(.horizontal, Tokens.Layout.screenMargin)
+    .padding(.horizontal, book ? Tokens.Space.space6 : Tokens.Layout.screenMargin)
   }
 
   private func showNext() {

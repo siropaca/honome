@@ -262,6 +262,16 @@
             freezesMotion: true,
             actions: .init(menu: .init(withOthers: {}, leaveOut: {})))
         }
+        comparison("SpreadSummaryRow") { _ in
+          SpreadSummaryRow(
+            name: String(localized: .placeField),
+            bindingInset: Tokens.Space.space4, open: {}
+          ) {
+            let side = SpreadSummaryRow<EmptyView>.pictureSide
+            PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
+              .frame(width: side, height: side)
+          }
+        }
         comparison("PhotoNoteRow") { _ in
           PhotoNoteRow(
             words: String(localized: .pickLeftOut),

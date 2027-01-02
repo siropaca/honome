@@ -27,8 +27,11 @@ nonisolated enum RecordWords {
   }
 
   /// Places a new meal's location and its sync status beneath the save confirmation.
-  static func keptDetail(place: String, count: Int, placeChanged: Bool, status: String?) -> String {
-    let name = placeChanged || count == 1 ? place : ""
+  /// A meal is new when it holds nothing but the dishes just saved.
+  static func keptDetail(
+    place: String, count: Int, saved: Int = 1, placeChanged: Bool, status: String?
+  ) -> String {
+    let name = placeChanged || count == saved ? place : ""
     let total = placeChanged && count > 1 ? self.count(count, .mealDishes) : ""
     return line([name, total, status ?? ""])
   }

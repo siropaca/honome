@@ -12,10 +12,21 @@ struct RecordPickDishRow: View {
   var alone = false
   let editable: Bool
   let freezesMotion: Bool
+  var form = Form.row
   let actions: Actions
+
+  /// On the open Duo the dishes are listed on the left page, and the one open there is named on the
+  /// right page.
+  enum Form {
+    case row
+    case summary(opened: Bool, bindingInset: CGFloat)
+    case page
+  }
 
   struct Actions {
     var menu = DishMenuRows()
+    /// Turns the right page to the dish.
+    var open: () -> Void = {}
     var enlarge: () -> Void = {}
     var changeName: (String) -> Void = { _ in }
     var focusName: (Bool) -> Void = { _ in }
@@ -29,8 +40,21 @@ struct RecordPickDishRow: View {
     switch dish.standing {
     case .chosen:
       VStack(alignment: .leading, spacing: Tokens.Space.space2) {
-        entry
-        if let similar = dish.similar {
+        switch form {
+        case .row, .page: entry
+        case .summary(let opened, let bindingInset):
+          SpreadSummaryRow(
+            name: dish.name.isEmpty ? nil : dish.name, opened: opened, bindingInset: bindingInset,
+            open: actions.open
+          ) {
+            let side = SpreadSummaryRow<EmptyView>.pictureSide
+            RecordMealImage(print: dish.print, pixels: 300)
+              .frame(width: side, height: side)
+              .overlay(alignment: .bottomLeading) { SecondPhotoPrint(photos: dish.photos) }
+          }
+          .accessibilityIdentifier("pick.summary")
+        }
+        if let similar = dish.similar, !isPage {
           PhotoNoteRow(
             words: String(localized: .pickSimilar),
             action: ("pick.join", .arrangeMerge, actions.joinSimilar)
@@ -50,13 +74,19 @@ struct RecordPickDishRow: View {
     }
   }
 
+  private var isPage: Bool { if case .page = form { true } else { false } }
+
   private func small(_ print: RecordMealPrint) -> some View {
     ArrangePrint(print: print, edge: PhotoNoteRow<EmptyView>.leadSide)
   }
 
   private var entry: some View {
     let side = min(Tokens.EmptyPhotoFrame.side, width / 3)
-    return HStack(alignment: .top, spacing: Tokens.Space.space4) {
+    let layout =
+      isPage
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.space4))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.Space.space4))
+    return layout {
       Button(action: actions.enlarge) {
         RecordMealImage(print: dish.print, pixels: 700)
           .frame(width: side, height: side)
@@ -76,7 +106,7 @@ struct RecordPickDishRow: View {
       ) {
         if !actions.menu.isEmpty { DishMenu(id: "pick.more", rows: actions.menu) }
       }
-      .frame(minHeight: side, alignment: .top)
+      .frame(minHeight: isPage ? nil : side, alignment: .top)
     }
   }
 }

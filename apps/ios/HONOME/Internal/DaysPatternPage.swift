@@ -47,7 +47,7 @@
     let outcome: ArrangeOutcomeFixture?
     enum WriteResult: String, Decodable { case added, kept }
     let writeResult: WriteResult?
-    /// How many dishes `added` says. One unless given.
+    /// How many dishes were just saved. One unless given.
     let addedCount: Int?
   }
 
@@ -455,6 +455,7 @@
     /// The stage whose ways of recording the menus offer.
     private let stage: Int
     private let writeResult: StagedDaysScene.WriteResult?
+    private let addedCount: Int
     private let arrangementEntries: [String: StageSixArrangeFixture]
     var fixturePlacePicker: StagedDaysScene.PlacePicker?
     let photos = DaysFixturePhotos()
@@ -489,6 +490,7 @@
       self.usesStagedControls = staged != nil
       self.stage = stage
       writeResult = staged?.writeResult
+      addedCount = staged?.addedCount ?? 1
       arrangementEntries = staged?.arrangementEntries ?? [:]
       for index in self.content.days.indices {
         if let day = RecordWords.dayKey(self.content.days[index].id) {
@@ -559,7 +561,7 @@
       if let outcome = staged?.outcome { notice = outcome.notice }
       if writeResult == .added, let meal = content.start.mealID {
         command = .init(mealID: meal, dishID: content.start.dishID, kind: .addedDish)
-        notice = RecordWords.writeAddedNotice(count: staged?.addedCount ?? 1, timed: false)
+        notice = RecordWords.writeAddedNotice(count: addedCount, timed: false)
       }
       if let picker = staged?.placePicker {
         fixturePlacePicker = picker
@@ -605,7 +607,8 @@
     func keptDetail(_ meal: DaysMeal) -> String? {
       guard writeResult == .kept else { return nil }
       return RecordWords.keptDetail(
-        place: meal.place, count: meal.dishes.count, placeChanged: false, status: bandStatus(meal))
+        place: meal.place, count: meal.dishes.count, saved: addedCount, placeChanged: false,
+        status: bandStatus(meal))
     }
 
     /// Uses the band's compact date alongside a meal's time.

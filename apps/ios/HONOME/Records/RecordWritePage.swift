@@ -147,23 +147,9 @@ struct RecordWritePage: View {
   }
 
   private func spreadSummary(bindingInset: CGFloat) -> some View {
-    VStack(alignment: .leading, spacing: Tokens.Space.space3) {
-      Button {
-        actions.focusName(true)
-      } label: {
-        HStack(spacing: Tokens.Space.space3) {
-          slot(width: Tokens.PhotoOverlay.slipSummarySide)
-          RecordStripName(
-            text: Text(verbatim: previewName ?? String(localized: .dishUnnamed)),
-            muted: previewName == nil)
-          Spacer(minLength: 0)
-        }
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      PaperRule()
-    }
-    .overlay { SelectionRibbon.rowMarker(bindingInset: bindingInset) }
+    SpreadSummaryRow(
+      name: previewName, bindingInset: bindingInset, open: { actions.focusName(true) },
+      picture: { slot(width: SpreadSummaryRow<EmptyView>.pictureSide) })
   }
 
   private func dishEntry(book: Bool, width: CGFloat, height: CGFloat) -> some View {

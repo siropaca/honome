@@ -65,7 +65,7 @@ struct RecordPickPageState {
   /// they are read, so they have no meal.
   var loading = 0
   var unread = 0
-  /// 保存 was pressed with photos that did not come.
+  /// 保存 was pressed with photos that have not been read.
   var asksToSaveWithout = false
 
   /// Those 保存 records.
@@ -73,8 +73,8 @@ struct RecordPickPageState {
   /// The only photo is not left out: that is what × does.
   var canLeaveOut: Bool { chosen.count + loading + unread > 1 }
   var alone: Bool { meals.reduce(0) { $0 + $1.dishes.count } + loading + unread == 1 }
-  /// A photo on its way is waited for; the ones that did not come are asked about.
-  var canSave: Bool { !chosen.isEmpty && loading == 0 }
+  /// Those read can be saved without waiting for the others, which are asked about.
+  var canSave: Bool { !chosen.isEmpty }
 }
 
 struct RecordPickPageActions {
@@ -93,7 +93,7 @@ struct RecordPickPageActions {
   var readAgain: () -> Void = {}
   var pickAgain: () -> Void = {}
   var save: () -> Void = {}
-  /// The answer about the photos that did not come: save without them, or not yet.
+  /// The answer about the photos that have not been read: save without them, or not yet.
   var saveWithout: (Bool) -> Void = { _ in }
   var dismissNotice: () -> Void = {}
   var close: () -> Void = {}

@@ -53,7 +53,7 @@
           arrange: { sample.arrange($0, dish: $1) },
           leaveOut: { sample.change($0) { $0.standing = .leftOut } },
           putBack: { sample.change($0) { $0.standing = .chosen } },
-          save: { sample.state.asksToSaveWithout = sample.state.unread > 0 },
+          save: { sample.askToSaveWithout() },
           saveWithout: { _ in sample.state.asksToSaveWithout = false },
           dismissNotice: { sample.state.notice = nil }),
         startMeal: sample.startMeal, freezesMotion: LaunchOptions.freezesPatternMotion,
@@ -220,6 +220,8 @@
         canArrange: scene.addsToMeal != true
           && (meal.dishes.count > 1 || entry?.before != nil || entry?.after != nil))
     }
+
+    func askToSaveWithout() { state.asksToSaveWithout = state.loading + state.unread > 0 }
 
     func rename(_ id: UUID, to name: String) { change(id) { $0.name = name } }
 

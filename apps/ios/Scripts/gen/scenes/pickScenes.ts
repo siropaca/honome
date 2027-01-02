@@ -113,7 +113,7 @@ const placeless = mealSample({
   dishes: [shot(photos.gyoza, '18:20')],
 })
 
-/** The evening already recorded, and photos chosen from it again with others of the same meal. */
+/** The evening already recorded, and photos chosen from it again with others it is to get. */
 const evening = mealSample({
   id: 'pick-evening',
   day: 'yesterday',
@@ -218,7 +218,7 @@ interface PickScene {
   /** How many photos are still coming, and how many did not come. */
   readonly loading?: number
   readonly unread?: number
-  /** 保存 was pressed with photos that did not come. */
+  /** 保存 was pressed with photos that have not been read. */
   readonly asksToSaveWithout?: boolean
   /** The dish whose name is being written. */
   readonly writing?: string
@@ -255,6 +255,7 @@ function arranged(
 
 const onLunch = { meals: trip, startMeal: mealKey(lunch) }
 const onNight = { meals: trip, startMeal: mealKey(night) }
+const loading = { meals: [readFirst], loading: 3 }
 const unread = { meals: [read], unread: 2 }
 const breakfastNamed: Meal = {
   ...breakfast,
@@ -308,17 +309,20 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   'trip-writing': { meals: trip, writing: 'pick-breakfast-1' },
   'left-out-menu': { meals: trip },
   'left-out': { meals: trip, leftOut: ['pick-breakfast-1'] },
-  loading: { meals: [readFirst], loading: 3 },
+  loading,
+  'loading-ask': { ...loading, asksToSaveWithout: true },
   unread,
   'unread-ask': { ...unread, asksToSaveWithout: true },
   undated: { meals: [undated, placeless], undated: mealKey(undated) },
   similar: {
     meals: [again],
+    addsToMeal: true,
     recorded: ['pick-again-1'],
     similar: { 'pick-again-3': 'pick-again-2' },
   },
   'similar-joined': {
     meals: [againJoined],
+    addsToMeal: true,
     recorded: ['pick-again-1'],
     morePhotos: { 'pick-again-2': [photos.yakitori.key] },
   },
@@ -330,6 +334,7 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   },
   'large-named': { meals: tripNamed, enlarged: 'pick-breakfast-1' },
   'large-next': { meals: tripNamed, enlarged: 'pick-breakfast-2' },
+  'large-last': { meals: tripNamed, enlarged: 'pick-lunch-4' },
   'large-after': { meals: tripNamed },
   'add-evening': { meals: [forEvening], addsToMeal: true },
   'add-lunch': { meals: [forLunch], addsToMeal: true },
@@ -378,6 +383,7 @@ interface PickDaysScene {
   readonly sync?: SyncState
   /** What the strip or the meal says after saving. */
   readonly writeResult?: 'added' | 'kept'
+  /** How many dishes of that meal were just saved. One unless given. */
   readonly addedCount?: number
 }
 
@@ -429,10 +435,12 @@ export const pickDaysScenes: Readonly<Record<string, PickDaysScene>> = {
   'pick-trip-after': {
     records: { past: [...trip, ...earlier] },
     writeResult: 'kept',
+    addedCount: breakfast.dishes.length,
   },
   'pick-unread-after': {
     records: { past: [read, ...earlier] },
     writeResult: 'kept',
+    addedCount: read.dishes.length,
   },
   'pick-undated-after': {
     records: { meal: undated, past: [placeless, ...earlier] },

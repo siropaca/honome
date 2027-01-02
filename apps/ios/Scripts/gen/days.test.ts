@@ -376,6 +376,9 @@ test('stage 8 fixtures name dishes and pages that exist', () => {
     if (over) assert.ok(scenes[`/days/${over}`], name)
   }
   assert.equal(scenes['/days/pick-evening-added']?.addedCount, 2)
+  assert.equal(scenes['/days/pick-unread-after']?.addedCount, 3)
+  assert.ok(picks.similar?.addsToMeal)
+  assert.ok(picks['loading-ask']?.asksToSaveWithout)
   assert.equal(scenes['/days/pick-card']?.surface, 'dishCard')
   assert.ok(scenes['/days/pick-card-picked']?.cardStart?.picked)
 })

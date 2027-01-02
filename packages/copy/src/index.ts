@@ -418,8 +418,9 @@ export const copy = {
     loading: '枚を読み込んでいます',
     /** After the number of photos that did not come. */
     unread: '枚を読み込めませんでした',
-    /** Around the number of photos that did not come, on 保存. */
+    /** Before the number of photos to save without: those that did not come, or are still coming. */
     saveWithoutAsk: '読み込めなかった',
+    saveWithoutWaitingAsk: '読み込んでいない',
     saveWithoutCount: '枚を外して保存しますか？',
     /** Under a photo opened large: to the next one, and out of the last. */
     next: '次へ',
