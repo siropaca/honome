@@ -8,6 +8,7 @@ import {
   saveRecordBody,
 } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import photoWorker from '../src/photo-worker.ts'
 import {
@@ -16,13 +17,13 @@ import {
 } from '../src/records/photo-erasure.ts'
 import { photoKey } from '../src/records/photo-store.ts'
 import { saveCapture } from '../src/records/record-data.ts'
-import { capture, command } from './commit-cases.ts'
+import { capture, captureFixtureBytes, command } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, fakeClock, send } from './support.ts'
 
 export const minute = 60_000
 const day = 24 * 60 * minute
-const original = Buffer.from([10, 20, 30])
+const original = captureFixtureBytes
 type Capture = ReturnType<typeof capture>
 
 /** Sets up the public API and an independent eraser using the same fake R2 objects. */
@@ -215,7 +216,12 @@ export async function erasureCases(t: TestContext, db: Db) {
       })
       assert.equal((await put(saved.value, original, 'DELETE')).status, 404)
       assert.equal(
-        (await put(saved.value, Buffer.from([99, 20, 30]))).status,
+        (
+          await put(
+            saved.value,
+            addPhotoFixtureSignature(Uint8Array.of(99, 20, 30)),
+          )
+        ).status,
         412,
       )
       assert.deepEqual(storage.objects.get(saved.key), original)

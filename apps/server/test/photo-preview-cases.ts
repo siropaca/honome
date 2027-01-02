@@ -4,17 +4,20 @@ import type { TestContext } from 'node:test'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { headers, routes } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import photoWorker from '../src/photo-worker.ts'
 import { boundPhotoStore } from '../src/records/photo-binding.ts'
-import { capture, command } from './commit-cases.ts'
+import { capture, command, pickFromCapture } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
 /** Exercises the authenticated API plus its private photo binding on either database. */
 export async function photoPreviewCases(t: TestContext, db: Db) {
   const memory = memoryPhotoStore()
-  const original = Uint8Array.of(1, 2, 3, 4, 5)
+  const original = Uint8Array.from(
+    addPhotoFixtureSignature(Uint8Array.of(1, 2, 3, 4, 5), 'image/png'),
+  )
   const jpeg = Uint8Array.of(255, 216, 255, 217)
   let transformations = 0
   let oldObject = false
@@ -86,43 +89,76 @@ export async function photoPreviewCases(t: TestContext, db: Db) {
     },
   })
   const { epoch } = await head()
-  const save = capture(owner)
+  const captured = capture(owner)
+  const save = pickFromCapture(captured, {
+    photoId: captured.photo.photoId,
+    mediaType: 'image/png',
+    sha256: createHash('sha256').update(original).digest('hex'),
+    byteCount: original.length,
+  })
+  const saveId = save.photo.saveId
   const { photoId, mediaType } = save.photo
-  save.photo.sha256 = createHash('sha256').update(original).digest('hex')
-  save.photo.byteCount = original.length
   const key = `photos/${owner}/${photoId}`
   const target = { owner, epoch, photoId }
-  const read = (patch: Record<string, unknown> = {}, actor = a) =>
-    post(routes['photos-read'].path, { ...target, size: 512, ...patch }, actor)
-  assert.equal(
-    (
-      await post(routes['photos-prepare'].path, {
-        ...target,
-        itemId: save.item.itemId,
-        saveId: save.saveId,
-        sha256: save.photo.sha256,
-        byteCount: original.length,
-        mediaType,
-      })
-    ).status,
-    200,
-  )
-  assert.equal(
-    (
-      await send(app, 'PUT', routes['photos-content'].path, {
-        bearer: a.session.accessToken,
-        raw: original,
-        extraHeaders: {
-          [headers.owner]: owner,
-          [headers.epoch]: epoch,
-          [headers.photoId]: photoId,
-          [headers.saveId]: save.saveId,
-          'Content-Type': mediaType,
-          'Content-Length': String(original.length),
+  /** Reads the preview unless the request explicitly asks for the original. */
+  function read(patch: Record<string, unknown> = {}, actor = a) {
+    return post(
+      routes['photos-read'].path,
+      { ...target, size: 512, ...patch },
+      actor,
+    )
+  }
+  /** Requests a reservation for exactly the supplied bytes and declaration. */
+  function prepare(transfer = target, declared: string = mediaType) {
+    return post(routes['photos-prepare'].path, {
+      ...transfer,
+      itemId: save.item.itemId,
+      saveId,
+      sha256: save.photo.sha256,
+      byteCount: original.length,
+      mediaType: declared,
+    })
+  }
+  /** Splits the signature across chunks to exercise streamed format detection. */
+  function upload(transfer = target, declared: string = mediaType) {
+    return send(app, 'PUT', routes['photos-content'].path, {
+      bearer: a.session.accessToken,
+      raw: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(original.subarray(0, 2))
+          controller.enqueue(original.subarray(2, 7))
+          controller.enqueue(original.subarray(7))
+          controller.close()
         },
-      })
-    ).status,
-    201,
+      }),
+      extraHeaders: {
+        [headers.owner]: owner,
+        [headers.epoch]: epoch,
+        [headers.photoId]: transfer.photoId,
+        [headers.saveId]: saveId,
+        'Content-Type': declared,
+        'Content-Length': String(original.length),
+      },
+    })
+  }
+  await t.test(
+    'refuses PNG bytes declared and reserved as HEIC or JPEG',
+    async () => {
+      for (const declared of ['image/heic', 'image/jpeg']) {
+        const other = { ...target, photoId: id() }
+        assert.equal((await prepare(other, declared)).status, 200)
+        await expectProblem(await upload(other, declared), 'content_mismatch')
+        assert.equal(await memory.inspect(other), null)
+      }
+    },
+  )
+  assert.equal((await prepare()).status, 200)
+  assert.equal((await upload()).status, 201)
+  assert.equal((await upload()).status, 412)
+  assert.equal(
+    routes['photos-prepare'].response.parse(await (await prepare()).json())
+      .state,
+    'ready',
   )
 
   await t.test(
@@ -169,7 +205,7 @@ export async function photoPreviewCases(t: TestContext, db: Db) {
         assert.equal(response.headers.get(headers.owner), owner)
         assert.equal(response.headers.get(headers.epoch), epoch)
         assert.equal(response.headers.get(headers.photoId), photoId)
-        assert.equal(response.headers.get(headers.saveId), save.saveId)
+        assert.equal(response.headers.get(headers.saveId), saveId)
         assert.deepEqual(new Uint8Array(await response.arrayBuffer()), jpeg)
       }
       oldObject = false
@@ -219,10 +255,11 @@ export async function photoPreviewCases(t: TestContext, db: Db) {
   )
 
   await t.test(
-    'checks the size limit before attempting a conversion',
+    'checks the byte limit without rereading a legacy original',
     async () => {
       const expected = { sha256: save.photo.sha256, byteCount: 20_000_001 }
       reportedSize = expected.byteCount
+      oldObject = true
       try {
         const count = transformations
         assert.deepEqual(await bound.preview?.(target, expected), {
@@ -231,6 +268,39 @@ export async function photoPreviewCases(t: TestContext, db: Db) {
         assert.equal(transformations, count)
       } finally {
         reportedSize = undefined
+        oldObject = false
+      }
+    },
+  )
+
+  await t.test(
+    'skips Images when a committed photo exceeds the pixel limits',
+    async () => {
+      const count = transformations
+      try {
+        for (const [width, height] of [
+          [10_001, 10_000],
+          [12_001, 1],
+        ]) {
+          await db.query(
+            'update photos set pixel_w = $3, pixel_h = $4 where account_id = $1 and photo_id = $2',
+            [owner, photoId, width, height],
+          )
+          await expectProblem(await read(), 'preview_unavailable')
+          await expectProblem(await read(), 'preview_unavailable')
+          const response = await read({ size: undefined })
+          assert.equal(response.status, 200)
+          assert.deepEqual(
+            new Uint8Array(await response.arrayBuffer()),
+            original,
+          )
+        }
+        assert.equal(transformations, count)
+      } finally {
+        await db.query(
+          'update photos set pixel_w = 1, pixel_h = 1 where account_id = $1 and photo_id = $2',
+          [owner, photoId],
+        )
       }
     },
   )

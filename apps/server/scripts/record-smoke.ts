@@ -27,6 +27,7 @@ import { erasePhotos } from '../src/records/photo-erasure.ts'
 import { photoKey } from '../src/records/photo-store.ts'
 import { memoryPhotoStore } from './memory-photos.ts'
 import { startPGlite } from './pglite.ts'
+import { addPhotoFixtureSignature } from './photo-fixture.ts'
 import {
   type Dispatch,
   type Reply,
@@ -358,7 +359,10 @@ export async function runRecordSmoke(
 
     /** Builds one synthetic capture with no real photo, location, or name. */
     function shot(size = 4096, mealId?: string): Shot {
-      const bytes = randomBytes(size)
+      const bytes = addPhotoFixtureSignature(randomBytes(size)).subarray(
+        0,
+        size,
+      )
       const saveId = id(),
         itemId = id(),
         photoId = id()

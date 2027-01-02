@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { TestContext } from 'node:test'
 import { attachRecordBody, headers, photoRecord, routes } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import {
   readMealArrangements,
@@ -10,13 +11,19 @@ import {
 } from '../src/records/meal-membership.ts'
 import { photoObject } from '../src/records/photo-objects.ts'
 import { arrangeMove } from './arrange-cases.ts'
-import { capture, command, editItem, place } from './commit-cases.ts'
+import {
+  capture,
+  captureFixtureBytes,
+  command,
+  editItem,
+  place,
+} from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 import { writtenItem } from './written-item-cases.ts'
 
 const commitRoute = routes['records-commit']
-const originalBytes = Buffer.from([10, 20, 30])
+const originalBytes = captureFixtureBytes
 
 /** Builds a photo captured independently of the written item it accompanies. */
 export function attachment(
@@ -244,7 +251,7 @@ export async function attachmentCases(t: TestContext, db: Db) {
       const [
         { body: first, original: firstOriginal },
         { body: second, original: secondOriginal },
-      ] = [originalBytes, Buffer.from([31, 32, 33])]
+      ] = [originalBytes, addPhotoFixtureSignature(Uint8Array.of(31, 32, 33))]
         .map((original) => ({
           original,
           body: attachment(owner, itemId, original),

@@ -15,8 +15,11 @@ export const recordLimits = {
 const sequence = z.int().nonnegative()
 const digest = z.string().regex(/^[0-9a-f]{64}$/)
 const bytes = z.int().min(1).max(recordLimits.photoBytes)
-export const photoMediaType = z.enum(['image/heic', 'image/jpeg'])
-const selectedPhotoMediaType = z.enum([...photoMediaType.options, 'image/png'])
+const cameraPhotoMediaType = z.enum(['image/heic', 'image/jpeg'])
+export const photoMediaType = z.enum([
+  ...cameraPhotoMediaType.options,
+  'image/png',
+])
 const instant = z.iso
   .datetime({ precision: 3 })
   .refine((value) => !value.startsWith('0000-'))
@@ -422,7 +425,7 @@ const photo = z.looseObject({
   photoId: uuid7,
   sha256: digest,
   byteCount: bytes,
-  mediaType: photoMediaType,
+  mediaType: cameraPhotoMediaType,
   pixelW: z.int().min(1),
   pixelH: z.int().min(1),
   orientation: z.int().min(1).max(8),
@@ -693,7 +696,7 @@ const selectedPhoto = photo
   .extend({
     saveId: uuid7,
     at: instant.nullable(),
-    mediaType: selectedPhotoMediaType,
+    mediaType: photoMediaType,
     clockSource: z.enum(['exif', 'unknown']),
   })
   .refine(({ at, offsetMin, clockSource, wallTime }) => {

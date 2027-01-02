@@ -67,7 +67,8 @@ extension HTTPClient: RecordReadAPI {
     let timeout: TimeInterval? = input.size == nil ? nil : 35
     var request = try makeRequest(.photosRead, body: input, token: accessToken, timeout: timeout)
     request.setValue(
-      "image/heic, image/jpeg, \(APIMediaType.problem)", forHTTPHeaderField: "Accept")
+      (RecordTransferContract.mediaTypes + [APIMediaType.problem]).joined(separator: ", "),
+      forHTTPHeaderField: "Accept")
     let outgoing = request
     return try await boundedRequest(.photosRead, timeout: timeout) {
       let (file, response) = try await session.download(for: outgoing)

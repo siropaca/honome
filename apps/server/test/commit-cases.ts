@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type { TestContext } from 'node:test'
-import { headers, recordLimits, routes } from '@honome/api'
+import {
+  headers,
+  type PhotoRecord,
+  pickRecordBody,
+  recordLimits,
+  routes,
+  saveRecordBody,
+} from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
 const at = '2026-12-25T00:00:00.000Z'
-const bytes = Buffer.from([10, 20, 30])
+export const captureFixtureBytes = addPhotoFixtureSignature(
+  Uint8Array.of(10, 20, 30),
+)
+const bytes = captureFixtureBytes
 const sha256 = createHash('sha256').update(bytes).digest('hex')
 
 /** Wraps an operation using the exact original JSON and its checksum. */
@@ -107,6 +118,44 @@ export function capture(owner: string, paired = false) {
     shownDecision: null,
     shownShop: null,
   }
+}
+
+/** Builds an unpaired library record around a transfer fixture. */
+export function pickFromCapture(
+  value: unknown,
+  photo: Pick<
+    PhotoRecord['photo'],
+    'photoId' | 'byteCount' | 'mediaType' | 'sha256'
+  >,
+) {
+  const save = saveRecordBody.parse(value)
+  return pickRecordBody.parse({
+    owner: save.owner,
+    op: save.op,
+    changedAt: save.changedAt,
+    kind: 'pick',
+    pairedPlaceId: null,
+    name: null,
+    item: { ...save.item, method: 'library', clockSource: 'opened' },
+    photo: {
+      ...save.photo,
+      ...photo,
+      saveId: save.op,
+      clockSource: 'unknown',
+      at: null,
+      offsetMin: null,
+      zone: null,
+      wallTime: null,
+    },
+    membership: { ...save.membership, countsAsLatest: true },
+    location: {
+      ...save.location,
+      state: 'unavailable',
+      position: null,
+      region: null,
+    },
+    source: { installId: save.item.installId, localId: null },
+  })
 }
 
 /** Builds a manual place choice with or without its parent already present. */

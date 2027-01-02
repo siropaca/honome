@@ -1443,12 +1443,14 @@ public struct RecordsCommitResponse: Codable, Equatable, Sendable {
 public enum PhotosPrepareRequestMediaType: Codable, Equatable, Sendable {
   case `imageHeic`
   case `imageJpeg`
+  case `imagePng`
   case unknown(String)
 
   public init(rawValue: String) {
     self = switch rawValue {
     case "image/heic": .imageHeic
     case "image/jpeg": .imageJpeg
+    case "image/png": .imagePng
     default: .unknown(rawValue)
     }
   }
@@ -1457,6 +1459,7 @@ public enum PhotosPrepareRequestMediaType: Codable, Equatable, Sendable {
     switch self {
     case .imageHeic: "image/heic"
     case .imageJpeg: "image/jpeg"
+    case .imagePng: "image/png"
     case .unknown(let value): value
     }
   }
@@ -6649,7 +6652,7 @@ public enum RecordTransferContract {
   public static let epochHeader = "X-HONOME-Epoch"
   public static let photoIdHeader = "X-HONOME-Photo-Id"
   public static let saveIdHeader = "X-HONOME-Save-Id"
-  public static let mediaTypes = ["image/heic", "image/jpeg"]
+  public static let mediaTypes = ["image/heic", "image/jpeg", "image/png"]
   public static let alreadyPresentStatus = 412
 }
 

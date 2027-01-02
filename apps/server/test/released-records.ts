@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
   headers,
@@ -15,7 +16,7 @@ import {
 } from '@honome/api'
 import * as z from 'zod'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
-import { sha256Hex } from '../src/auth/tokens.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import { isPhotoCommand } from '../src/records/commit.ts'
 import {
@@ -25,6 +26,7 @@ import {
   photoKey,
 } from '../src/records/photo-store.ts'
 import { type Save, saveCapture, saveItem } from '../src/records/record-data.ts'
+import { pickFromCapture } from './commit-cases.ts'
 import { writtenItem } from './written-item-cases.ts'
 
 type ReleasedRoute = NonNullable<
@@ -147,16 +149,20 @@ export function releasedRecordFixture(
       previewSize === undefined
         ? Number(wire['Content-Length'])
         : captured.photo.byteCount
-    const bytes = Buffer.alloc(byteCount, 'a')
+    const mediaType =
+      previewSize === undefined
+        ? wire['Content-Type']
+        : captured.photo.mediaType
+    const bytes = addPhotoFixtureSignature(
+      Buffer.alloc(byteCount, 'a'),
+      mediaType,
+    ).subarray(0, byteCount)
     const photo = {
       ...captured.photo,
       photoId,
       byteCount,
-      mediaType:
-        previewSize === undefined
-          ? wire['Content-Type']
-          : captured.photo.mediaType,
-      sha256: await sha256Hex(bytes.toString('ascii')),
+      mediaType,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
     }
     await reserve(
       photo,
@@ -166,14 +172,12 @@ export function releasedRecordFixture(
     )
     if (name === 'photos-read') {
       assert.equal(saveId, captured.saveId)
-      await db.transaction((sql) =>
-        saveCapture(sql, {
-          ...captured,
-          owner,
-          photo,
-          link: { ...captured.link, photoId },
-        }),
-      )
+      const item = { ...captured, owner, link: { ...captured.link, photoId } }
+      const original =
+        mediaType === 'image/png'
+          ? pickFromCapture({ ...captured, owner }, photo)
+          : { ...item, photo: { ...photo, mediaType } }
+      await db.transaction((sql) => saveCapture(sql, original))
       storage.objects.set(photoKey({ owner, photoId }), bytes)
     }
     return bytes

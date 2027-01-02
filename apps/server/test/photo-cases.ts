@@ -7,6 +7,7 @@ import {
   checkReleasedContracts,
 } from '@honome/api/released'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import { saveCapture } from '../src/records/record-data.ts'
 import { capture } from './commit-cases.ts'
@@ -20,7 +21,7 @@ export async function photoCases(t: TestContext, db: Db) {
     photos: store,
   })
   const { epoch } = await head()
-  const bytes = Buffer.from([0, 1, 2, 3, 255])
+  const bytes = addPhotoFixtureSignature(Uint8Array.of(0, 1, 2, 3, 255))
   const request = {
     owner,
     epoch,
@@ -65,10 +66,9 @@ export async function photoCases(t: TestContext, db: Db) {
         await put(bytes, { ...transfer, 'Content-Length': '6' }),
         'content_mismatch',
       )
-      await expectProblem(
-        await put(Buffer.alloc(bytes.length)),
-        'content_mismatch',
-      )
+      const wrongChecksum = Buffer.from(bytes)
+      wrongChecksum[wrongChecksum.length - 1] ^= 1
+      await expectProblem(await put(wrongChecksum), 'content_mismatch')
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(bytes.subarray(0, 2))
@@ -98,6 +98,46 @@ export async function photoCases(t: TestContext, db: Db) {
         }),
         'record_not_found',
       )
+    },
+  )
+  await t.test(
+    'accepts a JPEG original and refuses its bytes in a PNG reservation',
+    async () => {
+      const jpeg = addPhotoFixtureSignature(
+        Uint8Array.of(0xe0, 0, 2, 0xff, 0xd9),
+        'image/jpeg',
+      )
+      const data = {
+        itemId: id(),
+        saveId: id(),
+        byteCount: jpeg.length,
+        sha256: createHash('sha256').update(jpeg).digest('hex'),
+      }
+      for (const [mediaType, status] of [
+        ['image/jpeg', 201],
+        ['image/png', 422],
+      ] as const) {
+        const photoId = id()
+        assert.equal(
+          (await prepare({ ...data, photoId, mediaType })).status,
+          200,
+        )
+        const response = await put(jpeg, {
+          ...transfer,
+          [headers.photoId]: photoId,
+          [headers.saveId]: data.saveId,
+          'Content-Type': mediaType,
+          'Content-Length': String(jpeg.length),
+        })
+        assert.equal(response.status, status)
+        if (status === 422) await expectProblem(response, 'content_mismatch')
+        assert.deepEqual(
+          await store.inspect({ owner, photoId }),
+          status === 201
+            ? { byteCount: data.byteCount, sha256: data.sha256 }
+            : null,
+        )
+      }
     },
   )
   await t.test(
@@ -154,8 +194,14 @@ export async function photoCases(t: TestContext, db: Db) {
     async () => {
       const length = recordLimits.photoBytes
       const chunk = new Uint8Array(1_000_000).fill(47)
+      const first = addPhotoFixtureSignature(chunk).subarray(0, chunk.length)
       const hash = createHash('sha256')
-      for (let remaining = length; remaining > 0; remaining -= chunk.length)
+      hash.update(first)
+      for (
+        let remaining = length - first.length;
+        remaining > 0;
+        remaining -= chunk.length
+      )
         hash.update(chunk.subarray(0, Math.min(remaining, chunk.length)))
       const sha256 = hash.digest('hex')
       const photoId = id()
@@ -176,7 +222,10 @@ export async function photoCases(t: TestContext, db: Db) {
       const body = new ReadableStream<Uint8Array>({
         pull(controller) {
           if (!remaining) return controller.close()
-          const next = chunk.subarray(0, Math.min(remaining, chunk.length))
+          const next =
+            remaining === length
+              ? first
+              : chunk.subarray(0, Math.min(remaining, chunk.length))
           controller.enqueue(next)
           remaining -= next.length
         },

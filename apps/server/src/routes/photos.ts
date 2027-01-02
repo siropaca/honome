@@ -9,6 +9,7 @@ import * as z from 'zod'
 import { withPhotoPreviewDeadline } from '../deadline.ts'
 import type { Deps, Sql } from '../deps.ts'
 import { fail } from '../errors.ts'
+import { checkPhotoFormat } from '../records/photo-format.ts'
 import {
   type PhotoObject,
   photoObject,
@@ -18,6 +19,7 @@ import {
 } from '../records/photo-objects.ts'
 import {
   matchesPhoto,
+  type PhotoPreview,
   type PhotoStore,
   type PhotoTarget,
   photoKey,
@@ -36,6 +38,9 @@ declare const FixedLengthStream: new (
 ) => TransformStream<Uint8Array, Uint8Array>
 
 const reservationMs = 24 * 60 * 60 * 1000
+// https://developers.cloudflare.com/images/get-started/limits/#remote-images
+const maxPreviewInputEdge = 12_000
+const maxPreviewInputPixels = 100_000_000
 type Prepare = z.infer<(typeof routes)['photos-prepare']['request']>
 type Target = PhotoTarget & { epoch: string }
 type Read = z.infer<(typeof routes)['photos-read']['request']>
@@ -157,10 +162,20 @@ export function addPhotoRoutes(app: Hono<Environment>, { deps }: Services) {
     const store = photoStore(deps)
     const check = (sql: Sql) => uploadReservation(sql, input, deps.clock.now())
     const before = await withRecordLock(deps, input, authorization, check)
-    const stored = await store.put(input, body, {
-      byteCount: input.byteCount,
-      sha256: before.sha256,
-    })
+    const original = await checkPhotoFormat(
+      body,
+      input,
+      c.env?.deadline ?? c.req.raw.signal,
+    )
+    let stored: 'created' | 'existing'
+    try {
+      stored = await store.put(input, original, {
+        byteCount: input.byteCount,
+        sha256: before.sha256,
+      })
+    } finally {
+      void original.cancel().catch(() => undefined)
+    }
     await withRecordLock(deps, input, authorization, async (sql) => {
       const after = await check(sql)
       if (!samePhotoObject(before, after)) fail('busy')
@@ -224,7 +239,18 @@ async function readPhoto(
   }
   if (preview) {
     if (!store.preview) fail('unavailable')
-    const result = await store.preview(input, expected, previewDeadline)
+    const [dimensions] = await deps.db.query<{ width: number; height: number }>(
+      `select pixel_w::float8 as width, pixel_h::float8 as height from photos
+       where account_id = $1 and photo_id = $2`,
+      [input.owner, input.photoId],
+    )
+    const oversized =
+      dimensions &&
+      (Math.max(dimensions.width, dimensions.height) > maxPreviewInputEdge ||
+        dimensions.width * dimensions.height > maxPreviewInputPixels)
+    const result: PhotoPreview = oversized
+      ? { state: 'unavailable' }
+      : await store.preview(input, expected, previewDeadline)
     if (previewDeadline?.aborted) fail('unavailable')
     await withRecordLock(deps, input, authorization, async (sql) => {
       if (previewDeadline?.aborted) fail('unavailable')

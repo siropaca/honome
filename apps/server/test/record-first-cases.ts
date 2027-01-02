@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import { headers, routes } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import type { Db } from '../src/deps.ts'
 import { fail } from '../src/errors.ts'
 import {
@@ -10,11 +11,17 @@ import {
 } from '../src/records/photo-erasure.ts'
 import { photoObject } from '../src/records/photo-objects.ts'
 import { type PhotoStore, photoKey } from '../src/records/photo-store.ts'
-import { capture, command, editItem, place } from './commit-cases.ts'
+import {
+  capture,
+  captureFixtureBytes,
+  command,
+  editItem,
+  place,
+} from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
-const bytes = Buffer.from([10, 20, 30])
+const bytes = captureFixtureBytes
 type Capture = ReturnType<typeof capture>
 
 async function fixture(db: Db) {
@@ -185,7 +192,9 @@ export async function recordFirstCases(t: TestContext, db: Db) {
         const saved = capture(f.owner)
         const probeCalls: (boolean | undefined)[] = []
         const actual =
-          result === 'different' ? Buffer.from([11, 12, 13]) : bytes
+          result === 'different'
+            ? addPhotoFixtureSignature(Uint8Array.of(11, 12, 13))
+            : bytes
         if (result !== 'absent' && result !== 'unavailable')
           f.store.objects.set(f.key(saved), actual)
         f.hooks.inspect = async (target, reread) => {

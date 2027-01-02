@@ -6,7 +6,7 @@ import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { day } from '../src/auth/tokens.ts'
 import type { Db } from '../src/deps.ts'
 import { expireUsage } from '../src/usage/expiry.ts'
-import { capture, command } from './commit-cases.ts'
+import { capture, captureFixtureBytes, command } from './commit-cases.ts'
 import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
@@ -525,7 +525,7 @@ export async function usageCases(t: TestContext, db: Db) {
           (
             await send(app, 'PUT', routes['photos-content'].path, {
               bearer: a.session.accessToken,
-              raw: Uint8Array.of(10, 20, 30),
+              raw: captureFixtureBytes,
               extraHeaders: {
                 [headers.owner]: owner,
                 [headers.epoch]: epoch,

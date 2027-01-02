@@ -140,6 +140,40 @@ function assertRecordBodies(
 }
 
 /** Checks the wire metadata that is outside JSON request and response bodies. */
+function compatiblePhotoTransfer(saved: z.infer<typeof snapshot>) {
+  const archived = saved.binaryTransfer
+  const archivedHeaders = saved.photoTransferHeaders
+  const mediaTypes = z
+    .array(photoTransferHeaders.shape['Content-Type'])
+    .min(1)
+    .safeParse(archived?.mediaTypes)
+  const properties = schemaObject.safeParse(archivedHeaders?.properties)
+  const contentType = schemaObject.safeParse(properties.data?.['Content-Type'])
+  if (!mediaTypes.success || !properties.success || !contentType.success)
+    return false
+  return (
+    isDeepStrictEqual(mediaTypes.data, contentType.data.enum) &&
+    isDeepStrictEqual(
+      { ...archived, mediaTypes: binaryTransfer.mediaTypes },
+      binaryTransfer,
+    ) &&
+    isDeepStrictEqual(
+      {
+        ...archivedHeaders,
+        properties: {
+          ...properties.data,
+          'Content-Type': {
+            ...contentType.data,
+            enum: binaryTransfer.mediaTypes,
+          },
+        },
+      },
+      apiJsonSchema().photoTransferHeaders,
+    )
+  )
+}
+
+/** Checks released record transport and builds the archived body readers. */
 function recordReaders(saved: z.infer<typeof snapshot>, build: number) {
   const hasRecords = [
     'records-head',
@@ -152,11 +186,7 @@ function recordReaders(saved: z.infer<typeof snapshot>, build: number) {
   ].some((route) => Object.hasOwn(saved.routes, route))
   if (
     hasRecords &&
-    (!isDeepStrictEqual(saved.binaryTransfer, binaryTransfer) ||
-      !isDeepStrictEqual(
-        saved.photoTransferHeaders,
-        apiJsonSchema().photoTransferHeaders,
-      ) ||
+    (!compatiblePhotoTransfer(saved) ||
       !isDeepStrictEqual(saved.recordLimits, recordLimits) ||
       !saved.recordBodies ||
       ['owner', 'epoch', 'photoId', 'saveId'].some(

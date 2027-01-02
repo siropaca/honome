@@ -51,6 +51,7 @@ interface ImagesBinding {
 }
 
 const uuid = photoTransferHeaders.shape
+// https://developers.cloudflare.com/images/get-started/limits/#limits-for-the-images-binding
 const maxPreviewInputBytes = 20_000_000
 
 /** Converts only bytes from the R2 object verified against the reservation. */
@@ -79,12 +80,13 @@ async function createPreview(
     signal.throwIfAborted()
     if (original.size !== expected.byteCount)
       return new Response(null, { status: 409 })
-    const canTransform = original.size <= maxPreviewInputBytes
+    if (original.size > maxPreviewInputBytes)
+      return new Response(null, { status: 422 })
     const checksum = original.checksums.sha256
     if (!checksum || Buffer.from(checksum).toString('hex') !== sha256) {
       // Legacy objects may lack R2 checksum metadata. Verify the same stream before converting.
-      let check = body
-      if (canTransform) [body, check] = body.tee()
+      const [source, check] = body.tee()
+      body = source
       const actual = await originalChecksum(
         { size: original.size, body: check },
         signal,
@@ -92,7 +94,6 @@ async function createPreview(
       if (!matchesPhoto(expected, actual))
         return new Response(null, { status: 409 })
     }
-    if (!canTransform) return new Response(null, { status: 422 })
     return await transformPreview(body, original.size, images, signal)
   } finally {
     void body.cancel().catch(() => undefined)

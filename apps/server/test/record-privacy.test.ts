@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { headers, routes } from '@honome/api'
 import { memoryPhotoStore } from '../scripts/memory-photos.ts'
 import { startPGlite } from '../scripts/pglite.ts'
+import { addPhotoFixtureSignature } from '../scripts/photo-fixture.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { migrate } from '../src/db/migrate.ts'
 import type { Db, LogEntry, Sql } from '../src/deps.ts'
@@ -19,7 +20,7 @@ test('record, photo and usage routes keep private data out of logs and error res
   await migrate(engine.db)
   await registerDocuments(engine.db)
   const originals = memoryPhotoStore()
-  const photo = Buffer.from('fixture-original-bytes')
+  const photo = addPhotoFixtureSignature(Buffer.from('fixture-original-bytes'))
   const shopName = '試験専用の店名'
   const regionName = '試験専用の地域名'
   let failure: Error | undefined
@@ -112,7 +113,7 @@ test('record, photo and usage routes keep private data out of logs and error res
     photoURL,
     String(position.lat),
     String(position.lon),
-    photo.toString(),
+    'fixture-original-bytes',
     sha256,
     shopName,
     regionName,
