@@ -795,6 +795,47 @@ struct RecordPickSaveTests: RecordReviewFixture {
     try expectValidPickPairs(remaining)
   }
 
+  @Test(arguments: [true, false])
+  func missingPlaceOriginalDoesNotPreventRemovalOrLaunchRepair(hasEarlierFile: Bool) async throws {
+    let database = try openDatabase()
+    let storage = storage(database)
+    let files = try files(database)
+    var draft = plus([try photo(1, in: files, withPosition: true), try photo(2, in: files)])
+    draft.meals[0].selectedPlace = .home
+    let damaged = try await save(storage, revision: checkpoint(storage, draft))
+    let other = try await save(
+      storage,
+      revision: checkpoint(storage, plus([try photo(3, in: files)]), expected: damaged.revision))
+    let manifests = try manifests(database)
+    let group = damaged.saveGroup.recordKey
+    let goodGroup = other.saveGroup.recordKey
+    let original = try manifests.read(group)
+    let good = try manifests.read(goodGroup)
+    let place = try #require(
+      try original.operations.map(decodePageWire).compactMap { entry in
+        if case .place(let value) = entry.body { return value }
+        return nil
+      }.first)
+    try await storage.write { db, owner in
+      try db.execute(
+        sql: "DELETE FROM outbox WHERE account_id = ? AND op = ?", arguments: [owner, place.op])
+    }
+    if !hasEarlierFile { try DurableRecordFiles.remove(manifests.file(group)) }
+    try DurableRecordFiles.remove(manifests.file(goodGroup))
+    let reopened = self.storage(database)
+    _ = try await reopened.recoverOnLaunch()
+    #expect(try manifests.read(goodGroup) == good)
+    #expect(try manifests.read(group).operations.count == (hasEarlierFile ? 3 : 2))
+    let removed = try #require(damaged.items.last)
+    _ = try await reopened.removeItem(removed.itemID, request: req(fixtureTime + 10))
+    let remaining = try manifests.read(group)
+    #expect(!remaining.photos.contains { $0.itemID == removed.itemID })
+    let commands = try remaining.operations.map(decodePageWire)
+    #expect(
+      commands.map(\.kind).sorted()
+        == (hasEarlierFile ? ["pick", "place", "remove"] : ["pick", "remove"]))
+  }
+
   @Test func aFailedRemovalCommitRestoresThePreviousSaveFile() async throws {
     let database = try openDatabase()
     let storage = storage(database)
@@ -852,6 +893,118 @@ struct RecordPickSaveTests: RecordReviewFixture {
   }
 
   #if os(macOS)
+    @Test(arguments: SaveFileRecoveryPoint.allCases)
+    func processDeathDuringSaveFileRecoveryResumesWithoutDuplicateOperations(
+      point: SaveFileRecoveryPoint
+    ) async throws {
+      let database = try openDatabase()
+      let source = storage(database)
+      let saved = try await save(source, revision: checkpoint(source, namedPage(database)))
+      let original = try manifests(database).read(saved.saveGroup.recordKey)
+      let replacement = try await corruptPickDatabase(database, storage: source)
+      let folder = try #require(replacement.recordsFolder).deletingLastPathComponent()
+      let recovered = storage(replacement)
+      try await finishEmptyReceive(recovered)
+      let batch = try #require(try await recovered.recoveryBatches().first)
+      let archived = RecordSaveFiles(root: batch.tree, owner: owner.recordKey)
+      let copies = PickedPhotoFiles(root: batch.tree, owner: owner)
+      // Discovery must also work after the old database has been moved out of the archive.
+      try DurableRecordFiles.remove(batch.tree.deletingPathExtension())
+      try replacement.queue.close()
+      try await #require(processExitsWith: .signal(SIGKILL)) { [folder = folder as URL, point] in
+        let database = try Self.reopen(folder)
+        let store = try database.records(ticket: ticket, build: Self.build)
+        let batch = try #require(try store.recoveryBatches().first)
+        _ = try store.reconcile(batch) { reached in
+          if reached == point {
+            kill(getpid(), SIGKILL)
+            while true { pause() }
+          }
+        }
+      }
+      #expect(try archived.read(saved.saveGroup.recordKey) == original)
+      #expect(
+        original.photos.allSatisfy {
+          FileManager.default.fileExists(atPath: copies.original($0.copyID).path)
+        }
+          == (point != .afterArchiveCopiesRemoved))
+      let reopened = storage(try Self.reopen(folder))
+      _ = try await reopened.recoverOnLaunch()
+      let items = try await picks(reopened)
+      #expect(
+        items.count == ((point == .afterCommit || point == .afterArchiveCopiesRemoved) ? 2 : 0))
+      _ = try await reopened.reconcile(batch)
+      _ = try await reopened.reconcile(batch)
+      #expect(try await reopened.recoveryBatches().isEmpty)
+      #expect(try archived.groups().isEmpty)
+      #expect(try DurableRecordFiles.contents(copies.directory).isEmpty)
+      let restored = try await reopened.read { db, owner in
+        try Data.fetchAll(
+          db, sql: "SELECT body FROM outbox WHERE account_id = ?", arguments: [owner])
+      }
+      #expect(restored.count == original.operations.count)
+      #expect(Set(restored) == Set(original.operations))
+      let mealID = try #require(saved.items.first?.mealID)
+      let meal = try #require(try await reopened.mealSnapshot(id: mealID))
+      #expect(meal.items.count == 1)
+      #expect(meal.items.first?.name == "Renamed dish")
+      #expect(meal.items.first?.photos.count == 2)
+    }
+
+    @Test func invalidAndForeignSaveFilesStayArchivedWhileOtherSavesRecover() async throws {
+      let database = try openDatabase()
+      let source = storage(database)
+      let saved = try await save(source, revision: checkpoint(source, namedPage(database)))
+      let good = try manifests(database).read(saved.saveGroup.recordKey)
+      let archive = try manifests(database)
+      let unreadable = try rid().recordKey
+      let foreign = try rid().recordKey
+      let separateOwner = UUID().recordKey
+      let invalidBytes = Data([0])
+      try invalidBytes.write(to: archive.file(unreadable))
+      let foreignBytes = try JSONEncoder().encode(
+        RecordSaveFile(
+          owner: separateOwner, saveGroup: foreign, databaseInstallID: good.databaseInstallID,
+          operations: [], photos: good.photos))
+      try foreignBytes.write(to: archive.file(foreign))
+      let replacement = try await corruptPickDatabase(database, storage: source)
+      let recovered = storage(replacement)
+      let batch = try #require(try await recovered.recoveryBatches().first)
+      await #expect(throws: RecordStoreError.recoveryNotReady) {
+        try await recovered.reconcile(batch)
+      }
+      try await finishEmptyReceive(recovered)
+      _ = try await recovered.reconcile(batch)
+      let files = RecordSaveFiles(root: batch.tree, owner: owner.recordKey)
+      #expect(try Data(contentsOf: files.file(unreadable)) == invalidBytes)
+      #expect(try Data(contentsOf: files.file(foreign)) == foreignBytes)
+      #expect(!FileManager.default.fileExists(atPath: files.file(good.saveGroup).path))
+      #expect(try await picks(recovered).count == 2)
+    }
+
+    private func corruptPickDatabase(_ database: SQLiteAccountDatabase, storage: RecordStorage)
+      async throws -> SQLiteAccountDatabase
+    {
+      await storage.stopPreviewWork()
+      let folder = try #require(database.recordsFolder).deletingLastPathComponent()
+      let remembered = try #require(try database.snapshot().account)
+      try database.queue.close()
+      let files = SQLiteAccountFiles(folder: folder)
+      try Data("unreadable SQLite".utf8).write(to: files.file)
+      guard case .unreadable = try files.openExisting() else { throw RecordStoreError.invalidSave }
+      try files.quarantine(at: .now)
+      return try #require(
+        files.create(build: Self.build.number, at: .now, restoring: remembered)
+          as? SQLiteAccountDatabase)
+    }
+
+    private func finishEmptyReceive(_ storage: RecordStorage) async throws {
+      try await storage.acceptSyncHead(
+        .init(
+          owner: owner.recordKey, epoch: UUID().recordKey, high: 0, needPhotoIds: [], more: false))
+      try await storage.finishSyncRead(through: 0, atMs: fixtureTime)
+    }
+
     @Test func processDeathBeforeRemovalCommitRebuildsTheSaveFileOnLaunch() async throws {
       let database = try openDatabase()
       let storage = storage(database)

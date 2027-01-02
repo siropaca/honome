@@ -112,6 +112,220 @@
       }
     }
 
+    private enum SaveFileSyncStage: CaseIterable {
+      case unsent, partiallyReceived, originalsOnly
+    }
+
+    @Test(arguments: SaveFileSyncStage.allCases)
+    private func pickedSaveFileRecoversThroughServer(stage: SaveFileSyncStage) async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-recovery-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-recovery-" + UUID().recordKey
+      let transport = Hooked(client)
+      let clock = SeedClock(.now)
+      let source = try await device(
+        root: root.appending(path: "source"), subject: subject, api: client,
+        syncClock: clock, transport: transport)
+      let at = recordMilliseconds(clock.now())
+      let originals = try [67, 92].map { try selectedPNG(tone: $0) }
+      let shop = try id(at)
+      let saved = try await saveSelectedPage(
+        source.storage, originals: originals, names: ["First dish", "Second dish"], at: at,
+        grouped: true, place: .newShop(id: shop, name: "Fixture shop"))
+      let original = try await savedPhotoFile(source.storage, group: saved.saveGroup)
+      #expect(original.operations.count == 5)
+      let mealID = try #require(saved.items.first?.mealID)
+      switch stage {
+      case .unsent:
+        break
+      case .partiallyReceived:
+        let owner = source.ticket.accountId
+        let head = try await source.manager.authorized(ticket: source.ticket) {
+          try await client.recordsHead(
+            .init(owner: owner, cursor: 0, anchor: nil), accessToken: $0)
+        }
+        try await source.storage.acceptSyncHead(head)
+        let batch = try #require(
+          try await source.storage.syncOutbound(atMs: at, excluding: []).first)
+        #expect(batch.operations.map(\.kind) == [.pick, .place])
+        let request = try await source.storage.beginSyncCommit(batch, epoch: head.epoch, atMs: at)
+        let reply = try await source.manager.authorized(ticket: source.ticket) {
+          try await client.commitRecords(request, accessToken: $0)
+        }
+        try await source.storage.acceptSyncCommit(reply, request: request, atMs: at)
+        let page = try await source.manager.authorized(ticket: source.ticket) {
+          try await client.recordsChanges(
+            .init(owner: owner, epoch: head.epoch, after: 0, anchor: nil, through: 2),
+            accessToken: $0)
+        }
+        try await source.storage.receiveSyncPage(page, through: 2, atMs: at)
+        #expect(try await source.storage.syncPosition().cursor == 2)
+      case .originalsOnly:
+        await transport.setBeforePrepare { _ in throw HTTPFailure(status: 503) }
+        try await source.sync.settleFixtureUploads()
+        try await source.storage.access { store in
+          try store.write { db, _ in try store.reconcileSaveFiles(db) }
+        }
+        let pending = try await savedPhotoFile(source.storage, group: saved.saveGroup)
+        #expect(pending.operations.isEmpty)
+        #expect(pending.photos == original.photos)
+      }
+
+      let recovered = try await reopenCorruptedSelection(
+        source, root: root.appending(path: "source"), subject: subject, api: client)
+      let receiver = try await device(
+        root: root.appending(path: "receiver"), subject: subject, api: client)
+      try await recovered.sync.settleFixtureUploads()
+      try await receiver.sync.settleFixtureUploads()
+      let stream = try await receiver.storage.read { db, owner in
+        try Data.fetchAll(
+          db, sql: "SELECT raw FROM inbox WHERE account_id = ? AND applied = 1", arguments: [owner])
+      }
+      #expect(stream.count == original.operations.count)
+      #expect(Set(stream) == Set(original.operations))
+      for device in [recovered, receiver] {
+        let meal = try #require(try await device.storage.mealSnapshot(id: mealID))
+        #expect(meal.place.selection == .shop(shop))
+        let dish = try #require(meal.items.first)
+        #expect(meal.items.count == 1)
+        #expect(dish.name == "Renamed dish")
+        #expect(dish.photos.map(\.photoID) == saved.items.map(\.photoID))
+        for (photo, bytes) in zip(dish.photos, originals) {
+          let file = try await device.storage.syncOriginalURL(photoID: photo.photoID)
+          #expect(try Data(contentsOf: file) == bytes)
+        }
+        #expect(try await device.storage.syncStatus().unsentCount == 0)
+      }
+      try await expectSavedCopiesSettled(recovered.storage, group: saved.saveGroup)
+    }
+
+    @Test(arguments: [0, 1])
+    func pickedSaveFileSendsRemovalBeforeRestoringSurvivors(removedIndex: Int) async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-recovery-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-recovery-" + UUID().recordKey
+      let source = try await device(
+        root: root.appending(path: "source"), subject: subject, api: client)
+      let at = recordMilliseconds(.now)
+      let shop = try id(at)
+      let originals = try (1...24).map { try selectedPNG(tone: $0) }
+      let saved = try await saveSelectedPage(
+        source.storage, originals: originals, names: (1...24).map { "Dish \($0)" }, at: at,
+        grouped: false, place: .newShop(id: shop, name: "Fixture shop"))
+      let removed = saved.items[removedIndex]
+      let before = try await savedPhotoFile(source.storage, group: saved.saveGroup)
+      let paired = before.operations.compactMap {
+        try? APICodec.decoder().decode(PickRecordBody.self, from: $0)
+      }.first { $0.pairedPlaceId != nil }
+      #expect((paired?.item.itemId == removed.itemID.recordKey) == (removedIndex == 0))
+      _ = try await source.storage.removeItem(
+        removed.itemID, request: .init(nowMs: at + 1, offsetMinutes: 0, online: false))
+      let updated = try await savedPhotoFile(source.storage, group: saved.saveGroup)
+      let removal = try #require(
+        try updated.operations.map {
+          try APICodec.decoder().decode(SyncRecordBody.Header.self, from: $0)
+        }.first { $0.kind == "remove" })
+
+      let recovered = try await reopenCorruptedSelection(
+        source, root: root.appending(path: "source"), subject: subject, api: client)
+      try await recovered.sync.settleFixtureUploads()
+      let receiver = try await device(
+        root: root.appending(path: "receiver"), subject: subject, api: client)
+      try await receiver.sync.settleFixtureUploads()
+      for device in [recovered, receiver] {
+        let meal = try #require(try await device.storage.mealSnapshot(id: removed.mealID))
+        #expect(meal.place.selection == .shop(shop))
+        #expect(meal.items.count == 23)
+        #expect(
+          Set(meal.items.map(\.id)) == Set(saved.items.map(\.itemID)).subtracting([removed.itemID]))
+        #expect(try await device.storage.syncStatus().removedItemIDs == [removed.itemID])
+        #expect(try await device.storage.syncStatus().unsentCount == 0)
+      }
+      let firstOp = try await receiver.storage.read { db, _ in
+        try String.fetchOne(db, sql: "SELECT op FROM inbox ORDER BY seq LIMIT 1")
+      }
+      #expect(firstOp == removal.op)
+      for (index, item) in saved.items.enumerated() where index != removedIndex {
+        let file = try await receiver.storage.syncOriginalURL(photoID: item.photoID)
+        #expect(try Data(contentsOf: file) == originals[index])
+      }
+      try await expectSavedCopiesSettled(recovered.storage, group: saved.saveGroup)
+    }
+
+    @Test func pickedSaveFileRecoversAnAttachmentAndItsUnsentWrittenItem() async throws {
+      let client = try #require(HTTPClient(testLoopback: Self.fixtureEndpoint, build: 1178))
+      let root = Self.repository.appending(path: "scratchpad/selected-recovery-" + UUID().recordKey)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let subject = "selected-recovery-" + UUID().recordKey
+      let sourceRoot = root.appending(path: "source")
+      let source = try await device(root: sourceRoot, subject: subject, api: client)
+      let at = Date.now
+      let written = try await queueWrittenForAttachment(source.storage, at: at)
+      let attachment = try await queueSelectedPhoto(
+        source.storage, at: at, tone: 87, attachment: written)
+      let group = try id(recordMilliseconds(at))
+      try await source.storage.access { store in
+        try store.writeWithSaveFiles { db, owner, groups in
+          try db.execute(
+            sql: """
+              UPDATE outbox SET save_group = ? WHERE account_id = ? AND kind IN ('write', 'attach')
+              """, arguments: [group.recordKey, owner])
+          try store.trackPickedOriginal(
+            db, photo: attachment.photo.recordKey, file: attachment.file,
+            saveGroup: group.recordKey,
+            atMs: recordMilliseconds(at))
+          groups.insert(group.recordKey)
+        }
+      }
+      let recovered = try await reopenCorruptedSelection(
+        source, root: sourceRoot, subject: subject, api: client)
+      try await recovered.sync.settleFixtureUploads()
+      let receiver = try await device(
+        root: root.appending(path: "receiver"), subject: subject, api: client)
+      try await receiver.sync.settleFixtureUploads()
+      try await assertSelectedPhoto(attachment, on: receiver.storage)
+      let meal = try #require(try await receiver.storage.mealSnapshot(id: written.meal))
+      #expect(meal.items.map(\.name) == ["Written dish"])
+      try await expectSavedCopiesSettled(recovered.storage, group: group)
+    }
+
+    private func savedPhotoFile(_ storage: RecordStorage, group: UUID) async throws
+      -> RecordSaveFile
+    {
+      try await storage.access { store in
+        try RecordSaveFiles(root: store.root, owner: store.owner).read(group.recordKey)
+      }
+    }
+
+    private func expectSavedCopiesSettled(_ storage: RecordStorage, group: UUID) async throws {
+      #expect(try await storage.recoveryBatches().isEmpty)
+      try await storage.access { store in
+        #expect(try RecordSaveFiles(root: store.root, owner: store.owner).groups().isEmpty)
+        for tree in try store.isolatedTrees() {
+          let files = RecordSaveFiles(root: tree, owner: store.owner)
+          #expect(!FileManager.default.fileExists(atPath: files.file(group.recordKey).path))
+          let copies = PickedPhotoFiles(root: tree, owner: store.ownerID)
+          #expect(try DurableRecordFiles.contents(copies.directory).isEmpty)
+        }
+      }
+    }
+
+    private func reopenCorruptedSelection(
+      _ source: FixtureDevice, root: URL, subject: String, api: HTTPClient
+    ) async throws -> FixtureDevice {
+      await source.sync.stop()
+      await source.storage.stopPreviewWork()
+      let database = try #require(await source.manager.database as? SQLiteAccountDatabase)
+      try database.queue.close()
+      let files = SQLiteAccountFiles(folder: root)
+      try Data("unreadable SQLite".utf8).write(to: files.file)
+      let recovered = try await device(root: root, subject: subject, api: api)
+      #expect(try await recovered.storage.recoveryBatches().count == 1)
+      return recovered
+    }
+
     private func saveSelectedPage(
       _ storage: RecordStorage, originals: [Data], names: [String], at: Int64, grouped: Bool,
       place: RecordPlace

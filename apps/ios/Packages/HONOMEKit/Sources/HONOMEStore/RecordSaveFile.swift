@@ -37,10 +37,16 @@ struct RecordSaveFiles {
   }
 
   func groups() throws -> [String] {
-    try DurableRecordFiles.contents(directory).filter { $0.pathExtension == "json" }.map { url in
+    try entries().map { url in
       let group = url.deletingPathExtension().lastPathComponent
       guard syncID(group) else { throw RecordStoreError.invalidSave }
       return group
+    }
+  }
+
+  func entries() throws -> [URL] {
+    try DurableRecordFiles.contents(directory).filter { $0.pathExtension == "json" }.sorted {
+      $0.lastPathComponent < $1.lastPathComponent
     }
   }
 
@@ -115,10 +121,10 @@ extension RecordStore {
   /// Call with the record lock held, using the same transaction that updates the save group.
   func writeSaveFile(_ db: Database, saveGroup: String) throws {
     guard syncID(saveGroup) else { throw RecordStoreError.invalidSave }
-    let snapshot = try saveFileSnapshot(db, saveGroup: saveGroup)
     let files = saveFiles
     let file = files.file(saveGroup)
     let previous = try? files.read(saveGroup)
+    let snapshot = try saveFileSnapshot(db, saveGroup: saveGroup, previous: previous)
     if snapshot.isEmpty {
       try removeOriginalFile(file)
     } else if snapshot != previous {
@@ -132,7 +138,7 @@ extension RecordStore {
 
   func reconcileSaveFiles(_ db: Database) throws {
     let groups = try pendingSaveGroups(db)
-    for group in groups { try writeSaveFile(db, saveGroup: group) }
+    for group in groups.sorted() { try writeSaveFile(db, saveGroup: group) }
     try removeSettledSaveFiles(db, groups: saveFiles.groups(), pending: groups)
     try saveFiles.clearInterruptedWrites()
   }
@@ -179,7 +185,9 @@ extension RecordStore {
           """, arguments: [owner, owner]))
   }
 
-  private func saveFileSnapshot(_ db: Database, saveGroup: String) throws -> RecordSaveFile {
+  private func saveFileSnapshot(
+    _ db: Database, saveGroup: String, previous: RecordSaveFile?
+  ) throws -> RecordSaveFile {
     let pending = try Row.fetchAll(
       db,
       sql: """
@@ -188,7 +196,7 @@ extension RecordStore {
           AND \(Self.unsentSaveOperationSQL)
         ORDER BY enqueued_at, rowid
         """, arguments: [owner, saveGroup])
-    let operations = try saveFileOperations(db, pending: pending)
+    let operations = try saveFileOperations(db, pending: pending, previous: previous)
     let rows = try Row.fetchAll(
       db,
       sql: """
@@ -215,7 +223,9 @@ extension RecordStore {
       operations: operations, photos: photos)
   }
 
-  private func saveFileOperations(_ db: Database, pending: [Row]) throws -> [Data] {
+  private func saveFileOperations(
+    _ db: Database, pending: [Row], previous: RecordSaveFile?
+  ) throws -> [Data] {
     var included = Set(pending.map { $0["op"] as String })
     var operations = pending.map { $0["body"] as Data }
     for root in pending {
@@ -233,13 +243,20 @@ extension RecordStore {
           sql:
             "SELECT raw FROM inbox WHERE account_id = ? AND op = ? AND kind = 'place' AND applied = 1 AND raw IS NOT NULL",
           arguments: [owner, pair])
-      guard let original,
-        case .place(let place) = try SyncRecordBody(
-          kind: "place", op: pair, body: original, owner: owner),
-        place.saveId == root["save_id"] as String?,
-        place.decision.mealId == root["meal_id"] as String?
-      else { throw RecordStoreError.invalidSave }
-      operations.append(original)
+      func matches(_ raw: Data) -> Bool {
+        guard
+          case .place(let place) = try? SyncRecordBody(
+            kind: "place", op: pair, body: raw, owner: owner)
+        else { return false }
+        return place.saveId == root["save_id"] as String?
+          && place.decision.mealId == root["meal_id"] as String?
+      }
+      // Preserve the root even when neither the stream nor the last snapshot can supply its pair.
+      if let original, matches(original) {
+        operations.append(original)
+      } else if let preserved = previous?.operations.first(where: matches) {
+        operations.append(preserved)
+      }
     }
     return operations
   }

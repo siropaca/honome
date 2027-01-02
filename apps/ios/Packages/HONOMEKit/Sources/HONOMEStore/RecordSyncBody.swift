@@ -182,7 +182,7 @@ enum SyncRecordBody {
     let feeling: Feeling?
   }
 
-  private struct Header: Decodable {
+  struct Header: Decodable {
     let owner: String
     let op: String
     let kind: String

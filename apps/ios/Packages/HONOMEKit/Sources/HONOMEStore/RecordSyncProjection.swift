@@ -385,8 +385,8 @@ extension RecordStore {
     }
   }
 
-  /// Assigns the server order and uses the same column representation as the save's viewed choice.
-  private func receiveSyncPlace(_ db: Database, _ value: PlaceRecordBody, seq: Int) throws {
+  /// Projects an immutable place, with server order once the stream supplies it.
+  func receiveSyncPlace(_ db: Database, _ value: PlaceRecordBody, seq: Int?) throws {
     try validateSyncPlace(db, value)
     let d = value.decision
     let r = d.region

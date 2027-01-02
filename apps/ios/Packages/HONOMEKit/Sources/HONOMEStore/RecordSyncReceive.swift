@@ -522,7 +522,8 @@ extension RecordStore {
   /// Turns received metadata into original-only work, preserving its exact wire bytes.
   @discardableResult
   func queueSyncOriginalRepair(
-    _ db: Database, body: SyncRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil
+    _ db: Database, body: SyncRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil,
+    saveGroup: String? = nil
   ) throws -> Bool {
     guard let record = body.photoRecord,
       let photo = try syncPhoto(db, id: record.photo.photoId),
@@ -540,7 +541,7 @@ extension RecordStore {
       try enqueue(
         db, bytes: raw, op: record.op, kind: record.kind.rawValue, save: record.saveID,
         meal: body.creationMealID, atMs: enqueuedAt ?? atMs, items: [record.itemID],
-        timingAtMs: atMs)
+        timingAtMs: atMs, saveGroup: saveGroup)
     }
     try db.execute(
       sql: """

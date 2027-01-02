@@ -50,6 +50,7 @@ extension RecordStore {
     }.map { RecordRecoveryBatch(tree: $0, owner: ownerID) }
     return try batches.filter { batch in
       if FileManager.default.fileExists(atPath: captureFolder(in: batch.tree).path) { return true }
+      if try !RecordSaveFiles(root: batch.tree, owner: owner).entries().isEmpty { return true }
       if try !recoveryRemovals(in: batch).isEmpty { return true }
       guard let archive = try archivedDatabase(batch) else { return false }
       return try !archivedQueue(archive).isEmpty
@@ -77,7 +78,20 @@ extension RecordStore {
   /// Reads old removals first. Unreadable rows stay isolated for manual recovery.
   func recoveryRemovals(in batch: RecordRecoveryBatch) throws -> [RecoveredRemoval] {
     try requireBatch(batch)
-    guard let archive = try archivedDatabase(batch) else { return [] }
+    let fromFiles = try recoverySaveFileRemovals(in: batch.tree)
+    var removals = Dictionary(
+      fromFiles.map { ($0.operationID, $0) }, uniquingKeysWith: { a, _ in a })
+    if let archive = try archivedDatabase(batch) {
+      for removal in try archivedRemovals(archive) where removals[removal.operationID] == nil {
+        removals[removal.operationID] = removal
+      }
+    }
+    return removals.values.sorted {
+      ($0.removedAtMs, $0.operationID) < ($1.removedAtMs, $1.operationID)
+    }
+  }
+
+  private func archivedRemovals(_ archive: DatabaseQueue) throws -> [RecoveredRemoval] {
     return try recoverableRead(archive) { db in
       guard try db.tableExists("removed_items") else { return [] }
       return try Row.fetchAll(
@@ -107,9 +121,10 @@ extension RecordStore {
   /// Completes an isolated batch after its removals were sent and a complete receive was applied.
   /// Matching originals are attached, complete pending saves are restored, and remaining originals
   /// become queued drafts. The old bytes stay isolated until the active DB transaction commits.
-  func reconcile(_ batch: RecordRecoveryBatch, writeDraftIsOpen: Bool = false) throws
-    -> RecordRecovery
-  {
+  func reconcile(
+    _ batch: RecordRecoveryBatch, writeDraftIsOpen: Bool = false,
+    saveFileCheckpoint: (SaveFileRecoveryPoint) throws -> Void = { _ in }
+  ) throws -> RecordRecovery {
     try database.recordsLock.withLock {
       try requireBatch(batch)
       let archive = try archivedDatabase(batch)
@@ -214,11 +229,13 @@ extension RecordStore {
         }
       }
       let queueDone = try archive.map { try restoreRemainingQueue($0) } ?? true
+      let saveFilesDone = try restoreRecoverySaveFiles(
+        in: batch.tree, checkpoint: saveFileCheckpoint)
       let draftsDone =
         try archive.map {
           try restoreArchivedDrafts($0, batchID: batch.id, writeDraftIsOpen: writeDraftIsOpen)
         } ?? true
-      if damaged.isEmpty, queueDone, draftsDone {
+      if damaged.isEmpty, queueDone, draftsDone, saveFilesDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
       }
       let result = try scanActive()
@@ -419,14 +436,23 @@ extension RecordStore {
     _ archive: DatabaseQueue, in tree: URL, discarding: Set<String> = []
   ) throws -> [CaptureFileName: URL] {
     try recoverableRead(archive) { db in
+      let hasSaveGroup = try db.columns(in: "local_photos").contains { $0.name == "save_group" }
       let rows = try Row.fetchAll(
         db,
         sql: """
-          SELECT item_id, photo_id, status = 'discarded' AS retired FROM drafts WHERE account_id = ?
-          UNION SELECT item_id, photo_id, 0 FROM item_photos WHERE account_id = ?
-          UNION SELECT item_id, photo_id, 1 FROM removed_items WHERE account_id = ? AND photo_id IS NOT NULL
+          WITH candidates AS (
+            SELECT item_id, photo_id, status = 'discarded' AS retired FROM drafts WHERE account_id = :owner
+            UNION SELECT item_id, photo_id, 0 FROM item_photos WHERE account_id = :owner
+            UNION SELECT item_id, photo_id, 1 FROM removed_items
+              WHERE account_id = :owner AND photo_id IS NOT NULL
+          )
+          SELECT c.* FROM candidates c
+          \(hasSaveGroup ? """
+            WHERE NOT EXISTS (SELECT 1 FROM local_photos l WHERE l.account_id = :owner
+              AND l.photo_id = c.photo_id AND l.save_group IS NOT NULL)
+            """ : "")
           ORDER BY retired, item_id, photo_id
-          """, arguments: [owner, owner, owner])
+          """, arguments: ["owner": owner])
       var originals: [URL: (name: CaptureFileName, retired: Bool)] = [:]
       for row in rows {
         guard let item = UUID(uuidString: row["item_id"]),
@@ -784,7 +810,9 @@ extension RecordStore {
 
   /// Reinstates fully readable remaining commands whose dependencies are active after the receive.
   private func restoreRemainingQueue(_ archive: DatabaseQueue) throws -> Bool {
-    let queued = try archivedQueue(archive)
+    let queued = try archivedQueue(archive).filter {
+      !$0.hasColumn("save_group") || ($0["save_group"] as String?) == nil
+    }
     let byOperation = Dictionary(uniqueKeysWithValues: queued.map { ($0["op"] as String, $0) })
     let pairedPlaces = try Set(
       queued.compactMap { row -> String? in
