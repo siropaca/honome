@@ -28,6 +28,7 @@ extension RecordStorage {
       try $0.completeWriteDraft(expectedRevision: expectedRevision, atMs: atMs, usage: usage)
     }
     if activeWriteMeasurement?.itemID == completed.itemID { activeWriteMeasurement = nil }
+    closeWriteDraft()
     return completed
   }
 }

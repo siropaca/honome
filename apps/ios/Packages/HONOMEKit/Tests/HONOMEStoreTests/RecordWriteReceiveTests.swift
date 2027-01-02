@@ -299,6 +299,191 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     }
   }
 
+  @Test func recoversArchivedDraftAfterSavingBeforeTheFirstReceive() async throws {
+    let active = try openDatabase()
+    let target = active.recordStorage(ticket: ticket, build: build)
+    try await archiveDraft(for: active)
+    let batch = try #require(try await target.recoveryBatches().first)
+    let revision = try await writeDraft(target, name: "New dish", at: fixtureTime + 100)
+    _ = try await target.completeWriteDraft(expectedRevision: revision, atMs: fixtureTime + 101)
+    await #expect(throws: RecordStoreError.recoveryNotReady) {
+      try await target.reconcile(batch)
+    }
+
+    try await finishInitialReceive(target)
+    _ = try await target.reconcile(batch)
+
+    let recovered = try #require(try await target.openWriteDraft().draft)
+    #expect(recovered.payload.items.map(\.name) == ["Archived draft"])
+    #expect(try await target.recoveryBatches().isEmpty)
+  }
+
+  @Test(arguments: [-100, 100])
+  func waitsUntilTheLocalDraftIsCleared(timeDifference: Int64) async throws {
+    let active = try openDatabase()
+    let firstSession = active.recordStorage(ticket: ticket, build: build)
+    try await archiveDraft(for: active)
+    let revision = try await writeDraft(
+      firstSession, name: "Local draft", at: fixtureTime + timeDifference)
+    let target = active.recordStorage(ticket: ticket, build: build)
+    try await finishInitialReceive(target)
+    let batch = try #require(try await target.recoveryBatches().first)
+
+    _ = try await target.reconcile(batch)
+    #expect(try await target.recoveryBatches() == [batch])
+    let opened = try #require(try await target.openWriteDraft().draft)
+    #expect(opened.payload.items.map(\.name) == ["Local draft"])
+    #expect(opened.revision == revision)
+
+    try await target.discardWriteDraft(expectedRevision: opened.revision, atMs: fixtureTime + 200)
+    _ = try await target.reconcile(batch)
+    #expect(
+      try await target.openWriteDraft().draft?.payload.items.map(\.name) == ["Archived draft"])
+    #expect(try await target.recoveryBatches().isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func defersArchivedDraftWhileAnEditorHasNoMeasurement(save: Bool) async throws {
+    let active = try openDatabase()
+    let target = active.recordStorage(ticket: ticket, build: build)
+    try await archiveDraft(for: active)
+    try await finishInitialReceive(target)
+    let batch = try #require(try await target.recoveryBatches().first)
+    let opened = try await target.openWriteDraft()
+    #expect(opened.revision == 0)
+
+    _ = try await target.reconcile(batch)
+    #expect(try await target.recoveryBatches() == [batch])
+    if save {
+      let meal = try rid()
+      let snapshot = RecordWriteMealSnapshot(
+        mealID: meal, startedAt: fixtureTime, startedOffsetMinutes: 540, lastAt: fixtureTime,
+        lastOffsetMinutes: 540, wasCurrent: true, decision: nil, shop: nil)
+      let input = RecordWriteDraftPayload(
+        openedAt: fixtureTime, offsetMinutes: 540, entry: .add(to: snapshot),
+        items: [.init(name: "Added dish")], mealChoice: .current)
+      let revision = try await target.updateWriteDraft(
+        input, expectedRevision: opened.revision, updatedAt: fixtureTime + 10)
+      let saved = try await target.completeWriteDraft(
+        expectedRevision: revision, atMs: fixtureTime + 11)
+      #expect(try await target.mealSnapshot(id: saved.mealID)?.items.map(\.name) == ["Added dish"])
+    } else {
+      try await target.discardWriteDraft(expectedRevision: opened.revision, atMs: fixtureTime + 10)
+    }
+
+    _ = try await target.reconcile(batch)
+    #expect(
+      try await target.openWriteDraft().draft?.payload.items.map(\.name) == ["Archived draft"])
+    #expect(try await target.recoveryBatches().isEmpty)
+  }
+
+  @Test func emptyArchivedDraftDoesNotAdvanceAnOpenRevision() async throws {
+    let active = try openDatabase()
+    let target = active.recordStorage(ticket: ticket, build: build)
+    try await archiveDraft(for: active, empty: true)
+    try await finishInitialReceive(target)
+    let opened = try await target.openWriteDraft()
+
+    for batch in try await target.recoveryBatches() {
+      _ = try await target.reconcile(batch)
+    }
+
+    #expect(try await target.recoveryBatches().isEmpty)
+    #expect(try await target.openWriteDraft().revision == opened.revision)
+    try await target.discardWriteDraft(expectedRevision: opened.revision, atMs: fixtureTime + 10)
+  }
+
+  @Test(arguments: [false, true])
+  func doesNotRestoreAConsumedDraftWhenTheBatchIsRetried(save: Bool) async throws {
+    let active = try openDatabase()
+    let target = active.recordStorage(ticket: ticket, build: build)
+    try await archiveDraft(for: active, incompleteQueue: true)
+    try await finishInitialReceive(target)
+    let batch = try #require(try await target.recoveryBatches().first)
+    _ = try await target.reconcile(batch)
+    #expect(try await target.recoveryBatches() == [batch])
+    let draft = try #require(try await target.openWriteDraft().draft)
+    #expect(draft.payload.items.map(\.name) == ["Archived draft"])
+    if save {
+      _ = try await target.completeWriteDraft(
+        expectedRevision: draft.revision, atMs: fixtureTime + 10)
+    } else {
+      try await target.discardWriteDraft(expectedRevision: draft.revision, atMs: fixtureTime + 10)
+    }
+
+    let restarted = active.recordStorage(ticket: ticket, build: build)
+    _ = try await restarted.reconcile(batch)
+    #expect(try await restarted.openWriteDraft().draft == nil)
+    #expect(try await restarted.recoveryBatches() == [batch])
+  }
+
+  @Test func restoresWriteWaitingForItsPairedPlaceAcrossServerGenerations() async throws {
+    let source = try openStorage()
+    let completed = try await saveWrittenItem(source)
+    let pending = try await queued(source)
+    let written = try #require(pending.first { $0.kind == "write" })
+    let place = try #require(pending.first { $0.kind == "place" })
+    let target = try openStorage()
+    try await head(target, high: 2)
+    try await receive(target, written, seq: 1, high: 2)
+    #expect(try await target.mealSnapshot(id: completed.mealID) == nil)
+    try await target.read { (db, owner) throws -> Void in
+      #expect(
+        try String.fetchOne(
+          db, sql: "SELECT reason FROM inbox WHERE account_id = ? AND op = ?",
+          arguments: [owner, written.op]) == "dependency")
+    }
+
+    let replacement = UUID().recordKey
+    try await target.resetSync(epoch: replacement)
+    try await target.finishSyncRead(through: 0, atMs: fixtureTime + 7)
+    #expect(try await target.mealSnapshot(id: completed.mealID) == nil)
+    try await receive(target, place, seq: 1, high: 1, epoch: replacement)
+    try await target.finishSyncRead(through: 1, atMs: fixtureTime + 8)
+
+    let restored = try #require(try await target.mealSnapshot(id: completed.mealID))
+    #expect(restored.items.map(\.name) == ["Written dish"])
+    #expect(restored.place.selection == .home)
+    #expect(try await queued(target) == pending)
+    try await target.read { (db, owner) throws -> Void in
+      #expect(
+        try Int.fetchOne(
+          db, sql: "SELECT count(*) FROM retained_changes WHERE account_id = ? AND op = ?",
+          arguments: [owner, written.op]) == 0)
+    }
+  }
+
+  private func archiveDraft(
+    for active: SQLiteAccountDatabase, empty: Bool = false, incompleteQueue: Bool = false
+  ) async throws {
+    let folder = try #require(active.recordsFolder?.deletingLastPathComponent())
+    let tree = folder.appending(path: "honome.unreadable-draft.sqlite.records")
+    try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+    let queue = try SQLiteAccountDatabase.connect(path: tree.deletingPathExtension().path)
+    _ = try SQLiteAccountDatabase.make(
+      queue: queue, build: build.number, at: recordDate(fixtureTime), restoring: account)
+    let archive = SQLiteAccountDatabase(queue: queue, recordsFolder: tree)
+    let source = archive.recordStorage(ticket: ticket, build: build)
+    if incompleteQueue {
+      _ = try await saveWrittenItem(source)
+      try await source.write { db, owner in
+        try db.execute(
+          sql: "UPDATE outbox SET body = ? WHERE account_id = ? AND kind = 'write'",
+          arguments: [Data(), owner])
+      }
+    }
+    let revision = try await writeDraft(source, name: "Archived draft", at: fixtureTime + 10)
+    if empty {
+      try await source.discardWriteDraft(expectedRevision: revision, atMs: fixtureTime + 11)
+    }
+    try queue.close()
+  }
+
+  private func finishInitialReceive(_ storage: RecordStorage) async throws {
+    try await head(storage, high: 0)
+    try await storage.finishSyncRead(through: 0, atMs: fixtureTime)
+  }
+
   private struct Change: Equatable, Sendable {
     let op: String
     let kind: String
@@ -388,13 +573,16 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
       .init(owner: ticket.accountId, epoch: epoch, high: high, needPhotoIds: [], more: false))
   }
 
-  private func receive(_ storage: RecordStorage, _ change: Change, seq: Int, high: Int) async throws
-  {
+  private func receive(
+    _ storage: RecordStorage, _ change: Change, seq: Int, high: Int, epoch: String? = nil
+  ) async throws {
     let entry = RecordsChangesResponseEntriesItem(
       seq: seq, op: change.op, kind: change.kind, body: String(decoding: change.raw, as: UTF8.self),
       digest: OriginalPhoto.digest(change.raw))
     try await storage.receiveSyncPage(
-      .init(owner: ticket.accountId, epoch: epoch, high: high, entries: [entry], more: seq < high),
+      .init(
+        owner: ticket.accountId, epoch: epoch ?? self.epoch, high: high, entries: [entry],
+        more: seq < high),
       through: high, atMs: fixtureTime + 6)
   }
 

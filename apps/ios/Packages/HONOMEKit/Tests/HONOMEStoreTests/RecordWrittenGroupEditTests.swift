@@ -187,6 +187,50 @@ import Testing
     #expect(separated.items.map(\.feeling) == [nil, .love])
   }
 
+  enum CardField: CaseIterable { case name, memo, feeling }
+
+  @Test(arguments: CardField.allCases)
+  func finishingAnOpenCardCarriesItsOtherFieldsToTheSurvivingItem(_ field: CardField)
+    async throws
+  {
+    let storage = try openStorage()
+    let (meal, ids) = try await seed(storage, methods: [.written, .camera])
+    let written = ids[0]
+    let photo = ids[1]
+    var photoDraft = RecordEditDraftPayload(start: try await storage.itemEditContext(photo))
+    photoDraft.name = groupName
+    photoDraft.memo = groupMemo
+    photoDraft.setFeelingAnswer(.like, answeredAt: fixtureTime + 1_000)
+    #expect(try await save(storage, photoDraft, atMs: fixtureTime + 1_000) == .saved)
+    let group = try await pair(storage, meal: meal, selectedName: photo)
+    let start = try await storage.itemEditContext(group.id)
+    #expect(start.editItemID == photo)
+    #expect(start.fields.name.value == groupName)
+    #expect(start.fields.memo.value == groupMemo)
+    #expect(start.fields.feeling.answer == .like)
+
+    var draft = RecordEditDraftPayload(start: start)
+    switch field {
+    case .name: draft.name = "New name"
+    case .memo: draft.memo = "New memo"
+    case .feeling: draft.setFeelingAnswer(.love, answeredAt: fixtureTime + 2_100)
+    }
+    try await deliver(storage, [wire(removal(photo))])
+    #expect(try await save(storage, draft) == .saved)
+
+    let item = try #require(try await review(storage, meal: meal).items.first)
+    #expect(item.id == written)
+    #expect(item.name == draft.name)
+    #expect(item.memo == draft.memo)
+    #expect(item.feelingAnswer == draft.feelingAnswer)
+    #expect(item.feelingAnsweredAt == draft.feelingAnsweredAt)
+    let edit = try #require(try await queuedEdits(storage).last)
+    #expect(edit.itemId == written.recordKey && edit.pairOp == nil)
+    #expect(edit.name?.value == draft.name)
+    #expect(edit.memo?.value == draft.memo)
+    #expect(edit.feeling?.value?.rawValue == draft.feelingAnswer?.rawValue)
+  }
+
   @Test(arguments: Composition.allCases)
   func removalReportsOriginalsAndPhotos(_ composition: Composition) async throws {
     let storage = try openStorage()
@@ -388,10 +432,12 @@ import Testing
     try #require(try await storage.mealSnapshot(id: meal))
   }
 
-  private func pair(_ storage: RecordStorage, meal: UUID) async throws -> RecordItemView {
+  private func pair(_ storage: RecordStorage, meal: UUID, selectedName: UUID? = nil)
+    async throws -> RecordItemView
+  {
     let source = RecordArrangementMeal(try await review(storage, meal: meal))
     let ids = Set(source.items.map(\.id))
-    let name = source.nameChoices(selected: ids).first?.itemID
+    let name = selectedName ?? source.nameChoices(selected: ids).first?.itemID
     let result = try await storage.commitArrangement(
       from: source, action: .pair(selected: ids, selectedName: name), atMs: fixtureTime + 2_000)
     guard case .saved = result else { throw RecordStoreError.notFound }
@@ -405,12 +451,13 @@ import Testing
     guard case .saved = result else { throw RecordStoreError.notFound }
   }
 
-  private func save(_ storage: RecordStorage, _ draft: RecordEditDraftPayload, revision: Int64 = 0)
-    async throws -> RecordEditCompletion
-  {
+  private func save(
+    _ storage: RecordStorage, _ draft: RecordEditDraftPayload, revision: Int64 = 0,
+    atMs: Int64 = fixtureTime + 3_000
+  ) async throws -> RecordEditCompletion {
     try await storage.completeItemEdit(
       draft, expectedRevision: revision, unnamedLabel: unnamed,
-      atMs: fixtureTime + 3_000, offsetMinutes: 540)
+      atMs: atMs, offsetMinutes: 540)
   }
 
   private func queuedEdits(_ storage: RecordStorage) async throws -> [EditRecordBody] {

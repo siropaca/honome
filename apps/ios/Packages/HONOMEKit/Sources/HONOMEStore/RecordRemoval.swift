@@ -160,10 +160,6 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  static let itemCreationKinds: Set<String> = ["save", "write"]
-  static let itemCreationKindsSQL = itemCreationKinds.sorted().map { "'\($0)'" }.joined(
-    separator: ", ")
-
   func remove(
     _ shown: RecordRemovalConfirmation, request: RecordReadRequest,
     probe: (RecordMutationBoundary) throws -> Void = { _ in }

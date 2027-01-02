@@ -18,6 +18,7 @@ struct RecordItemEditDestination {
   let mealID: UUID
   let pairOp: UUID?
   let requiresName: Bool
+  let displayedFields: CurrentItemFields
   let editTimes: RecordItemEditContext.OriginalEditTimes
 }
 
@@ -74,15 +75,18 @@ extension RecordStore {
     guard !target.requiresName || isRecordable(photoCount: 0, name: name) else {
       throw RecordEditError.invalidText
     }
-    switch finalizeMemo(payload.memo, previous: start.fields.memo.value) {
-    case .unchanged: memo = start.fields.memo.value
+    let retargeted = target.itemID != (start.editItemID ?? start.itemID)
+    let baseline = retargeted ? target.displayedFields : start.fields
+    let previousMemo = retargeted ? displayedMemo(baseline.memo.value) : baseline.memo.value
+    switch finalizeMemo(payload.memo, previous: previousMemo) {
+    case .unchanged: memo = previousMemo
     case .changed(let value): memo = value
     case .tooLong: throw RecordEditError.operationTooLarge
     case .invalidText: throw RecordEditError.invalidText
     }
-    let nameChanged = !sameItemText(name, start.fields.name.value)
-    let memoChanged = !sameItemText(memo, start.fields.memo.value)
-    let feelingChanged = payload.feelingAnswer != start.fields.feeling.answer
+    let nameChanged = !sameItemText(name, baseline.name.value)
+    let memoChanged = !sameItemText(memo, previousMemo)
+    let feelingChanged = payload.feelingAnswer != baseline.feeling.answer
     let meal = target.mealID.recordKey
     let fromQuestion = question?.matches(meal: meal, ticket: ticket) == true
 
@@ -90,17 +94,22 @@ extension RecordStore {
     if nameChanged || memoChanged || feelingChanged {
       let feeling: ItemFeelingEdit<Int64>?
       if feelingChanged {
-        guard let answeredAt = payload.feelingAnsweredAt else { throw RecordEditError.invalidEdit }
+        let changedInCard = payload.feelingAnswer != start.fields.feeling.answer
+        guard let answeredAt = payload.feelingAnsweredAt ?? (changedInCard ? nil : atMs)
+        else { throw RecordEditError.invalidEdit }
         feeling = .init(
           answer: payload.feelingAnswer, answeredAt: answeredAt,
           surface: fromQuestion ? "askedCard" : "card")
-        let surface: RecordFeelingUsageSurface = fromQuestion ? .askedCard : .card
-        events.append(
-          payload.feelingAnswer == nil ? .feelingCleared(surface) : .feelingSet(surface))
-        if payload.feelingAnswer != nil,
-          try claimMealQuestionAnswer(db, meal: meal, atMs: atMs, fromOpenedQuestion: fromQuestion)
-        {
-          events.append(.askAnswered)
+        if changedInCard {
+          let surface: RecordFeelingUsageSurface = fromQuestion ? .askedCard : .card
+          events.append(
+            payload.feelingAnswer == nil ? .feelingCleared(surface) : .feelingSet(surface))
+          if payload.feelingAnswer != nil,
+            try claimMealQuestionAnswer(
+              db, meal: meal, atMs: atMs, fromOpenedQuestion: fromQuestion)
+          {
+            events.append(.askAnswered)
+          }
         }
       } else {
         feeling = nil
@@ -336,6 +345,7 @@ extension RecordStore {
     return .init(
       itemID: target, mealID: targetMeal, pairOp: targetPair,
       requiresName: target == dish.editItemID && dish.isWrittenWithoutPhoto,
+      displayedFields: dish.editFields,
       editTimes: try itemEditTimes(db, item: target.recordKey))
   }
 

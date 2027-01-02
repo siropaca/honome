@@ -398,7 +398,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT op, kind, raw, digest FROM retained_changes WHERE account_id = ?
-          AND ((kind = 'write' AND reason = 'unknown_kind')
+          AND ((kind = 'write' AND reason IN ('unknown_kind', 'dependency'))
             OR (kind = 'locate' AND reason = 'dependency'))
         ORDER BY CASE kind WHEN 'write' THEN 0 ELSE 1 END, op
         """, arguments: [owner])

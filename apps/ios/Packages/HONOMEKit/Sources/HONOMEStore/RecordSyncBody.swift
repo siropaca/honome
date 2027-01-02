@@ -2,6 +2,12 @@ import Foundation
 import HONOMEAPI
 import HONOMEDomain
 
+extension RecordStore {
+  static let itemCreationKinds: Set<String> = ["save", "write"]
+  static let itemCreationKindsSQL = itemCreationKinds.sorted().map { "'\($0)'" }.joined(
+    separator: ", ")
+}
+
 /// Known record bodies, ready for relational validation in the receiving transaction.
 enum SyncRecordBody {
   enum ReadError: Error { case unknownKind, invalid }

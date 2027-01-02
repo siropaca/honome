@@ -104,7 +104,9 @@ extension RecordStore {
   /// Completes an isolated batch after its removals were sent and a complete receive was applied.
   /// Matching originals are attached, complete pending saves are restored, and remaining originals
   /// become queued drafts. The old bytes stay isolated until the active DB transaction commits.
-  func reconcile(_ batch: RecordRecoveryBatch) throws -> RecordRecovery {
+  func reconcile(_ batch: RecordRecoveryBatch, writeDraftIsOpen: Bool = false) throws
+    -> RecordRecovery
+  {
     try database.recordsLock.withLock {
       try requireBatch(batch)
       let archive = try archivedDatabase(batch)
@@ -181,12 +183,14 @@ extension RecordStore {
         }
       }
       let queueDone = try archive.map { try restoreRemainingQueue($0) } ?? true
+      var writeDraftDone = true
       if let archive {
         try restoreEditDrafts(archive, table: "edit_drafts")
         try restoreEditDrafts(archive, table: "meal_memo_drafts")
-        try restoreWriteDraft(archive)
+        writeDraftDone = try restoreWriteDraft(
+          archive, batchID: batch.id, editorOpen: writeDraftIsOpen)
       }
-      if damaged.isEmpty, queueDone {
+      if damaged.isEmpty, queueDone, writeDraftDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
       }
       let result = try scanActive()
@@ -588,62 +592,67 @@ extension RecordStore {
     }
   }
 
-  private func restoreWriteDraft(_ archive: DatabaseQueue) throws {
-    guard let row = try archivedDraftRows(archive, table: "write_drafts").first else { return }
+  private func restoreWriteDraft(
+    _ archive: DatabaseQueue, batchID: String, editorOpen: Bool
+  ) throws -> Bool {
+    guard let row = try archivedDraftRows(archive, table: "write_drafts").first else { return true }
     do {
-      let revision: Int64 = try row.decode(forColumn: "revision")
-      let updatedAt: Int64? = try row.decode(forColumn: "updated_at")
-      let payload: Data? = try row.decode(forColumn: "payload")
-      guard (1..<Int64.max).contains(revision), payload == nil || updatedAt != nil else { return }
-      let draft = try? StoredWriteDraft.read(row)
-      let shops: [Row] =
-        try recoverableRead(archive) { source in
-          try Set(draft?.payload.shopReferences ?? []).flatMap { shop in
-            try recoverableRead {
-              try Row.fetchAll(
-                source, sql: "SELECT * FROM shops WHERE account_id = ? AND shop_id = ?",
-                arguments: [owner, shop])
-            } ?? []
-          }
-        } ?? []
-      let measurement = draft?.payload.measurementItemID
-      let fixes: [Row]
-      if let measurement {
-        fixes =
-          try recoverableRead(archive) { source in
-            try Row.fetchAll(
-              source, sql: "SELECT * FROM pending_fixes WHERE account_id = ? AND item_id = ?",
-              arguments: [owner, measurement.recordKey])
-          } ?? []
-      } else {
-        fixes = []
-      }
-      try authenticatedWrite { db, _ in
+      guard let payload: Data = try row.decode(forColumn: "payload"),
+        let updatedAt: Int64 = try row.decode(forColumn: "updated_at")
+      else { return true }
+      return try authenticatedWrite { db, _ in
+        let restored = try Bool.fetchOne(
+          db,
+          sql: """
+            SELECT EXISTS (
+              SELECT 1 FROM write_drafts d, json_each(d.recovered_batches) b
+              WHERE d.account_id = ? AND b.value = ?)
+            """, arguments: [owner, batchID])
+        if restored == true { return true }
+        guard !editorOpen else { return false }
         let current = try writeDraftRow(db)
-        let currentTime: Int64? = current?["updated_at"]
-        let currentRevision: Int64 = current?["revision"] ?? 0
-        guard
-          current == nil
-            || (updatedAt ?? .min, revision) > (currentTime ?? .min, currentRevision)
-        else { return }
+        guard (current?["payload"] as Data?) == nil else { return false }
+        let draft = try? StoredWriteDraft.read(row)
+        let shops: [Row] =
+          try recoverableRead(archive) { source in
+            try Set(draft?.payload.shopReferences ?? []).flatMap { shop in
+              try recoverableRead {
+                try Row.fetchAll(
+                  source, sql: "SELECT * FROM shops WHERE account_id = ? AND shop_id = ?",
+                  arguments: [owner, shop])
+              } ?? []
+            }
+          } ?? []
         for shop in shops { try importRow(shop, table: "shops", in: db) }
-        let nextRevision = try nextDraftCounter(max(revision, currentRevision))
-        if let draft, measurement != nil {
+        let nextRevision = try nextDraftCounter(current?["revision"] ?? 0)
+        if let draft, let measurement = draft.payload.measurementItemID {
+          let fixes =
+            try recoverableRead(archive) { source in
+              try Row.fetchAll(
+                source, sql: "SELECT * FROM pending_fixes WHERE account_id = ? AND item_id = ?",
+                arguments: [owner, measurement.recordKey])
+            } ?? []
           // The archived item identity can already be in use on the original phone.
           let item = try UUID.recordID(atMs: recordMilliseconds(.now))
           var rekeyed = draft.payload
           rekeyed.measurementItemID = item
-          try setWriteDraft(
-            db, payload: rekeyed, revision: nextRevision, updatedAt: draft.updatedAt)
+          try setWriteDraft(db, payload: rekeyed, revision: nextRevision, updatedAt: updatedAt)
           for fix in fixes {
             try importRow(fix, table: "pending_fixes", in: db, replacingItem: item.recordKey)
           }
-          return
+        } else {
+          try setWriteDraft(db, bytes: payload, revision: nextRevision, updatedAt: updatedAt)
         }
-        try setWriteDraft(db, bytes: payload, revision: nextRevision, updatedAt: updatedAt)
+        try db.execute(
+          sql: """
+            UPDATE write_drafts SET recovered_batches = json_insert(recovered_batches, '$[#]', ?)
+            WHERE account_id = ?
+            """, arguments: [batchID, owner])
+        return true
       }
     } catch is RowDecodingError {
       // Preserve an unreadable envelope in the archive.
+      return true
     }
   }
 

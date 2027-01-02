@@ -258,7 +258,13 @@ extension RecordStorage {
       activeWriteMeasurement = nil
       if let cancelled { notifyLocation(.cancelled(cancelled)) }
     }
+    writeDraftIsOpen = true
     return opened
+  }
+
+  /// Releases the editor when presentation is cancelled or its input was checkpointed.
+  public func closeWriteDraft() {
+    writeDraftIsOpen = false
   }
 
   /// Registers a new plus-entry window before the first name makes its draft recoverable.
@@ -338,6 +344,7 @@ extension RecordStorage {
       }
     }
     activeWriteMeasurement = nil
+    closeWriteDraft()
     if let discarded { notifyLocation(.cancelled(discarded)) }
   }
 }

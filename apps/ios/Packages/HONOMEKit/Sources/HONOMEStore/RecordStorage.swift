@@ -52,6 +52,7 @@ public actor RecordStorage {
   private var state: DatabaseState = .ready
 
   var activeWriteMeasurement: RecordWriteMeasurement?
+  var writeDraftIsOpen = false
   private var recoveredWriteDraft = false
 
   private var locationObservers: [UUID: AsyncStream<RecordLocationLifecycle>.Continuation] = [:]
@@ -174,7 +175,7 @@ public actor RecordStorage {
 
   /// Reconciles isolated originals after an authoritative receive.
   public func reconcile(_ batch: RecordRecoveryBatch) throws -> RecordRecovery {
-    try access { try $0.reconcile(batch) }
+    try access { try $0.reconcile(batch, writeDraftIsOpen: writeDraftIsOpen) }
   }
 
   /// Checks admission before capture using the current available space and recent originals.

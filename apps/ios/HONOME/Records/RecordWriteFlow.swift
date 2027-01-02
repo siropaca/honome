@@ -95,6 +95,16 @@ final class RecordWriteFlow {
       opening = false
       if session == nil { windows.releaseWrite(in: owner) }
     }
+    await prepareWrite(
+      addingTo: mealID, at: date, revision: revision, owner: owner,
+      canPresent: canPresent)
+    if session == nil { await storage.closeWriteDraft() }
+  }
+
+  private func prepareWrite(
+    addingTo mealID: UUID?, at date: Date, revision: Int64?, owner: RecordFlow,
+    canPresent: () -> Bool
+  ) async {
     do {
       let opened = try await storage.openWriteDraft(expectedRevision: revision)
       guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
@@ -487,6 +497,7 @@ final class RecordWriteFlow {
       do {
         if session.payload.hasName {
           try await session.checkpoint()
+          await storage.closeWriteDraft()
         } else {
           try await session.discard()
         }
