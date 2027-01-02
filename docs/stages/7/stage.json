@@ -2,7 +2,7 @@
   "stage": 7,
   "title": "写真なしの記録",
   "goal": "撮り忘れた品や、撮りにくい店で口にした品も、名前だけで記録できるようになります。前の食事に、あとから品を足すこともできます。",
-  "phase": "impl",
+  "phase": "device",
   "note": "",
   "artifact": "https://claude.ai/artifact/XT9wc4p1udZzaDD7KHacxW",
   "scope": {
@@ -1059,11 +1059,11 @@
     "requests": []
   },
   "impl": {
-    "status": "doing",
-    "ok": "",
-    "checked": "",
-    "commit": "15ae229",
-    "build": "1159",
+    "status": "ok",
+    "ok": "2027-01-02",
+    "checked": "2027-01-02",
+    "commit": "b38b847",
+    "build": "1170",
     "notes": {
       "write-from-menu": "メニューは iOS の本物で、押したボタンに重なって開く。幅が決まっているため、長い行は2行になる",
       "write-detail-menu": "メニューは iOS の本物で、押したボタンに重なって開く。幅が決まっているため、長い行は2行になる",
@@ -1088,10 +1088,10 @@
     "requests": []
   },
   "device": {
-    "status": "todo",
+    "status": "review",
     "ok": "",
-    "checked": "",
-    "build": "",
+    "checked": "2027-01-02",
+    "build": "1170",
     "installed": "",
     "checks": [
       {
