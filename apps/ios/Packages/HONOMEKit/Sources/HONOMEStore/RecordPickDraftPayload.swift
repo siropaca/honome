@@ -1,4 +1,5 @@
 import Foundation
+import HONOMEAPI
 import HONOMEDomain
 
 /// A selected photo, independent of its position in the picker or its eventual record ID.
@@ -11,10 +12,12 @@ public struct RecordPickedPhoto: Codable, Equatable, Sendable {
     public let offsetMinutes: Int?
     public let wallTime: String?
     public let position: CapturePosition?
+    public let region: SaveRecordBodyLocationRegion?
 
     public init(
       original: OriginalPhoto, originalSHA256: String, originalType: String, atMs: Int64?,
-      offsetMinutes: Int?, wallTime: String?, position: CapturePosition?
+      offsetMinutes: Int?, wallTime: String?, position: CapturePosition?,
+      region: SaveRecordBodyLocationRegion? = nil
     ) {
       self.original = original
       self.originalSHA256 = originalSHA256
@@ -23,6 +26,7 @@ public struct RecordPickedPhoto: Codable, Equatable, Sendable {
       self.offsetMinutes = offsetMinutes
       self.wallTime = wallTime
       self.position = position
+      self.region = region
     }
   }
 
@@ -109,6 +113,8 @@ public struct RecordPickDraftPayload: Codable, Equatable, Sendable {
     }
 
     public struct Assignment: Codable, Equatable, Sendable {
+      public enum ManualBasis: String, Codable, Sendable { case split, moved, merged }
+
       public enum Placement: Codable, Equatable, Sendable {
         case automatic
         case manual(automaticDestination: ID?)
@@ -117,11 +123,16 @@ public struct RecordPickDraftPayload: Codable, Equatable, Sendable {
       public let copyID: UUID
       public var placement: Placement
       public var itemClock: ItemClock?
+      public var manualBasis: ManualBasis?
 
-      public init(copyID: UUID, placement: Placement = .automatic, itemClock: ItemClock? = nil) {
+      public init(
+        copyID: UUID, placement: Placement = .automatic, itemClock: ItemClock? = nil,
+        manualBasis: ManualBasis? = nil
+      ) {
         self.copyID = copyID
         self.placement = placement
         self.itemClock = itemClock
+        self.manualBasis = manualBasis
       }
     }
 

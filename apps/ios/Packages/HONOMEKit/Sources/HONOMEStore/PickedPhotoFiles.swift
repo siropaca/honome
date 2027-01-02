@@ -62,6 +62,16 @@ struct PickedPhotoFiles: Sendable {
     folder + "/" + owner + "/"
   }
 
+  static func copyID(forPath path: String, owner: String) -> UUID? {
+    let directory = relativeDirectory(for: owner)
+    guard path.hasPrefix(directory) else { return nil }
+    let name = path.dropFirst(directory.count)
+    guard !name.isEmpty, !name.contains("/"),
+      let entry = Entry.identify(URL(fileURLWithPath: String(name))), entry.kind == .original
+    else { return nil }
+    return entry.id
+  }
+
   init(root: URL, owner: UUID) {
     self.root = root
     directory = Self.directory(in: root)

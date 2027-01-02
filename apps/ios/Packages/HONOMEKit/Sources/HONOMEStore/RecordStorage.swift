@@ -104,6 +104,9 @@ public actor RecordStorage {
         try store.reconcileSplitLocations(db, atMs: recordMilliseconds(.now))
       }
     }
+    if !recoveredPickDraft {
+      try? access { store in try store.write { db, _ in try store.reconcileSaveFiles(db) } }
+    }
     recoveredPickDraft = true
     let recovery = try access { try $0.recoverOnLaunch() }
     try? pruneUnreferencedPickedPhotos()

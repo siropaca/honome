@@ -103,7 +103,7 @@ extension RecordStore {
       arguments: [owner])
   }
 
-  fileprivate func retirePickDraft(_ db: Database, row: Row?, atMs: Int64) throws -> Int64 {
+  func retirePickDraft(_ db: Database, row: Row?, atMs: Int64) throws -> Int64 {
     if let row, (row["payload"] as Data?) != nil, (try? StoredPickDraft.read(row)) == nil {
       try archiveUnreadablePickDraft(db, row: row)
     }

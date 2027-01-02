@@ -113,7 +113,9 @@ extension RecordStore {
         db, sql: "SELECT EXISTS (SELECT 1 FROM unreadable_drafts WHERE account_id = ?)",
         arguments: [owner]) == false
     else { return nil }
-    var copies: Set<UUID> = []
+    guard let savedCopies = try? RecordSaveFiles(root: root, owner: owner).referencedCopies()
+    else { return nil }
+    var copies = savedCopies
     do {
       for table in recordDraftTables {
         try copies.formUnion(table.pickedPhotoCopyIDs(db, owner: owner))
@@ -126,12 +128,8 @@ extension RecordStore {
       db, sql: "SELECT path FROM local_photos WHERE account_id = ? AND path GLOB ?",
       arguments: [owner, directory + "*"])
     while let path = try paths.next() {
-      let name = path.dropFirst(directory.count)
-      guard !name.isEmpty, !name.contains("/"),
-        let entry = PickedPhotoFiles.Entry.identify(root.appending(path: String(name))),
-        entry.kind == .original
-      else { return nil }
-      copies.insert(entry.id)
+      guard let copy = PickedPhotoFiles.copyID(forPath: path, owner: owner) else { return nil }
+      copies.insert(copy)
     }
     return copies
   }

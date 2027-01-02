@@ -182,6 +182,7 @@ enum RecordFeelingUsageSurface {
 
 enum RecordEditUsageEvent {
   case writeSave(added: Bool)
+  case pickSave(added: Bool)
   case nameSet, mealMemoSet, mealMemoCleared
   case mealSplit, dishMove, mealMerge, dishPair, dishApart
   case askShown, askOpened, askAnswered
@@ -191,6 +192,7 @@ enum RecordEditUsageEvent {
   var name: UsageEventsRequestEventsItemName {
     switch self {
     case .writeSave: .writeSave
+    case .pickSave: .pickSave
     case .nameSet: .nameSet
     case .mealSplit: .mealSplit
     case .dishMove: .dishMove
@@ -209,7 +211,7 @@ enum RecordEditUsageEvent {
 
   var detail: UsageEventsRequestEventsItemDetail? {
     switch self {
-    case .writeSave(let added): return added ? .added : nil
+    case .writeSave(let added), .pickSave(let added): return added ? .added : nil
     case .feelingSet(let surface), .feelingCleared(let surface): return surface.detail
     default: return nil
     }
@@ -232,7 +234,8 @@ extension RecordStore {
 
   /// Enqueues approved events inside the record write, rolling back optional usage on failure.
   func recordEditUsage(
-    _ db: Database, events: [RecordEditUsageEvent], atMs: Int64, consent: RecordEditUsageConsent?
+    _ db: Database, events: [RecordEditUsageEvent], atMs: Int64, consent: RecordEditUsageConsent?,
+    mustCommit: Bool = false
   ) throws {
     guard let consent, let build, !events.isEmpty else { return }
     do {
@@ -250,6 +253,7 @@ extension RecordStore {
         return .commit
       }
     } catch {
+      if mustCommit { throw error }
       if !db.isInsideTransaction { throw EditUsageFailure.transactionAborted }
     }
   }

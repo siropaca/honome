@@ -411,13 +411,21 @@ extension RecordStore {
   func insertSave(
     _ db: Database, body: SaveRecordBody, batch: ArrangementProjectionBatch? = nil
   ) throws {
-    let item = body.item
-    let membership = body.membership
+    try insertSavedPhotoItem(
+      db, item: body.item, photo: PhotoRecord(body), ordinal: body.link.ordinal,
+      membership: body.membership, location: body.location)
+    try refreshArrangements(db, items: [body.item.itemId], batch: batch)
+  }
+
+  func insertSavedPhotoItem(
+    _ db: Database, item: some RecordSavedItemFields, photo: PhotoRecord, ordinal: Int = 0,
+    membership: some RecordSavedMembershipFields, countsAsLatest: Bool? = nil,
+    location: SaveRecordBodyLocation
+  ) throws {
     try insertSavedItem(db, item)
-    try insertRecordPhoto(db, PhotoRecord(body), ordinal: body.link.ordinal, itemAt: item.at)
-    try insertSavedMembership(db, membership)
-    try insertLocation(db, body.location)
-    try refreshArrangements(db, items: [item.itemId], batch: batch)
+    try insertRecordPhoto(db, photo, ordinal: ordinal, itemAt: item.at)
+    try insertSavedMembership(db, membership, countsAsLatest: countsAsLatest)
+    try insertLocation(db, location)
   }
 
   func insertRecordPhoto(_ db: Database, _ record: PhotoRecord, ordinal: Int, itemAt: Date) throws {
@@ -439,6 +447,29 @@ extension RecordStore {
     try db.execute(
       sql: "INSERT INTO item_photos VALUES (?, ?, ?, ?, ?)",
       arguments: [owner, record.itemID, photo.photoId, ordinal, record.saveID])
+  }
+
+  func insertSavedPhotoSource(
+    _ db: Database, _ record: PhotoRecord, source: some SelectedPhotoSource
+  ) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO photo_sources (account_id, photo_id, install_id, local_id,
+          original_sha256, original_type) VALUES (?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, record.photo.photoId, record.installID, source.localId,
+        source.originalSha256, source.originalType,
+      ])
+  }
+
+  func trackPickedOriginal(
+    _ db: Database, photo: String, file: URL, saveGroup: String, atMs: Int64
+  ) throws {
+    try trackOriginal(photo, file: file, atMs: atMs, in: db, upload: true)
+    try db.execute(
+      sql: "UPDATE local_photos SET save_group = ? WHERE account_id = ? AND photo_id = ?",
+      arguments: [saveGroup, owner, photo])
   }
 
   /// Projects the item shared by photo and written saves.
@@ -516,18 +547,18 @@ extension RecordStore {
   /// Freezes a generated contract body and its affected items for the sync worker.
   func enqueue<T: Encodable>(
     _ db: Database, body: T, op: String, kind: String, save: String?, meal: String?, atMs: Int64,
-    items: [String]
+    items: [String], saveGroup: String? = nil
   ) throws {
     try enqueue(
       db, bytes: APICodec.encoder().encode(body), op: op, kind: kind, save: save,
-      meal: meal, atMs: atMs, items: items, timingAtMs: atMs)
+      meal: meal, atMs: atMs, items: items, timingAtMs: atMs, saveGroup: saveGroup)
   }
 
   /// Enqueues an existing wire body without changing its bytes or operation identity.
   func enqueue(
     _ db: Database, bytes: Data, op: String, kind: String, save: String?, meal: String?,
     atMs: Int64,
-    items: [String], timingAtMs: Int64? = nil
+    items: [String], timingAtMs: Int64? = nil, saveGroup: String? = nil
   ) throws {
     guard bytes.count <= RecordLimits.operationBytes, let build, build.number > 0 else {
       throw RecordStoreError.invalidSave
@@ -537,6 +568,11 @@ extension RecordStore {
         INSERT INTO outbox (account_id, op, kind, save_id, meal_id, body, enqueued_at,
           attempts, next_at, build) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
         """, arguments: [owner, op, kind, save, meal, bytes, atMs, atMs, build.number])
+    if let saveGroup {
+      try db.execute(
+        sql: "UPDATE outbox SET save_group = ? WHERE account_id = ? AND op = ?",
+        arguments: [saveGroup, owner, op])
+    }
     for item in items {
       try db.execute(
         sql: "INSERT INTO outbox_items VALUES (?, ?, ?)", arguments: [owner, op, item])
