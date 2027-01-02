@@ -33,17 +33,14 @@ export async function removeCapture(
     mealId && !deferMealCleanup ? await readMealArrangements(sql, owner) : []
   let displayedMealId = mealId
   if (arrangements.length) {
-    const { dishes } = await readMealMembership(
+    const { mealByItem } = await readMealMembership(
       sql,
       owner,
       arrangements,
       [],
       [itemId],
     )
-    displayedMealId =
-      dishes.find(({ members }) =>
-        members.some((member) => member.itemId === itemId),
-      )?.mealId ?? mealId
+    displayedMealId = mealByItem.get(itemId) ?? mealId
   }
   const candidates = await sql.query<{
     photo_id: string
@@ -140,6 +137,7 @@ export async function removeCapture(
   return { removedPhoto, mealId, emptyMeals }
 }
 
+/** Purges places only for meals left empty by the removal. */
 async function cleanEmptyMeals(
   sql: Sql,
   owner: string,
@@ -152,15 +150,13 @@ async function cleanEmptyMeals(
     await purgeMealPlaces(sql, owner, [savedMeal])
     return [savedMeal]
   }
-  const { sources, saves, meals, mealTargets } = await readMealMembership(
-    sql,
-    owner,
-    arrangements,
-    [savedMeal, displayedMeal],
-  )
-  const occupied = new Set(meals.map(({ mealId }) => mealId))
+  const { sources, saves, occupiedMeals, mealTargets } =
+    await readMealMembership(sql, owner, arrangements, [
+      savedMeal,
+      displayedMeal,
+    ])
   const empty = [...sources].filter(
-    (id) => !occupied.has(mealTargets[id] ?? id),
+    (id) => !occupiedMeals.has(mealTargets[id] ?? id),
   )
   if (empty.length) {
     await purgeMealPlaces(sql, owner, empty, assignedMeals(saves, arrangements))

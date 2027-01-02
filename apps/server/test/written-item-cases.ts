@@ -9,7 +9,7 @@ import { id, recordClient } from './record-cases.ts'
 import { expectProblem, send } from './support.ts'
 
 /** Builds a written item with pending location and no photo metadata. */
-function writtenItem(
+export function writtenItem(
   owner: string,
   mealId: string,
   paired = false,
@@ -65,6 +65,13 @@ export async function writtenItemCases(t: TestContext, db: Db) {
     return route.response.parse(await response.json())
   }
 
+  /** Checks that the server retained the submitted operation. */
+  async function accept(operation: ReturnType<typeof command>) {
+    const [result] = (await commit(operation)).results
+    assert.equal(result.result, 'committed')
+    assert.deepEqual(result.entry, { ...operation, seq: result.entry?.seq })
+  }
+
   /** Creates a meal containing a camera item. */
   async function seedMeal() {
     const saved = capture(owner)
@@ -84,6 +91,23 @@ export async function writtenItemCases(t: TestContext, db: Db) {
       photoId: 'photo' in saved ? saved.photo.photoId : null,
       changedAt: saved.changedAt,
       removedAt: saved.changedAt,
+    })
+  }
+
+  /** Builds a meal memo or its later clear receipt. */
+  function memo(mealId: string, value: string | null) {
+    return command({
+      owner,
+      mealId,
+      kind: 'mealMemo',
+      op: id(),
+      installId: crypto.randomUUID(),
+      build: 1129,
+      changedAt: value
+        ? '2026-12-31T10:01:00.000Z'
+        : '2026-12-31T10:02:00.000Z',
+      offsetMin: 540,
+      memo: { value },
     })
   }
 
@@ -337,6 +361,106 @@ export async function writtenItemCases(t: TestContext, db: Db) {
       )
     },
   )
+
+  await t.test(
+    'a moved written item keeps its destination meal until its removal',
+    async () => {
+      const saved = writtenItem(owner, id())
+      const write = command(saved)
+      const move = arrangeMove(
+        owner,
+        saved.item.itemId,
+        saved.membership.mealId,
+      )
+      await accept(write)
+      await accept(command(move))
+      const choice = command(place(owner, move.to))
+      const note = memo(move.to, 'Fixture destination memo')
+      await accept(choice)
+      await accept(note)
+      await accept(removal(saved))
+      await accept(memo(move.to, null))
+      await assertPurged(write, choice, note)
+      assert.deepEqual(
+        await db.query(
+          'select meal_id from meals where account_id=$1 and meal_id=any($2::uuid[])',
+          [owner, [move.from, move.to]],
+        ),
+        [],
+      )
+    },
+  )
+
+  for (const firstMethod of ['camera', 'written'] as const) {
+    for (const removeWrittenFirst of [false, true]) {
+      await t.test(
+        `a ${firstMethod} and written pair retains its place and memo after removing the ${removeWrittenFirst ? 'second' : 'first'} original`,
+        async () => {
+          const mealId = id()
+          const camera = capture(owner)
+          camera.membership.mealId = mealId
+          const first =
+            firstMethod === 'camera' ? camera : writtenItem(owner, mealId)
+          const second = writtenItem(owner, mealId)
+          const firstSave = command(first)
+          const secondSave = command(second)
+          await accept(firstSave)
+          await accept(secondSave)
+          const { to: _to, ...move } = arrangeMove(
+            owner,
+            first.item.itemId,
+            mealId,
+          )
+          await accept(
+            command({
+              ...move,
+              action: 'pair',
+              items: [first.item.itemId, second.item.itemId],
+              nameOp: null,
+              feelingOp: null,
+            }),
+          )
+          const choice = command(place(owner, mealId))
+          const note = memo(mealId, 'Fixture pair memo')
+          await accept(choice)
+          await accept(note)
+          const [removed, remaining] = removeWrittenFirst
+            ? [second, first]
+            : [first, second]
+          await accept(removal(removed))
+          await assertPurged(removeWrittenFirst ? secondSave : firstSave)
+          assert.deepEqual(
+            await db.query(
+              'select item_id from memberships where account_id=$1 and meal_id=$2',
+              [owner, mealId],
+            ),
+            [{ item_id: remaining.item.itemId }],
+          )
+          assert.deepEqual(
+            await db.query(
+              'select decision_id from place_decisions where account_id=$1 and meal_id=$2',
+              [owner, mealId],
+            ),
+            [{ decision_id: choice.op }],
+          )
+          const readNote = `select op, kind, convert_from(body, 'UTF8') as body, digest
+            from record_changes where account_id=$1 and op=$2`
+          assert.deepEqual(await db.query(readNote, [owner, note.op]), [note])
+          await accept(memo(mealId, null))
+          assert.deepEqual(await db.query(readNote, [owner, note.op]), [note])
+          await accept(removal(remaining))
+          await assertPurged(firstSave, secondSave, choice, note)
+          assert.deepEqual(
+            await db.query(
+              'select decision_id from place_decisions where account_id=$1 and meal_id=$2',
+              [owner, mealId],
+            ),
+            [],
+          )
+        },
+      )
+    }
+  }
 
   await t.test(
     'a write that arrives after a move keeps the now empty source meal place until removal',

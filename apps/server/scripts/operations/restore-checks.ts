@@ -156,6 +156,7 @@ export async function verifySnapshot(
       consents: number
       meals: number
       memberships: number
+      badMemberships: number
       photoLinks: number
       removals: number
       badEdits: number
@@ -185,8 +186,10 @@ export async function verifySnapshot(
       where h.high<>coalesce(c.hi,0) or h.high<>coalesce(c.n,0))::int as "badRecordOrder",
     (select count(*) from restore_state)::int as epochs,
     (select count(*) from items i left join memberships m using(account_id,item_id)
-      where m.item_id is null or m.save_id<>i.save_id or (i.method<>'written' and not exists(
-        select 1 from item_photos p where (p.account_id,p.item_id)=(i.account_id,i.item_id))))::int as "badMemberships",
+      where m.item_id is null or m.save_id<>i.save_id
+        or (i.method<>'written' and not exists (
+          select 1 from item_photos p where (p.account_id,p.item_id)=(i.account_id,i.item_id)
+        )))::int as "badMemberships",
     (select count(*) from item_photos p join photos m using(account_id,photo_id)
       left join photo_objects o using(account_id,photo_id)
       where o.photo_id is null or o.state in ('retired','erasing','erased')

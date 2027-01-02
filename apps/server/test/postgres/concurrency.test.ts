@@ -9,7 +9,11 @@ import { cleanup } from '../../src/db/cleanup.ts'
 import { pgDb } from '../../src/db/client.ts'
 import { migrate } from '../../src/db/migrate.ts'
 import type { Db } from '../../src/deps.ts'
-import { readMealPresence } from '../../src/records/meal-membership.ts'
+import {
+  readMealArrangements,
+  readMealMembership,
+  readMealPresence,
+} from '../../src/records/meal-membership.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { snapshot } from '../../src/records/stream.ts'
 import { arrangeMove } from '../arrange-cases.ts'
@@ -26,6 +30,7 @@ import {
   rotate,
   send,
 } from '../support.ts'
+import { writtenItem } from '../written-item-cases.ts'
 
 const connectionString = process.env.HONOME_TEST_DATABASE_URL
 assert.ok(
@@ -331,6 +336,111 @@ for (const race of [
       [{ state: 'retired' }],
     )
   })
+}
+
+for (const change of ['merge', 'remove'] as const) {
+  for (const writeFirst of [true, false]) {
+    test(`concurrent written addition and ${change}: ${writeFirst ? 'write' : change} locks first`, async () => {
+      const sub = id()
+      const writer = await login(harness(dbA), { sub })
+      const owner = writer.account.id
+      const editor = await login(harness(dbB), { sub }, owner)
+      const { epoch } = await snapshot(dbA, owner)
+      const mealId = id()
+      const original = writtenItem(owner, mealId)
+      const choice = place(owner, mealId)
+      const added = writtenItem(owner, mealId)
+      const write = command({
+        ...added,
+        item: { ...added.item, clockSource: 'meal' },
+        membership: {
+          ...added.membership,
+          basis: 'chosen',
+          shownDecisionId: choice.op,
+          choice: 'kept',
+        },
+        location: null,
+        shownDecision: choice.decision,
+      })
+      const destination = writtenItem(owner, id())
+      const target = destination.membership.mealId
+      const competing =
+        change === 'merge'
+          ? command({
+              owner,
+              kind: 'arrange',
+              op: id(),
+              action: 'merge',
+              from: target,
+              other: mealId,
+              earlier: mealId,
+              itemId: destination.item.itemId,
+              changedAt: '2026-12-31T10:00:00.001Z',
+            })
+          : command({
+              owner,
+              kind: 'remove',
+              op: id(),
+              itemId: original.item.itemId,
+              photoId: null,
+              changedAt: original.changedAt,
+              removedAt: original.changedAt,
+            })
+
+      /** Submits one of the competing operations through an authenticated connection. */
+      function commit(wire: ReturnType<typeof command>, device = writer) {
+        return async ({ app }: ReturnType<typeof harness>) => {
+          const route = routes['records-commit']
+          const response = await send(app, 'POST', route.path, {
+            bearer: device.session.accessToken,
+            body: { owner, epoch, operations: [wire] },
+          })
+          assert.equal(response.status, 200, await response.clone().text())
+          const [result] = route.response.parse(await response.json()).results
+          assert.equal(result.result, 'committed')
+          assert.deepEqual(result.entry, { ...wire, seq: result.entry?.seq })
+          assert.ok(result.entry)
+          return result.entry.seq
+        }
+      }
+
+      const first = harness(dbA)
+      await commit(command(original))(first)
+      let high = await commit(command(choice))(first)
+      if (change === 'merge') high = await commit(command(destination))(first)
+      const writing = commit(write, writer)
+      const editing = commit(competing, editor)
+      assert.deepEqual(
+        await orderedRace(
+          'select high from sync_heads',
+          writeFirst ? writing : editing,
+          writeFirst ? editing : writing,
+        ),
+        [high + 1, high + 2],
+      )
+      const arrangements = await readMealArrangements(dbA, owner)
+      const expectedMeal = change === 'merge' ? target : mealId
+      const { mealByItem } = await readMealMembership(
+        dbA,
+        owner,
+        arrangements,
+        [expectedMeal],
+      )
+      const expectedItems =
+        change === 'merge' ? [original, added, destination] : [added]
+      assert.deepEqual(
+        mealByItem,
+        new Map(expectedItems.map(({ item }) => [item.itemId, expectedMeal])),
+      )
+      assert.deepEqual(
+        await dbA.query(
+          'select decision_id from place_decisions where account_id=$1 and meal_id=$2',
+          [owner, mealId],
+        ),
+        [{ decision_id: choice.op }],
+      )
+    })
+  }
 }
 
 test('two devices race on the identity constraint, then share one account and append eight ordered agreements', async () => {

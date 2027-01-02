@@ -145,10 +145,14 @@ export async function readMealMembership(
     edits: [],
     removals,
   })
+  const mealByItem = new Map<string, string>()
+  for (const { mealId, members } of result.dishes) {
+    for (const { itemId } of members) mealByItem.set(itemId, mealId)
+  }
   return {
     mealTargets: result.mealTargets,
-    meals: result.meals,
-    dishes: result.dishes.map(({ mealId, members }) => ({ mealId, members })),
+    occupiedMeals: new Set(result.meals.map(({ mealId }) => mealId)),
+    mealByItem,
     saves,
     sources,
   }
@@ -185,13 +189,13 @@ export async function readMealPresence(
   if (!presence.arranged) return presence.stored ? 'stored' : 'empty'
 
   const arrangements = await readMealArrangements(sql, owner)
-  const { meals, mealTargets } = await readMealMembership(
+  const { occupiedMeals, mealTargets } = await readMealMembership(
     sql,
     owner,
     arrangements,
     [mealId],
   )
   const target = mealTargets[mealId] ?? mealId
-  if (!meals.some((meal) => meal.mealId === target)) return 'empty'
+  if (!occupiedMeals.has(target)) return 'empty'
   return presence.stored ? 'stored' : 'arranged'
 }

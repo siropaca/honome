@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { routes } from '@honome/api'
 import { withDatabase } from '../../scripts/database.ts'
 import { restoreDatabase } from '../../scripts/db-restore.ts'
 import {
@@ -24,9 +25,11 @@ import { commitCommands } from '../../src/records/commit.ts'
 import { photoKey } from '../../src/records/photo-store.ts'
 import { saveCapture } from '../../src/records/record-data.ts'
 import { lockHead, snapshot } from '../../src/records/stream.ts'
-import { capture, command, editItem } from '../commit-cases.ts'
+import { arrangeMove } from '../arrange-cases.ts'
+import { capture, command, editItem, place } from '../commit-cases.ts'
 import { id } from '../record-cases.ts'
 import { expectProblem, harness, login, send } from '../support.ts'
+import { writtenItem } from '../written-item-cases.ts'
 
 const enabled = process.env.HONOME_RESTORE_DRILL === '1'
 
@@ -521,6 +524,120 @@ test('restore rehearsal covers point-in-time and archive recovery with private e
             [command(voidedRemovalEdit)],
           )
         }
+      },
+    )
+    await t.test(
+      'verifies written membership and preserves a moved meal when its removal is voided',
+      async () => {
+        const source = await create('written_source', weekly.name)
+        const fixture = harness(source.db)
+        const client = await login(fixture)
+        const owner = client.account.id
+        const { epoch } = await snapshot(source.db, owner)
+        const written = writtenItem(owner, id())
+        const write = command(written)
+        const move = arrangeMove(
+          owner,
+          written.item.itemId,
+          written.membership.mealId,
+        )
+        const choice = command(place(owner, move.to))
+        const memo = {
+          owner,
+          op: id(),
+          kind: 'mealMemo',
+          changedAt: '2026-12-31T10:01:00.000Z',
+          mealId: move.to,
+          installId: crypto.randomUUID(),
+          build: 1129,
+          offsetMin: 0,
+          memo: { value: 'Fixture moved written meal' },
+        }
+
+        /** Commits one fixture operation before snapshotting the database. */
+        async function accept(operation: ReturnType<typeof command>) {
+          const route = routes['records-commit']
+          const response = await send(fixture.app, 'POST', route.path, {
+            bearer: client.session.accessToken,
+            body: { owner, epoch, operations: [operation] },
+          })
+          assert.equal(response.status, 200, await response.clone().text())
+          assert.equal(
+            route.response.parse(await response.json()).results[0].result,
+            'committed',
+          )
+        }
+
+        for (const operation of [write, command(move), choice, command(memo)])
+          await accept(operation)
+        const valid = await source.db.transaction((sql) =>
+          verifySnapshot(sql, false),
+        )
+        assert.equal(valid.badMemberships, 0)
+        await assert.rejects(
+          source.db.transaction(async (sql) => {
+            await sql.query(
+              'delete from item_photos where account_id=$1 and item_id=$2',
+              [second.owner, second.item.itemId],
+            )
+            await verifySnapshot(sql, false)
+          }),
+          /badMemberships: 1/,
+        )
+
+        const removed = await create('written_removed', source.name)
+        const voided = await create('written_voided', source.name)
+        const removal = command({
+          owner,
+          op: id(),
+          kind: 'remove',
+          itemId: written.item.itemId,
+          photoId: null,
+          changedAt: memo.changedAt,
+          removedAt: memo.changedAt,
+        })
+        await accept(removal)
+        await accept(
+          command({
+            ...memo,
+            op: id(),
+            changedAt: '2026-12-31T10:02:00.000Z',
+            memo: { value: null },
+          }),
+        )
+
+        const ops = [write, choice, command(memo)]
+        const readChanges = `select op,kind,convert_from(body,'UTF8') as body,digest
+          from record_changes where account_id=$1 and op=any($2::uuid[]) order by seq`
+        const params = [owner, ops.map(({ op }) => op)]
+        const replay = await restoreDatabase(removed.db, removed.db, source.db)
+        assert.equal(replay.removalsRestored, 1)
+        assert.deepEqual(
+          await removed.db.query(readChanges, params),
+          ops.map(({ op }) => ({
+            op,
+            kind: 'purged',
+            body: null,
+            digest: null,
+          })),
+        )
+        const cancellation = await restoreDatabase(
+          voided.db,
+          voided.db,
+          source.db,
+          undefined,
+          [{ accountId: owner, itemId: written.item.itemId, op: removal.op }],
+        )
+        assert.equal(cancellation.voidsRestored, 1)
+        assert.deepEqual(cancellation.voidedMealIdsWithHiddenMemo, [move.to])
+        assert.deepEqual(await voided.db.query(readChanges, params), ops)
+        assert.deepEqual(
+          await voided.db.query(
+            'select decision_id from place_decisions where account_id=$1 and meal_id=$2',
+            [owner, move.to],
+          ),
+          [{ decision_id: choice.op }],
+        )
       },
     )
     await t.test(

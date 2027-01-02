@@ -265,16 +265,14 @@ async function mergeRemovals(
     const meals = new Set([member.meal_id])
     if (arrangedOwners.has(owner)) {
       const arrangements = await readMealArrangements(sql, owner)
-      const { dishes, mealTargets } = await readMealMembership(
+      const { mealByItem, mealTargets } = await readMealMembership(
         sql,
         owner,
         arrangements,
         [],
         [entry.item_id],
       )
-      const display = dishes.find(({ members }) =>
-        members.some(({ itemId }) => itemId === entry.item_id),
-      )?.mealId
+      const display = mealByItem.get(entry.item_id)
       if (display) meals.add(display)
       const roots = new Set([...meals].map((id) => mealTargets[id] ?? id))
       for (const [source, target] of Object.entries(mealTargets)) {
@@ -529,11 +527,13 @@ async function mergePurgedMealContents(
     const membership = mealIds.length
       ? await readMealMembership(sql, owner, arrangements, mealIds)
       : undefined
-    const occupied = new Set(membership?.meals.map(({ mealId }) => mealId))
     await pruneMealReferences(
       sql,
       owner,
-      mealIds.filter((id) => !occupied.has(membership?.mealTargets[id] ?? id)),
+      mealIds.filter(
+        (id) =>
+          !membership?.occupiedMeals.has(membership.mealTargets[id] ?? id),
+      ),
       shopIds,
       membership ? assignedMeals(membership.saves, arrangements) : [],
     )
