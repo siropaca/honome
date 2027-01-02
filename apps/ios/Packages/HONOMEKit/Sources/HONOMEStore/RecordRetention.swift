@@ -230,7 +230,8 @@ extension RecordStore {
   func releaseConfirmedOriginal(_ id: String) throws -> Int64 {
     guard try recoveryBatches().isEmpty,
       let photo = try read({ db, _ in try syncPhoto(db, id: id) }),
-      let photoID = UUID(uuidString: id), RecordPreviewImage.isPreview(previewURL(photoID))
+      let photoID = UUID(uuidString: id),
+      RecordImageFile(previewURL(photoID))?.isPreview(.local) == true
     else { return 0 }
     let files = try syncOriginalPaths(photo)
     return try authenticatedWrite { db, _ in

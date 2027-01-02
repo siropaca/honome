@@ -1,6 +1,4 @@
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /// A photo with its authenticated transfer identity and declared size.
 public struct DownloadedRecordPhoto: Sendable {
@@ -112,16 +110,8 @@ extension HTTPClient: RecordReadAPI {
 enum RecordPhotoPreview {
   /// Rejects oversized headers before asking Image I/O to decode the JPEG.
   static func matches(_ bytes: Data, size: Int, marker: String?, mediaType: String) -> Bool {
-    guard size == 512, marker == String(size), mediaType == "image/jpeg",
-      let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-      CGImageSourceGetType(source) as String? == UTType.jpeg.identifier,
-      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-      let width = properties[kCGImagePropertyPixelWidth] as? Int,
-      let height = properties[kCGImagePropertyPixelHeight] as? Int,
-      (1...size).contains(width), (1...size).contains(height),
-      let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+    guard size == RecordImageFile.previewLongEdge, marker == String(size), mediaType == "image/jpeg"
     else { return false }
-    return image.width == width && image.height == height
+    return RecordImageFile(bytes)?.isPreview(.downloaded) == true
   }
 }

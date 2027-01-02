@@ -141,7 +141,8 @@ extension RecordSync {
         (previewRateWait?.until ?? 0) <= nowMs,
         let work = try await storage.previewWork(id, forNetwork: true), work.epoch == epoch
       else { return }
-      let input = PhotosReadRequest(owner: ticket.accountId, epoch: epoch, photoId: key, size: 512)
+      let input = PhotosReadRequest(
+        owner: ticket.accountId, epoch: epoch, photoId: key, size: RecordImageFile.previewLongEdge)
       do {
         let reply = try await authorized { [remote] token in
           try await remote.readRecordPhoto(input, accessToken: token)

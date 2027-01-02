@@ -558,7 +558,9 @@ extension RecordStore {
           .flatMap(UUID.init(uuidString:))
       })
     else { throw RecordStoreError.unavailable }
-    let context = image.context(for: name, modifiedAt: fileTime, build: build, installID: installID)
+    guard let file = RecordImageFile(bytes) else { throw RecordStoreError.invalidOriginal }
+    let context = CaptureContext.recovering(
+      name, metadata: file.metadata, modifiedAt: fileTime, build: build, installID: installID)
     return (
       .init(version: 1, ownerID: ownerID, context: context, photo: image.photo, savedID: nil), bytes
     )

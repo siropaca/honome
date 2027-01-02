@@ -1,7 +1,7 @@
 @preconcurrency import AVFoundation
 import CoreImage
+import HONOMEAPI
 import HONOMECamera
-import ImageIO
 import Observation
 import UIKit
 import os
@@ -244,26 +244,13 @@ final class CameraModel {
   private func decodePreview(_ photo: CapturedPhoto, for id: UUID) {
     let pixels = previewPixels
     let decoded = Task.detached(priority: .userInitiated) {
-      CameraModel.decode(photo.bytes, maximum: pixels)
+      RecordImageFile(photo.bytes)?.thumbnail(.longEdge(pixels))
     }
     Task { [weak self] in
       let image = await decoded.value
       guard let self, requestID == id, let image else { return }
       still = CIImage(cgImage: image)
     }
-  }
-
-  /// Makes one display-sized image with EXIF orientation baked in.
-  private nonisolated static func decode(_ bytes: Data, maximum: Int) -> CGImage? {
-    guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(
-      source, 0,
-      [
-        kCGImageSourceCreateThumbnailFromImageAlways: true,
-        kCGImageSourceCreateThumbnailWithTransform: true,
-        kCGImageSourceShouldCacheImmediately: true,
-        kCGImageSourceThumbnailMaxPixelSize: maximum,
-      ] as CFDictionary)
   }
 
   /// Keeps time to receive and protect the original when the app leaves the foreground.
@@ -404,8 +391,9 @@ final class CameraModel {
       if let fixed {
         if still == nil {
           let maximum = max(fixed.dimensions.width, fixed.dimensions.height)
-          let image = await Task.detached { CameraModel.decode(fixed.bytes, maximum: maximum) }
-            .value
+          let image = await Task.detached {
+            RecordImageFile(fixed.bytes)?.thumbnail(.longEdge(maximum))
+          }.value
           guard current == generation else { return }
           guard let image else {
             phase = .failed

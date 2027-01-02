@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import GRDB
+import HONOMEAPI
 import HONOMEDomain
 import ImageIO
 import Testing
@@ -35,7 +36,34 @@ struct RecordStageFourTests: RecordReviewFixture {
     let repaired = try await storage.repairRecordPreview(
       photoID: capture.photoID, failedURL: picture)
     #expect(repaired == picture)
-    #expect(RecordPreviewImage.isPreview(picture))
+    #expect(RecordImageFile(picture)?.isPreview(.local) == true)
+  }
+
+  @Test func aNarrowPreviewCanBeReplacedByALocallyAvailableOriginal() async throws {
+    let root = workspace.directory
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let preview = root.appending(path: "preview.jpg")
+    let original = root.appending(path: "original.jpg")
+    let pixels = try #require(
+      CGContext(
+        data: nil, width: 1600, height: 320, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let image = try #require(pixels.makeImage())
+    let bytes = try #require(RecordImageFile.previewJPEG(image))
+    try bytes.write(to: original)
+    let small = try #require(RecordImageFile(bytes)?.thumbnail(.longEdge(512)))
+    try #require(RecordImageFile.previewJPEG(small)).write(to: preview)
+
+    let cache = RecordThumbnailCache(
+      directory: root.appending(path: "cache"), diskHigh: .max, diskLow: 0, memoryLimit: .max)
+    let photo = try rid()
+    let fallback = try #require(
+      await cache.image(photoID: photo, size: .days, preview: { preview }, original: { nil }))
+    #expect(fallback.width == 512)
+    let sharper = try #require(
+      await cache.image(photoID: photo, size: .days, preview: { preview }, original: { original }))
+    #expect(sharper.width == 1024)
+    #expect(sharper.height > fallback.height)
   }
 
   @Test(arguments: ["public.jpeg", "public.heic"])
@@ -150,7 +178,7 @@ struct RecordStageFourTests: RecordReviewFixture {
     try FileManager.default.removeItem(at: destination)
 
     #expect(try await storage.trimConfirmedOriginals(budget: 0, reserve: 0) > 0)
-    #expect(RecordPreviewImage.isPreview(preview))
+    #expect(RecordImageFile(preview)?.isPreview(.local) == true)
     #expect(!FileManager.default.fileExists(atPath: original.path))
   }
 

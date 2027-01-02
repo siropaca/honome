@@ -1,8 +1,7 @@
-import CoreGraphics
 import CryptoKit
 import Foundation
+import HONOMEAPI
 import HONOMEDomain
-import ImageIO
 
 /// A capture's positioning values as they were known when the shutter was released.
 public struct CapturePosition: Codable, Equatable, Sendable {
@@ -159,131 +158,38 @@ struct CaptureFileName: Hashable, Sendable {
   func sidecar(in folder: URL) -> URL { folder.appending(path: stem + ".json") }
 }
 
-/// ImageIO metadata and original bytes used for protection or recovery.
+/// Attributes of the original camera file used for protection or recovery.
 struct CaptureImage {
   let photo: OriginalPhoto
-  let properties: [CFString: Any]
 
-  /// Reads attributes and optionally verifies the entire image decodes.
   init(_ bytes: Data, decode: Bool) throws {
-    guard let image = CGImageSourceCreateWithData(bytes as CFData, nil),
-      CGImageSourceGetStatus(image) == .statusComplete,
-      CGImageSourceGetCount(image) == 1,
-      let fields = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
-      let width = fields[kCGImagePropertyPixelWidth] as? Int, width > 0,
-      let height = fields[kCGImagePropertyPixelHeight] as? Int, height > 0
+    guard let file = RecordImageFile(bytes), let mediaType = file.cameraMediaType,
+      !decode || file.isReadable(.camera)
     else { throw RecordStoreError.invalidOriginal }
-    let mediaType: String
-    switch CGImageSourceGetType(image) as String? {
-    case "public.heic": mediaType = "image/heic"
-    case "public.jpeg": mediaType = "image/jpeg"
-    default: throw RecordStoreError.invalidOriginal
-    }
-    let orientation = fields[kCGImagePropertyOrientation] as? Int ?? 1
-    guard (1...8).contains(orientation) else { throw RecordStoreError.invalidOriginal }
-    if decode {
-      guard Self.hasCompleteContainer(bytes, mediaType: mediaType) else {
-        throw RecordStoreError.invalidOriginal
-      }
-      let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-      guard let decoded = CGImageSourceCreateImageAtIndex(image, 0, options),
-        let surface = CGContext(
-          data: nil, width: decoded.width, height: decoded.height, bitsPerComponent: 8,
-          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-      else { throw RecordStoreError.invalidOriginal }
-      surface.draw(decoded, in: CGRect(x: 0, y: 0, width: decoded.width, height: decoded.height))
-      surface.flush()
-      guard CGImageSourceGetStatusAtIndex(image, 0) == .statusComplete else {
-        throw RecordStoreError.invalidOriginal
-      }
-    }
-    properties = fields
     photo = OriginalPhoto(
       sha256: OriginalPhoto.digest(bytes), byteCount: bytes.count, mediaType: mediaType,
-      pixelWidth: width, pixelHeight: height, orientation: orientation)
+      pixelWidth: file.pixelWidth, pixelHeight: file.pixelHeight, orientation: file.orientation)
   }
+}
 
-  /// Finds definitively truncated containers even when ImageIO renders a partial image.
-  private static func hasCompleteContainer(_ bytes: Data, mediaType: String) -> Bool {
-    if mediaType == "image/jpeg" {
-      // Some valid JPEGs include additional data after the primary image.
-      return bytes.range(of: Data([0xFF, 0xD9]), options: .backwards) != nil
+extension CaptureContext {
+  /// Recovers a capture using the original whole-second clock and file-time fallback.
+  static func recovering(
+    _ name: CaptureFileName, metadata: RecordImageMetadata, modifiedAt: Date, build: RecordBuild,
+    installID: UUID
+  ) -> CaptureContext {
+    let instant = metadata.atWholeSecond
+    let position = metadata.position.map {
+      CapturePosition(
+        point: .init(lat: $0.latitude, lon: $0.longitude, accuracyM: $0.accuracyM),
+        measuredAtMs: nil, source: .photo, reduced: false)
     }
-    return bytes.withUnsafeBytes { buffer in
-      var offset = 0
-      while offset < buffer.count {
-        let remaining = buffer.count - offset
-        guard remaining >= 8 else { return false }
-        let prefix = buffer[offset..<(offset + 4)].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
-        switch prefix {
-        case 0: return true  // This box extends to EOF.
-        case 1:
-          guard remaining >= 16 else { return false }
-          let size = buffer[(offset + 8)..<(offset + 16)].reduce(UInt64(0)) {
-            ($0 << 8) | UInt64($1)
-          }
-          guard (16...UInt64(remaining)).contains(size) else { return false }
-          offset += Int(size)
-        default:
-          guard (8...UInt64(remaining)).contains(prefix) else { return false }
-          offset += Int(prefix)
-        }
-      }
-      return true
-    }
-  }
-
-  /// Recovers the observed EXIF wall time and offset, using file time when no UTC instant is known.
-  func context(for name: CaptureFileName, modifiedAt: Date, build: RecordBuild, installID: UUID)
-    -> CaptureContext
-  {
-    let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = .gmt
-    formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
-    let wall = (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap {
-      formatter.date(from: $0)
-    }
-    let offset = (exif?[kCGImagePropertyExifOffsetTimeOriginal] as? String).flatMap(Self.offset)
-    let instant = wall.flatMap { time in offset.map { time.addingTimeInterval(Double(-$0) * 60) } }
-    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-    let position = photoPosition()
     return CaptureContext(
       itemID: name.itemID, photoID: name.photoID,
-      atMs: Int64(((instant ?? modifiedAt).timeIntervalSince1970 * 1000).rounded()),
-      offsetMinutes: instant == nil ? nil : offset, timeZone: nil, position: position,
-      appVersion: build.version, build: build.number, installID: installID,
+      atMs: recordMilliseconds(instant ?? modifiedAt),
+      offsetMinutes: instant == nil ? nil : metadata.offsetMinutes, timeZone: nil,
+      position: position, appVersion: build.version, build: build.number, installID: installID,
       clockSource: instant == nil ? .file : .exif,
-      wallTime: wall.map { formatter.string(from: $0) }, recoveredWithoutSidecar: true)
-  }
-
-  /// Parses an EXIF offset without guessing the current device's region.
-  private static func offset(_ value: String) -> Int? {
-    let characters = Array(value)
-    guard characters.count == 6, characters[0] == "+" || characters[0] == "-",
-      characters[3] == ":", let hours = Int(String(characters[1...2])),
-      let minutes = Int(String(characters[4...5])), (0..<60).contains(minutes),
-      (0...840).contains(hours * 60 + minutes)
-    else { return nil }
-    return (characters[0] == "-" ? -1 : 1) * (hours * 60 + minutes)
-  }
-
-  /// Reads EXIF GPS when its direction and range are supported.
-  private func photoPosition() -> CapturePosition? {
-    guard let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any],
-      let lat = gps[kCGImagePropertyGPSLatitude] as? Double, (0...90).contains(lat),
-      let lon = gps[kCGImagePropertyGPSLongitude] as? Double, (0...180).contains(lon),
-      let ns = gps[kCGImagePropertyGPSLatitudeRef] as? String, ["N", "S"].contains(ns),
-      let ew = gps[kCGImagePropertyGPSLongitudeRef] as? String, ["E", "W"].contains(ew)
-    else { return nil }
-    let accuracy = (gps[kCGImagePropertyGPSHPositioningError] as? Double).flatMap {
-      $0.isFinite && $0 >= 0 ? $0 : nil
-    }
-    return CapturePosition(
-      point: .init(lat: ns == "S" ? -lat : lat, lon: ew == "W" ? -lon : lon, accuracyM: accuracy),
-      measuredAtMs: nil, source: .photo, reduced: false)
+      wallTime: metadata.wallTimeWithoutFraction, recoveredWithoutSidecar: true)
   }
 }

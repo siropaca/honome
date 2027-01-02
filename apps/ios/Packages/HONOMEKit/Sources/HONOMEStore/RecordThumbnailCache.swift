@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import HONOMEAPI
 
 #if os(iOS)
   import UIKit
@@ -12,6 +13,12 @@ public actor RecordThumbnailCache {
     case days = 512
     case sheet = 1024
     case detailOriginal = 2560
+
+    var thumbnailSize: RecordImageFile.ThumbnailSize {
+      if self == .detailOriginal { return .longEdge(rawValue) }
+      // Match the previous dimensions for a 4:3 camera image.
+      return .shortEdge(rawValue * 3 / 4, maxLongEdge: rawValue * 2)
+    }
   }
 
   private struct Frame {
@@ -124,36 +131,52 @@ public actor RecordThumbnailCache {
   ) async -> CGImage? {
     let path = directory.appending(path: key)
     let disposable = size == .band || size == .sheet
-    func readPreview(limit: Int) async -> CGImage? {
+    let thumbnailSize = size.thumbnailSize
+    func readPreview(size: RecordImageFile.ThumbnailSize) async -> CGImage? {
       guard !Task.isCancelled, let local = try? await preview() else { return nil }
-      if let image = await RecordPreviewImage.render(local, limit: limit) { return image }
+      if let image = await RecordPreviewImage.render(local, size: size) { return image }
       guard !Task.isCancelled, let repaired = try? await repairPreview(local) else { return nil }
-      return await RecordPreviewImage.render(repaired, limit: limit)
+      return await RecordPreviewImage.render(repaired, size: size)
     }
     var output: CGImage?
     var shouldWrite = false
+    var needsLargerOriginal = false
     if disposable, FileManager.default.fileExists(atPath: path.path) {
-      output = await RecordPreviewImage.render(path, limit: size.rawValue)
+      output = await RecordPreviewImage.render(path, size: thumbnailSize)
     }
     if output == nil, size == .days || size == .band {
-      output = await readPreview(limit: size.rawValue)
+      output = await readPreview(size: thumbnailSize)
       shouldWrite = size == .band
+      if let output {
+        // Allow for rounding the aspect ratio to whole preview pixels.
+        needsLargerOriginal =
+          thumbnailSize.longEdge(width: output.width, height: output.height)
+          > RecordImageFile.previewLongEdge + 1
+      }
     }
-    if output == nil, !Task.isCancelled, let local = try? await original() {
-      output = await RecordPreviewImage.render(local, limit: size.rawValue)
+    if output == nil || needsLargerOriginal, !Task.isCancelled,
+      let local = try? await original(),
+      let rendered = await RecordPreviewImage.render(local, size: thumbnailSize)
+    {
+      output = rendered
       shouldWrite = disposable
+      needsLargerOriginal = false
     }
     guard !Task.isCancelled, loading[key]?.id == id else { return nil }
     if let output {
-      if size != .detailOriginal { remember(output, key: key) }
-      if shouldWrite, let bytes = RecordPreviewImage.jpeg(output) {
+      // An original arriving later can replace a narrow, lower-resolution preview.
+      if size != .detailOriginal, !needsLargerOriginal { remember(output, key: key) }
+      if shouldWrite, !needsLargerOriginal, let bytes = RecordImageFile.previewJPEG(output) {
         write(bytes, to: path)
       } else {
         touch(path)
       }
       return output
     }
-    if size != .days, let small = await readPreview(limit: min(size.rawValue, 512)) {
+    if size != .days,
+      let small = await readPreview(
+        size: .longEdge(min(size.rawValue, RecordImageFile.previewLongEdge)))
+    {
       return loading[key]?.id == id ? small : nil
     }
     for fallback in [Size.band, .sheet] where fallback != size {
@@ -162,7 +185,7 @@ public actor RecordThumbnailCache {
       let url = directory.appending(path: other)
       if FileManager.default.fileExists(atPath: url.path),
         let image = await RecordPreviewImage.render(
-          url, limit: min(fallback.rawValue, size.rawValue))
+          url, size: .longEdge(min(fallback.rawValue, size.rawValue)))
       {
         guard loading[key]?.id == id else { return nil }
         touch(url)

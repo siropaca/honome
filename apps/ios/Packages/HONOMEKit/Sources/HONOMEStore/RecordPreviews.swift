@@ -2,9 +2,7 @@ import CoreGraphics
 import Foundation
 import GRDB
 import HONOMEAPI
-import ImageIO
 import Synchronization
-import UniformTypeIdentifiers
 
 package struct RecordPreviewWork: Sendable {
   package let photo: RecordSyncPhoto
@@ -44,56 +42,15 @@ enum RecordPreviewImage {
     }
   }
 
-  static func render(_ file: URL, limit: Int) async -> CGImage? {
-    await decode(priority: .high) { thumbnail(file, limit: limit) }
+  static func render(_ file: URL, size: RecordImageFile.ThumbnailSize) async -> CGImage? {
+    await decode(priority: .high) { RecordImageFile(file)?.thumbnail(size) }
   }
 
   static func makePreview(_ file: URL, visible: Bool) async -> Data? {
-    await decode(priority: visible ? .high : .low) { thumbnail(file, limit: 512).flatMap(jpeg) }
-  }
-
-  static func thumbnail(_ file: URL, limit: Int) -> CGImage? {
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(
-      source, 0,
-      [
-        kCGImageSourceCreateThumbnailFromImageAlways: true,
-        kCGImageSourceCreateThumbnailWithTransform: true,
-        kCGImageSourceShouldCacheImmediately: true,
-        kCGImageSourceThumbnailMaxPixelSize: limit,
-      ] as CFDictionary)
-  }
-
-  static func jpeg(_ image: CGImage) -> Data? {
-    let bytes = NSMutableData()
-    guard
-      let destination = CGImageDestinationCreateWithData(
-        bytes, UTType.jpeg.identifier as CFString, 1, nil)
-    else { return nil }
-    CGImageDestinationAddImage(
-      destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
-    return CGImageDestinationFinalize(destination) ? bytes as Data : nil
-  }
-
-  static func isPreview(_ source: CGImageSource) -> Bool {
-    guard CGImageSourceGetType(source) == UTType.jpeg.identifier as CFString,
-      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-      let width = properties[kCGImagePropertyPixelWidth] as? Int, (1...512).contains(width),
-      let height = properties[kCGImagePropertyPixelHeight] as? Int, (1...512).contains(height),
-      let image = CGImageSourceCreateImageAtIndex(
-        source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-    else { return false }
-    return (1...512).contains(image.width) && (1...512).contains(image.height)
-  }
-
-  static func isPreview(_ file: URL) -> Bool {
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return false }
-    return isPreview(source)
-  }
-
-  static func isPreview(_ data: Data) -> Bool {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-    return isPreview(source)
+    await decode(priority: visible ? .high : .low) {
+      RecordImageFile(file)?.thumbnail(.longEdge(RecordImageFile.previewLongEdge))
+        .flatMap(RecordImageFile.previewJPEG)
+    }
   }
 }
 
@@ -164,7 +121,8 @@ extension RecordStorage {
     guard url == failedURL else { return nil }
     let date = try? url.resourceValues(forKeys: [.contentModificationDateKey])
       .contentModificationDate
-    let readable = await RecordPreviewImage.render(url, limit: 512) != nil
+    let readable =
+      await RecordPreviewImage.render(url, size: .longEdge(RecordImageFile.previewLongEdge)) != nil
     try Task.checkCancellation()
     if readable { return url }
     let current = try? url.resourceValues(forKeys: [.contentModificationDateKey])
@@ -209,7 +167,7 @@ extension RecordStorage {
   /// Publishes an API-validated preview only for the matching local record.
   package func finishSyncPreview(_ work: RecordPreviewWork, response: DownloadedRecordPhoto) throws
   {
-    guard response.previewSize == 512,
+    guard response.previewSize == RecordImageFile.previewLongEdge,
       response.epoch == work.epoch, response.photoID == work.photo.id,
       response.owner == (try access { $0.owner }), response.saveID == work.photo.saveID,
       response.bytes.count <= Self.previewByteLimit
