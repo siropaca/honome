@@ -23,15 +23,7 @@ struct RecordPlaceLine: View {
               .foregroundStyle(.inkSecondary)
           }
         } else {
-          HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.space2) {
-            MealHeading(when: nil, place: place.name, muted: place.kind.isMuted)
-            if let time {
-              Text(verbatim: time)
-                .textStyle(Tokens.Typography.caption)
-                .foregroundStyle(.inkSecondary)
-                .fixedSize()
-            }
-          }
+          MealHeading(when: nil, place: place.name, muted: place.kind.isMuted, time: time)
         }
         Spacer(minLength: 0)
         if let change {

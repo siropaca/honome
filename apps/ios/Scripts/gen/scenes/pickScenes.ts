@@ -266,6 +266,8 @@ interface PickScene {
    * one whose 品を足す was pressed.
    */
   readonly addsToMeal?: 'found' | 'asked'
+  /** When that meal began, which is earlier than the photos added to it. */
+  readonly began?: string
   /** The meal of the photos whose day is not known. */
   readonly undated?: string
   /** The dishes recorded already. */
@@ -435,10 +437,11 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   },
   'one-discard': { meals: [singleNamed], alert: 'discard' },
   'one-failed': { meals: [singleNamed], alert: 'saveFailed' },
-  now: { meals: [forNow], addsToMeal: 'found' },
+  now: { meals: [forNow], addsToMeal: 'found', began: nowMeal.dishes[0]?.time },
   'now-undated': {
     meals: [undatedForNow],
     addsToMeal: 'found',
+    began: nowMeal.dishes[0]?.time,
     undated: mealKey(undatedForNow),
   },
   late,
@@ -457,6 +460,7 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   'late-done': {
     meals: [lateJoined],
     addsToMeal: 'found',
+    began: evening.dishes.at(-1)?.time,
     outcome: { kind: 'merge', count: 1 },
   },
   'trip-unread': {
@@ -506,7 +510,11 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
   'large-meal': { meals: tripNamed, enlarged: 'pick-night-1' },
   'large-last': { meals: tripNamed, enlarged: 'pick-lunch-4' },
   'large-after': { meals: tripNamed },
-  'add-evening': { meals: [forEvening], addsToMeal: 'asked' },
+  'add-evening': {
+    meals: [forEvening],
+    addsToMeal: 'asked',
+    began: evening.dishes.at(-1)?.time,
+  },
   'add-evening-arrange': {
     meals: [forEvening],
     addsToMeal: 'asked',
@@ -515,7 +523,11 @@ export const pickScenes: Readonly<Record<string, PickScene>> = {
       chosen: forEvening.dishes.map(({ id }) => id),
     },
   },
-  'add-lunch': { meals: [forLunch], addsToMeal: 'asked' },
+  'add-lunch': {
+    meals: [forLunch],
+    addsToMeal: 'asked',
+    began: endedLunch.dishes.at(-1)?.time,
+  },
 }
 
 /** The photos of the meals as the OS lists them, the oldest first. */

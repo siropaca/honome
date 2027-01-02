@@ -133,6 +133,7 @@
     let outcome: ArrangeOutcomeFixture?
     enum AddsToMeal: String, Decodable { case found, asked }
     let addsToMeal: AddsToMeal?
+    let began: String?
     let undated: String?
     let recorded: [String]?
     /// Each dish that looks like another, with the other.
@@ -272,7 +273,7 @@
         place: .init(name: meal.place, kind: meal.placeKind),
         placeNote: scene.undated != meal.id
           ? nil : scene.addsToMeal == nil ? .pickUndated : .pickUndatedNow,
-        time: meal.time,
+        time: scene.began ?? meal.time,
         dishes: meal.dishes.map { dish in
           .init(
             print: print(dish),
