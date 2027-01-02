@@ -133,6 +133,94 @@
         }
       }
     },
+    "photoAccess" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真へのアクセスの許可"
+          }
+        }
+      }
+    },
+    "photoDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮った日時"
+          }
+        }
+      }
+    },
+    "photoID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真の ID"
+          }
+        }
+      }
+    },
+    "photoMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読めない"
+          }
+        }
+      }
+    },
+    "photoOffset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時差"
+          }
+        }
+      }
+    },
+    "photoPlace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置"
+          }
+        }
+      }
+    },
+    "photoRead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読めた"
+          }
+        }
+      }
+    },
+    "photoTrial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ写真の日時と位置"
+          }
+        }
+      }
+    },
     "reports" : {
       "extractionState" : "manual",
       "localizations" : {

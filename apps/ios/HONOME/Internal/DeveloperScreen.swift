@@ -73,6 +73,11 @@ extension View {
               Text(.recordShoot)
             }
             NavigationLink {
+              PickedPhotoTrial()
+            } label: {
+              Text(.Development.photoTrial)
+            }
+            NavigationLink {
               BuildHistoryList()
             } label: {
               Text(.Development.history)

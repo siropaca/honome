@@ -688,6 +688,18 @@ export const developmentCopy = {
   noReports: '落ちたときの記録はまだありません。',
   /** A file of the screen could not be read; the reason follows it. */
   unreadable: '読み込めませんでした。',
+  /** Opens the trial that reads the facts of picked photos. */
+  photoTrial: '選んだ写真の日時と位置',
+  /** Whether the system was ever asked for access to the photo library. */
+  photoAccess: '写真へのアクセスの許可',
+  /** The facts a picked photo may carry. */
+  photoDate: '撮った日時',
+  photoOffset: '時差',
+  photoPlace: '位置',
+  photoID: '写真の ID',
+  /** Whether the fact could be read. */
+  photoRead: '読めた',
+  photoMissing: '読めない',
   /** Ends the app on purpose, to see that the report comes. */
   crash: 'わざと落とす',
   /** Asks before ending the app. */
