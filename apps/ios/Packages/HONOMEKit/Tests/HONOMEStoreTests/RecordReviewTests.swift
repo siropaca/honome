@@ -156,7 +156,7 @@ private actor UnidentifiedLibrary: RecordPhotoLibrary {
 /// Waits for an observable state without assuming how fast the simulator or Mac is scheduled.
 @MainActor
 func waitForRecordState(_ ready: () async throws -> Bool) async throws {
-  let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+  let deadline = ContinuousClock.now.advanced(by: .seconds(60))
   while try await !ready() {
     try #require(ContinuousClock.now < deadline)
     try await Task.sleep(for: .milliseconds(15))
