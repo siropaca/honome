@@ -11,6 +11,7 @@ import {
   recordFirstCases,
   recordFirstTransferCases,
 } from '../record-first-cases.ts'
+import { writtenItemCases } from '../written-item-cases.ts'
 import { postgresTestDatabase } from './database.ts'
 
 const engine = postgresTestDatabase()
@@ -35,6 +36,7 @@ test('record first', (t) => recordFirstCases(t, db))
 test('record first transfer', (t) => recordFirstTransferCases(t, db))
 
 test('record operations', (t) => commitCases(t, db, true))
+test('written items', (t) => writtenItemCases(t, db))
 
 test('meal memo operations', (t) => mealMemoCases(t, db, true))
 

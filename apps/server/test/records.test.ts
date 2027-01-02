@@ -21,6 +21,7 @@ import {
   recordFirstCases,
   recordFirstTransferCases,
 } from './record-first-cases.ts'
+import { writtenItemCases } from './written-item-cases.ts'
 
 const engine = await startPGlite()
 after(engine.close)
@@ -50,6 +51,7 @@ test('record first', (t) => recordFirstCases(t, engine.db))
 test('record first transfer', (t) => recordFirstTransferCases(t, engine.db))
 
 test('record operations', (t) => commitCases(t, engine.db))
+test('written items', (t) => writtenItemCases(t, engine.db))
 
 test('arrange operations', (t) => arrangeCases(t, engine.db))
 test('arranged meal writes', (t) => arrangeMealWriteCases(t, engine.db))

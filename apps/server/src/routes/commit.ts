@@ -28,7 +28,9 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
       if ((await sha256Hex(wire.body)) !== wire.digest)
         failRecordOperation('content_mismatch', wire.op)
     }
-    const anchor = parsed.bodies.find((body) => body.kind === 'save')
+    const anchor = parsed.bodies.find(
+      (body) => body.kind === 'save' || body.kind === 'write',
+    )
     await snapshot(deps.db, owner, epoch)
     const probe =
       anchor?.kind === 'save'
@@ -46,7 +48,7 @@ export function addRecordCommit(app: Hono<Environment>, { deps }: Services) {
             commands,
             probe,
             new Date(deps.clock.now()),
-            { recordFirst },
+            anchor?.kind === 'save' ? { recordFirst } : undefined,
           ),
       ),
     )

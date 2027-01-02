@@ -3,6 +3,7 @@ import type { Sql } from '../deps.ts'
 import { failRecordOperation } from '../errors.ts'
 
 export type Save = Extract<RecordBody, { kind: 'save' }>
+type Write = Extract<RecordBody, { kind: 'write' }>
 export type Locate = Extract<RecordBody, { kind: 'locate' }>
 export type Place = Extract<RecordBody, { kind: 'place' }>
 export type Shop = NonNullable<Place['shop']>
@@ -63,18 +64,9 @@ async function insert(
   )
 }
 
-/** Stores one new capture and the optional decision the client had already seen. */
-export async function saveCapture(sql: Sql, body: Save) {
-  const {
-    owner,
-    item,
-    photo,
-    link,
-    membership,
-    location,
-    shownDecision,
-    shownShop,
-  } = body
+/** Stores a recorded item and the optional place the client had already seen. */
+export async function saveItem(sql: Sql, body: Save | Write) {
+  const { owner, item, membership, location, shownDecision, shownShop } = body
   await sql.query('insert into meals values ($1,$2) on conflict do nothing', [
     owner,
     membership.mealId,
@@ -88,27 +80,34 @@ export async function saveCapture(sql: Sql, body: Save) {
   )
   await insert(
     sql,
-    'photos',
-    owner,
-    photo,
-    `photoId ${captureColumns} sha256 byteCount mediaType pixelW pixelH orientation`,
-  )
-  await insert(sql, 'item_photos', owner, link, 'itemId photoId ordinal saveId')
-  await insert(
-    sql,
     'memberships',
     owner,
     membership,
     'itemId op mealId saveId action basis rule dayKey shownDecisionId choice decidedAt',
   )
-  await insert(sql, 'item_locations', owner, location, locationColumns)
+  if (location)
+    await insert(sql, 'item_locations', owner, location, locationColumns)
   if (shownDecision) {
     await storeShop(sql, owner, shownShop, body.op)
     await storeDecision(sql, owner, shownDecision, body.op)
   }
 }
 
-/** Records the single late measurement of a capture that started pending. */
+/** Stores the capture with its original photo and association. */
+export async function saveCapture(sql: Sql, body: Save) {
+  const { owner, photo, link } = body
+  await saveItem(sql, body)
+  await insert(
+    sql,
+    'photos',
+    owner,
+    photo,
+    `photoId ${captureColumns} sha256 byteCount mediaType pixelW pixelH orientation`,
+  )
+  await insert(sql, 'item_photos', owner, link, 'itemId photoId ordinal saveId')
+}
+
+/** Records the single late measurement of an item that started pending. */
 export async function saveLocation(sql: Sql, body: Locate) {
   const rows = await sql.query<{ state: string; op: string }>(
     'select state, op from item_locations where account_id=$1 and item_id=$2 and save_id=$3',

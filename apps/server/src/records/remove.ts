@@ -131,7 +131,7 @@ export async function removeCapture(
   await sql.query(
     `update record_changes set kind='purged', body=null, digest=null
     where account_id=$1 and (
-      (kind in ('save','locate','roll') and (item_id=$2 or save_id=$3))
+      (kind in ('save','write','locate','roll') and (item_id=$2 or save_id=$3))
       or (kind='edit' and item_id=$2)
       or (kind='roll' and photo_id=any($4::uuid[]))
     )`,

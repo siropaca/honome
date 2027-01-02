@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { saveRecordBody } from '@honome/api'
 import { startPGlite } from '../scripts/pglite.ts'
 import { day, hex, sha256 } from '../src/auth/tokens.ts'
 import { registerDocuments } from '../src/consent/bundles.ts'
 import { cleanup } from '../src/db/cleanup.ts'
 import { migrate, readMigrations } from '../src/db/migrate.ts'
 import type { Db, Sql } from '../src/deps.ts'
+import { saveCapture } from '../src/records/record-data.ts'
+import { capture } from './commit-cases.ts'
 import {
   count,
   crashReport,
@@ -66,15 +69,19 @@ test('migrations are repeatable and refuse a changed database ledger', async () 
   }
 })
 
-test('migrations 0008 and 0009 add an index and optional recovery metadata to an existing stream', async () => {
+test('migrations 0008 through 0010 preserve an existing stream and its camera items', async () => {
   await db.query('drop index if exists record_changes_arrange')
   await db.query(
     'alter table record_changes drop column recoverable_place_digest',
   )
   await db.query(
-    "delete from schema_migrations where version in ('0008', '0009')",
+    `alter table items drop constraint items_method_check,
+      add constraint items_method_check check (method = 'camera')`,
   )
+  await db.query("delete from schema_migrations where version >= '0008'")
   const { account } = await login(harness(db))
+  const saved = saveRecordBody.parse(capture(account.id))
+  await db.transaction((sql) => saveCapture(sql, saved))
   await db.query('insert into sync_heads(account_id,high) values($1,1)', [
     account.id,
   ])
@@ -89,6 +96,12 @@ test('migrations 0008 and 0009 add an index and optional recovery metadata to an
     )
   const before = await indexes()
   await migrate(db)
+  assert.deepEqual(
+    await db.query('select item_id, method from items where account_id=$1', [
+      account.id,
+    ]),
+    [{ item_id: saved.item.itemId, method: 'camera' }],
+  )
   assert.deepEqual(
     await db.query('select * from record_changes'),
     original.map((row) => ({

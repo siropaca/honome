@@ -19,6 +19,7 @@ import { matchesPhoto, type PhotoChecksum, photoKey } from './photo-store.ts'
 import {
   type Save,
   saveCapture,
+  saveItem,
   saveLocation,
   savePlace,
   saveRoll,
@@ -92,6 +93,7 @@ export async function commitCommands(
 ) {
   const primary =
     requests.find((command) => command.body.kind !== 'place') ?? requests[0]
+  const primaryKind = primary.body.kind
   const paired = requests.find((command) => command !== primary)
   const first = await apply(
     sql,
@@ -120,9 +122,9 @@ export async function commitCommands(
           emptyPlace:
             first.result !== 'committed'
               ? undefined
-              : primary.body.kind === 'save'
+              : primaryKind === 'save' || primaryKind === 'write'
                 ? 'keep'
-                : primary.body.kind === 'locate'
+                : primaryKind === 'locate'
                   ? 'purge'
                   : undefined,
         })
@@ -225,8 +227,6 @@ async function apply(
   options?: CommitOptions,
 ): Promise<Receipt> {
   const { owner, op } = body
-  // The contract can recognize writes before the server can persist them.
-  if (body.kind === 'write') failRecordOperation('content_mismatch', op)
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
     `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
     [owner, op],
@@ -250,12 +250,19 @@ async function apply(
       return receipt(wire, 'removed', tombstone)
   }
   if (previous) {
-    const { item_id: _itemId, ...entry } = previous
+    const { item_id: previousItemId, ...entry } = previous
     // A purged row with an arrangement's op belongs to a different request.
     if (entry.kind === 'purged' && body.kind !== 'arrange')
       return receipt(wire, 'purged', entry)
     if (entry.body !== wire.body || entry.digest !== wire.digest)
-      failRecordOperation('request_mismatch', op)
+      failRecordOperation(
+        body.kind === 'write' &&
+          entry.kind === 'write' &&
+          itemId === previousItemId
+          ? 'content_mismatch'
+          : 'request_mismatch',
+        op,
+      )
     if (body.kind === 'save') {
       if (options?.recordFirst)
         await recordFirstPhoto(sql, body, probe, now, true)
@@ -266,7 +273,7 @@ async function apply(
   }
 
   if (
-    (body.kind === 'save' || body.kind === 'locate') &&
+    (body.kind === 'save' || body.kind === 'write' || body.kind === 'locate') &&
     body.pairedPlaceId &&
     !pairedMeal
   )
@@ -278,14 +285,22 @@ async function apply(
   let emptyMeals: readonly string[] = []
   let purged = false
   switch (body.kind) {
-    case 'save': {
+    case 'save':
+    case 'write': {
       mealId = body.membership.mealId
-      photoId = body.photo.photoId
       const [existing] = await sql.query<{ save_id: string }>(
         'select save_id from items where account_id=$1 and item_id=$2',
         [owner, body.item.itemId],
       )
-      if (existing) return alreadySaved(sql, wire, body, existing.save_id)
+      if (existing) {
+        if (body.kind === 'write') failRecordOperation('content_mismatch', op)
+        return alreadySaved(sql, wire, body, existing.save_id)
+      }
+      if (body.kind === 'write') {
+        await saveItem(sql, body)
+        break
+      }
+      photoId = body.photo.photoId
       if (options?.recordFirst) await recordFirstPhoto(sql, body, probe, now)
       else if (!(await verifyCapture(sql, body, probe, now)))
         return receipt(wire, 'needPhoto', null, photoId)
@@ -308,13 +323,13 @@ async function apply(
       mealId = body.decision.mealId
       const presence = await readMealPresence(sql, owner, mealId)
       if (presence === 'empty') {
-        // Other devices hold a committed save or locate until this op arrives, even when the
+        // Other devices hold a paired operation until this op arrives, even when the
         // place has nowhere to apply.
         if (options?.emptyPlace === 'purge') {
           purged = true
           break
         }
-        // The item of this save has already moved away. Keep its place, as when the save comes
+        // The recorded item has already moved away. Keep its place, as when the recording comes
         // first, so that the order of arrival does not change the result.
         if (options?.emptyPlace !== 'keep') return receipt(wire, 'emptyMeal')
       }

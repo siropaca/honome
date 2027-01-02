@@ -202,32 +202,6 @@ export async function commitCases(t: TestContext, db: Db, concurrent = false) {
     return post(routes['records-commit'].path, { owner, epoch, operations })
   }
 
-  await t.test(
-    'written saves are refused before their persistence is enabled',
-    async () => {
-      const { photo: _photo, link: _link, ...save } = capture(owner, true)
-      assert.ok(save.pairedPlaceId)
-      const write = command({
-        ...save,
-        kind: 'write',
-        item: { ...save.item, method: 'written', clockSource: 'opened' },
-        name: { value: 'プリン' },
-      })
-      const paired = command(
-        place(owner, save.membership.mealId, save.pairedPlaceId, save.saveId),
-      )
-      const before = await head()
-      const probes = probeCalls.length
-      const refused = await expectProblem(
-        await commit(paired, write),
-        'content_mismatch',
-      )
-      assert.equal(refused.op, write.op)
-      assert.equal((await head()).high, before.high)
-      assert.equal(probeCalls.length, probes)
-    },
-  )
-
   /** Parses a successful commit response. */
   async function result(res: Response) {
     assert.equal(res.status, 200, await res.clone().text())
