@@ -369,6 +369,7 @@ final class DaysPrintCell: UICollectionViewCell {
     picture.image = nil
     status?.removeFromSuperview()
     status = nil
+    button.accessibilityValue = nil
   }
 
   func configure(
@@ -388,6 +389,9 @@ final class DaysPrintCell: UICollectionViewCell {
     action = open
     status?.removeFromSuperview()
     status = nil
+    // The button hides the drawn name from UI tests, so they read it here.
+    button.accessibilityValue =
+      dish.photo.state == .none ? dish.photo.caption ?? dish.name : nil
     if dish.photo.state == .none
       || (dish.photo.state.unavailable && image == nil && (!samePhoto || picture.image == nil))
     {

@@ -99,6 +99,21 @@ final class RecordSlipTests: XCTestCase {
     XCTAssertTrue(waitFor(timeout: 8) { done.isEnabled })
   }
 
+  /// The list looked names up in the latest meal only, so an older meal lost them.
+  func testAnEarlierMealKeepsItsNamesOnTheList() {
+    let app = launch(extra: ["-record-test-slip-earlier"])
+    let trays = app.collectionViews.matching(identifier: "days.tray")
+    XCTAssertTrue(waitFor(timeout: 8) { trays.count == 2 })
+    let slips = trays.element(boundBy: 1).buttons.matching(identifier: "days.photo")
+    XCTAssertTrue(
+      waitFor(timeout: 8) {
+        slips.allElementsBoundByIndex.map { $0.value as? String } == ["Soup", "Tea"]
+      })
+    let screen = XCTAttachment(screenshot: app.screenshot())
+    screen.lifetime = .keepAlways
+    add(screen)
+  }
+
   func testUnlinkedCameraItemStillShowsWaitingSurface() {
     let app = launch(extra: ["-record-test-slip-missing-link"])
     tap("record.meal.open", in: app)
