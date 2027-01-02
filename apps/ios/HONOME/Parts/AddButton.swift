@@ -23,7 +23,7 @@ struct AddButton: View {
 
   /// The height the OS gives the strip the ＋ sits in.
   let stripHeight: CGFloat
-  var shoot: (() -> Void)?
+  var ways: RecordWayRows?
 
   @Environment(\.self) private var environment
 
@@ -39,12 +39,13 @@ struct AddButton: View {
 
   var body: some View {
     Group {
-      if let shoot {
+      if let ways, !ways.entries.isEmpty {
         Menu {
-          MenuRow(title: .recordShoot, icon: .camera, id: "record.shoot", action: shoot)
+          ways
         } label: {
           control
         }
+        .menuOrder(.fixed)
         .buttonStyle(.plain)
       } else {
         Button {

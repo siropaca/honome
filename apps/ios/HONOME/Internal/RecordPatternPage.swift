@@ -156,8 +156,10 @@
             )
             .overlay(alignment: .bottomTrailing) {
               if pose == "menu" {
-                patternMenu(.recordShoot, icon: .camera)
-                  .padding(.trailing, 20).padding(.bottom, 116)
+                ForEach(RecordWayRows(origin: .strip, shoot: {}).entries) { row in
+                  patternMenu(row.title, icon: row.icon)
+                    .padding(.trailing, 20).padding(.bottom, 116)
+                }
               }
             }
           } else if family == "meal" {

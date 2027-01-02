@@ -1,0 +1,44 @@
+import HONOMEDesign
+import SwiftUI
+
+/// Holds the place where a print or a written name will appear.
+struct EmptyPhotoFrame: View {
+  var width = Tokens.EmptyPhotoFrame.side
+
+  var body: some View {
+    let symbolSide = (width * Tokens.EmptyPhotoFrame.symbolShare).rounded()
+    Image(.logoSymbol)
+      .resizable()
+      .renderingMode(.template)
+      .scaledToFit()
+      .frame(width: symbolSide, height: symbolSide)
+      .foregroundStyle(.rule)
+      .frame(width: width, height: width)
+      .background {
+        Corners().stroke(
+          .inkPlaceholder,
+          style: StrokeStyle(
+            lineWidth: Tokens.EmptyPhotoFrame.cornerWidth, lineCap: .round, lineJoin: .round))
+      }
+  }
+
+  private nonisolated struct Corners: Shape {
+    func path(in rect: CGRect) -> Path {
+      let bounds = rect.insetBy(
+        dx: Tokens.EmptyPhotoFrame.cornerInset, dy: Tokens.EmptyPhotoFrame.cornerInset)
+      guard bounds.width > 0, bounds.height > 0 else { return Path() }
+      let arm = (min(rect.width, rect.height) * Tokens.EmptyPhotoFrame.cornerShare).rounded()
+      return Path { path in
+        for x in [bounds.minX, bounds.maxX] {
+          for y in [bounds.minY, bounds.maxY] {
+            let dx = x == bounds.minX ? arm : -arm
+            let dy = y == bounds.minY ? arm : -arm
+            path.move(to: CGPoint(x: x + dx, y: y))
+            path.addLine(to: CGPoint(x: x, y: y))
+            path.addLine(to: CGPoint(x: x, y: y + dy))
+          }
+        }
+      }
+    }
+  }
+}

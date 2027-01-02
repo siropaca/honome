@@ -68,6 +68,8 @@ export const opacity = {
   exampleRecordMinimum: 0.08,
   /** The selected side inside a glass choice. */
   selectedOnGlass: 0.24,
+  /** A lighter selection on glass over light paper. */
+  selectedOnLightPaperGlass: 0.12,
   /** The OS's own secondary color is too faint for a small line on glass over a photo. */
   quietOnGlass: 0.75,
   /** Keeps the picture visible under the arrangement selection wash. */
@@ -76,6 +78,15 @@ export const opacity = {
   feelingPanelRule: 0.14,
   /** Keeps the camera's reflected edges darker than the captured area. */
   finderShade: 0.86,
+} as const
+
+/** The open frame and symbol shown before a print or a written name fills the space. */
+export const emptyPhotoFrame = {
+  side: 104,
+  cornerInset: 1,
+  cornerShare: 0.17,
+  cornerWidth: 1.25,
+  symbolShare: 0.4,
 } as const
 
 /** A thin handle with room above the first row of a sheet. */

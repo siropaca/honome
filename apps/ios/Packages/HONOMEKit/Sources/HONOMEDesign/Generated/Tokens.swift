@@ -77,6 +77,7 @@ public enum Tokens {
     public static let exampleRecordStep: Double = 0.11
     public static let exampleRecordMinimum: Double = 0.08
     public static let selectedOnGlass: Double = 0.24
+    public static let selectedOnLightPaperGlass: Double = 0.12
     public static let quietOnGlass: Double = 0.75
     public static let arrangeSelectedPhoto: Double = 0.32
     public static let feelingPanelRule: Double = 0.14
@@ -105,6 +106,15 @@ public enum Tokens {
     public static let slipVerticalInsetShare: CGFloat = 0.08
     public static let slipFourLinesSide: CGFloat = 100
     public static let slipBandMinimumHeight: CGFloat = 180
+  }
+
+  /// Empty photo frame geometry (surface.ts).
+  public enum EmptyPhotoFrame {
+    public static let side: CGFloat = 104
+    public static let cornerInset: CGFloat = 1
+    public static let cornerShare: CGFloat = 0.17
+    public static let cornerWidth: CGFloat = 1.25
+    public static let symbolShare: CGFloat = 0.4
   }
 
   /// Camera shutter geometry (surface.ts).

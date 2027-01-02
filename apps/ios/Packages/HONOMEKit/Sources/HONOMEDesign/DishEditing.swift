@@ -105,11 +105,11 @@ public enum DishTextEdit: Equatable {
   case split(name: String, memo: String, utf16Offset: Int)
 
   public static func nameChange(
-    name: String, memo: String, ranges: [NSRange], replacement: String, isReturn: Bool
+    name: String, memo: String, ranges: [NSRange], replacement: String, isReturn: Bool = false
   ) -> Self {
     let lines = nameLines(replacement)
     guard lines.count > 1 else { return .system }
-    if isReturn && lines == ["", ""] { return .focusMemo(utf16Offset: memo.utf16.count) }
+    if isReturn, isSingleLineBreak(replacement) { return .focusMemo(utf16Offset: memo.utf16.count) }
     let ordered = ranges.sorted { $0.location < $1.location }
     let result = NSMutableString(string: name)
     var end = result.length
@@ -129,6 +129,11 @@ public enum DishTextEdit: Equatable {
       name: result as String,
       memo: memo.isEmpty ? inserted : inserted + "\n" + memo,
       utf16Offset: inserted.utf16.count)
+  }
+
+  /// UIKit can supply a single line break as either a keyboard action or a paste.
+  public static func isSingleLineBreak(_ text: String) -> Bool {
+    text == "\r\n" || (text.utf16.count == 1 && text.rangeOfCharacter(from: .newlines) != nil)
   }
 
   private static func nameLines(_ text: String) -> [String] {

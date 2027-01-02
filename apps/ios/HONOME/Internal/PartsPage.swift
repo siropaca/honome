@@ -6,6 +6,7 @@
   /// An index and side-by-side specimens of the building blocks used by the app.
   struct PartsPage: View {
     @State private var path: [PartsRoute]
+    @State private var alertHost = UIViewController()
     private let samplePhoto: UIImage?
 
     /// Opens the index or enters a category with the index available on the back path.
@@ -88,6 +89,24 @@
             RoundGlassFace(icon: .more, ground: ground.buttonGround)
           }
           .accessibilityIdentifier("parts.round.menu." + ground.rawValue)
+        }
+        section("RecordWayRows") {
+          HStack {
+            AddButton(
+              stripHeight: Tokens.Touch.touchLeast + AddButton.inset,
+              ways: RecordWayRows(origin: .strip, shoot: {}, write: {}))
+            Menu {
+              RecordWayRows(origin: .earlierMeal, shoot: {}, write: {})
+            } label: {
+              Label {
+                Text(.mealAdd)
+              } icon: {
+                HonomeIcon(.plus, size: .row)
+              }
+            }
+            .menuOrder(.fixed)
+            .foregroundStyle(.gold)
+          }
         }
         wideExample(.filled, name: "filled", title: Copy.save, icon: .camera)
         wideExample(.quiet, name: "quiet", title: Copy.cancel)
@@ -179,6 +198,33 @@
 
     private var rows: some View {
       Group {
+        section("EmptyPhotoFrame") {
+          EmptyPhotoFrame()
+        }
+        section("DishNameField") {
+          NameSample()
+          PaperRule()
+        }
+        section("KeptWordsAlert") {
+          VStack(alignment: .leading, spacing: Tokens.Space.space2) {
+            InkTextButton(title: Text(.dishDiscardAsk)) {
+              alertHost.present(KeptWordsAlert.discard(resume: {}, discard: {}), animated: true)
+            }
+            InkTextButton(title: Text(.dishFailed)) {
+              alertHost.present(
+                KeptWordsAlert.failed(
+                  words: String(localized: .writeExample), message: .dishFailedNote, retry: {},
+                  copyFailed: {}, close: {}),
+                animated: true)
+            }
+          }
+          .background { AlertHost(controller: alertHost) }
+        }
+        comparison("RecordMealControl", stacked: true) { ground in
+          RecordMealControl(
+            title: .mealNow, count: 3, joins: true,
+            ground: ground == .photo ? .photo : .page, select: { _ in })
+        }
         comparison("PhotoPrint · PhotoOverflowCount") { _ in
           PhotoPrint(image: samplePhoto.map { Image(uiImage: $0) })
             .overlay { PhotoOverflowCount(count: 3) }
@@ -378,6 +424,35 @@
         ?? Bundle.main.url(forResource: "days-ramen", withExtension: "jpg", subdirectory: "Film")
       return url.flatMap { UIImage(contentsOfFile: $0.path) }
     }
+  }
+
+  private struct NameSample: UIViewRepresentable {
+    func makeUIView(context: Context) -> DishNameField {
+      let field = DishNameField()
+      field.configure(placeholder: .writeAsk, returnKey: .done)
+      field.isEditable = false
+      field.isSelectable = false
+      return field
+    }
+
+    func updateUIView(_ field: DishNameField, context: Context) {
+      field.updateStyle(at: context.environment.dynamicTypeSize)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: DishNameField, context: Context)
+      -> CGSize?
+    {
+      guard let width = proposal.width else { return nil }
+      return CGSize(
+        width: width, height: uiView.lineHeight(at: context.environment.dynamicTypeSize))
+    }
+  }
+
+  private struct AlertHost: UIViewControllerRepresentable {
+    let controller: UIViewController
+
+    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
   }
 
   private enum SampleGround: String, CaseIterable {

@@ -1,14 +1,21 @@
 import HONOMEDesign
 import SwiftUI
 
-/// The finder’s two choices, driven by the projected meal rather than the last button pressed.
+/// The projected meal and the choice to start a new one.
 struct RecordMealControl: View {
   let title: LocalizedStringResource
   let count: Int?
   let joins: Bool
+  var ground: GlassPanel.Ground = .photo
   let select: (Bool) -> Void
 
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.colorScheme) private var colorScheme
+
+  private var selectionOpacity: Double {
+    ground == .page && colorScheme == .light
+      ? Tokens.Opacity.selectedOnLightPaperGlass : Tokens.Opacity.selectedOnGlass
+  }
 
   var body: some View {
     if let count {
@@ -17,7 +24,7 @@ struct RecordMealControl: View {
         side(.mealFresh, selected: !joins, new: true)
       }
       .padding(Tokens.Space.space1)
-      .modifier(GlassPanel(ground: .photo))
+      .modifier(GlassPanel(ground: ground))
     } else {
       Text(.mealFresh)
         .textStyle(
@@ -25,7 +32,7 @@ struct RecordMealControl: View {
         )
         .padding(.horizontal, Tokens.Space.space4)
         .frame(minHeight: Tokens.Touch.touchLeast)
-        .modifier(GlassPanel(ground: .photo))
+        .modifier(GlassPanel(ground: ground))
     }
   }
 
@@ -54,7 +61,7 @@ struct RecordMealControl: View {
       .padding(.horizontal, Tokens.Space.space3)
       .frame(height: Tokens.Touch.touchLeast - 2 * Tokens.Space.space1)
       .background(
-        selected ? Color.ink.opacity(Tokens.Opacity.selectedOnGlass) : .clear, in: Capsule())
+        selected ? Color.ink.opacity(selectionOpacity) : .clear, in: Capsule())
     }
     .buttonStyle(PressStyle.words)
     .accessibilityIdentifier(new ? "record.meal.new" : "record.meal.join")

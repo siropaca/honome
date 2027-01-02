@@ -2,102 +2,24 @@ import HONOMEDesign
 import SwiftUI
 import UIKit
 
-final class DishCardTextView: UITextView {
-  weak var sharedUndo: UndoManager?
-  var emptyBackspace: () -> Bool = { false }
-  private(set) var pasting = false
-  let fixtureCaret = UIView()
-  private var lastSelection: NSRange?
-  private(set) var followedOffset: Int?
-  override var undoManager: UndoManager? { sharedUndo }
-
-  /// Centers the caret within the line without changing the text layout.
-  override func caretRect(for position: UITextPosition) -> CGRect {
-    let rect = super.caretRect(for: position)
-    guard let font, rect.height > font.pointSize else { return rect }
-    return rect.insetBy(dx: 0, dy: (rect.height - font.pointSize) / 2)
-  }
-
-  /// Tracks which edge of the selection the editor needs to follow.
-  func trackSelection() {
-    let ranges = selectedRanges.filter { $0.location != NSNotFound }
-    guard let first = ranges.min(by: { $0.location < $1.location }),
-      let last = ranges.max(by: { NSMaxRange($0) < NSMaxRange($1) })
-    else { return }
-    let current = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
-    defer { lastSelection = current }
-    if current.length == 0 {
-      followedOffset = current.location
-    } else if let lastSelection, current != lastSelection {
-      let movedStart = current.location != lastSelection.location
-      let movedEnd = NSMaxRange(current) != NSMaxRange(lastSelection)
-      if movedStart != movedEnd {
-        followedOffset = movedStart ? current.location : NSMaxRange(current)
-      } else if followedOffset == NSMaxRange(lastSelection),
-        lastSelection.location == NSMaxRange(current)
-      {
-        followedOffset = current.location
-      } else if followedOffset == lastSelection.location,
-        NSMaxRange(lastSelection) == current.location
-      {
-        followedOffset = NSMaxRange(current)
-      } else {
-        followedOffset = nil
-      }
-    }
-  }
-
-  /// Distinguishes a paste from a Return key press during the delegate callback.
-  override func paste(_ sender: Any?) {
-    pasting = true
-    defer { pasting = false }
-    super.paste(sender)
-  }
-
-  /// Lets Backspace in an empty memo return to the name field.
-  override func deleteBackward() {
-    guard !emptyBackspace() else { return }
-    super.deleteBackward()
-  }
-}
-
 extension DishCardController {
   /// Applies the shared field colors and connects native text input to the draft.
   func setupFields() {
+    name.configure(
+      placeholder: .dishNameAdd, returnKey: .next, freezesCaret: request.freezesMotion)
+    memo.configure(
+      placeholder: request.mealMemo == nil ? .dishMemoAdd : .daysMemoAdd,
+      freezesCaret: request.freezesMotion)
     for field in [name, memo] {
       field.sharedUndo = fieldUndo
       field.delegate = self
-      field.backgroundColor = .clear
-      field.isScrollEnabled = false
-      field.contentInsetAdjustmentBehavior = .never
-      field.textContainerInset = .zero
-      field.textContainer.lineFragmentPadding = 0
-      field.textContainer.heightTracksTextView = false
-      field.textLayoutManager?.usesFontLeading = false
-      field.allowsEditingTextAttributes = false
-      field.tintColor = request.freezesMotion ? .clear : UIColor(resource: .gold)
-      if request.freezesMotion {
-        field.fixtureCaret.backgroundColor = UIColor(resource: .gold)
-        field.fixtureCaret.isHidden = true
-        field.fixtureCaret.isUserInteractionEnabled = false
-        field.fixtureCaret.layer.zPosition = 1
-        field.addSubview(field.fixtureCaret)
-      }
-    }
-    for hint in [nameHint, memoHint] {
-      hint.textColor = UIColor(resource: .inkPlaceholder)
-      hint.isUserInteractionEnabled = false
     }
     name.text = draft.name
-    name.writingToolsBehavior = .none
-    name.returnKeyType = .next
     name.accessibilityIdentifier = "record.dish.nameInput"
-    nameHint.text = String(localized: .dishNameAdd)
     memo.text = draft.memo
     memo.allowedWritingToolsResultOptions = .plainText
     memo.accessibilityIdentifier =
       request.mealMemo == nil ? "record.dish.memoInput" : "days.memo.input"
-    memoHint.text = String(localized: request.mealMemo == nil ? .dishMemoAdd : .daysMemoAdd)
     memo.emptyBackspace = { [weak self] in
       guard let self, request.mealMemo == nil, !composing,
         let end = DishTextEdit.memoBackspace(memo: memo.text, name: name.text)
@@ -111,107 +33,57 @@ extension DishCardController {
     }
   }
 
-  /// Uses the type token at the card's selected Dynamic Type size.
-  func fieldFont(_ token: TextStyleToken) -> UIFont {
-    token.uiFont(at: appearance.textSize)
-  }
-
-  /// Resolves the token's full line height for UIKit measurement.
-  func lineHeight(_ token: TextStyleToken) -> CGFloat {
-    token.lineHeight * token.scale(at: appearance.textSize)
-  }
-
-  /// Reserves whole lines of the paper and includes an empty line at the end of the memo.
-  func fieldHeight(_ field: DishCardTextView, width: CGFloat, lineHeight: CGFloat) -> CGFloat {
-    guard let text = field.text, !text.isEmpty, let font = field.font else { return lineHeight }
-    if let layout = field.textLayoutManager {
-      if field.textContainer.size.width != width {
-        field.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-      }
-      layout.ensureLayout(for: layout.documentRange)
-      var lines = 0
-      layout.enumerateTextLayoutFragments(
-        from: nil,
-        options: text.hasSuffix("\n")
-          ? [.ensuresLayout, .ensuresExtraLineFragment] : [.ensuresLayout]
-      ) {
-        lines += $0.textLineFragments.count
-        return true
-      }
-      if lines > 0 { return CGFloat(lines) * lineHeight }
-    }
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.minimumLineHeight = lineHeight
-    paragraph.maximumLineHeight = lineHeight
-    let measured = text.hasSuffix("\n") ? text + "\u{200B}" : text
-    let bounds = (measured as NSString).boundingRect(
-      with: CGSize(width: width, height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin],
-      attributes: [.font: font, .paragraphStyle: paragraph], context: nil)
-    return max(1, (bounds.height / lineHeight).rounded()) * lineHeight
+  func memoLineHeight() -> CGFloat {
+    Tokens.Typography.body.lineHeight * Tokens.Typography.body.scale(at: appearance.textSize)
   }
 
   /// Updates type and line layout without disturbing an active composition.
   func updateFieldStyle() {
     guard !composing else { return }
-    for (field, hint, token) in [
-      (name, nameHint, Tokens.Typography.nameField), (memo, memoHint, Tokens.Typography.body),
-    ] {
-      let font = fieldFont(token)
-      // TextKit puts the fixed line height's extra space above the glyphs.
-      let leading = (lineHeight(token) - font.pointSize) / 2
-      hint.font = font
-      hint.isHidden = !field.text.isEmpty
-      guard field.font != font || field.textColor != UIColor(resource: .ink) else { continue }
-      let paragraph = NSMutableParagraphStyle()
-      paragraph.minimumLineHeight = lineHeight(token)
-      paragraph.maximumLineHeight = lineHeight(token)
-      let attributes: [NSAttributedString.Key: Any] = [
-        .font: font, .foregroundColor: UIColor(resource: .ink), .paragraphStyle: paragraph,
-        .baselineOffset: leading,
-      ]
-      let selected = field.selectedRanges
-      field.font = font
-      field.textColor = UIColor(resource: .ink)
-      field.textStorage.setAttributes(
-        attributes, range: NSRange(location: 0, length: field.textStorage.length))
-      field.typingAttributes = attributes
-      field.selectedRanges = selected
-    }
+    name.updateStyle(at: appearance.textSize)
+    memo.updateStyle(Tokens.Typography.body, lineHeight: memoLineHeight(), at: appearance.textSize)
   }
 
-  /// Routes name edits through the rules for Return, paste, and the next field.
   func textView(
     _ textView: UITextView, shouldChangeTextInRanges ranges: [NSValue], replacementText text: String
   ) -> Bool {
     if editingGroup { return true }
     guard acceptsCardInput else { return false }
     guard textView === name else { return true }
-    if composing {
-      if text == "\n" { deferredReturn = true }
-      return true
-    }
+    return name.handleReplacement(
+      text, in: ranges.map(\.rangeValue), waiting: memoComposing,
+      done: { focus(memo, at: memo.text.utf16.count) },
+      multiline: { changeName($0, in: $1) })
+  }
+
+  /// Applies the card's policy for a pasted name and memo as one edit.
+  @discardableResult
+  private func changeName(
+    _ replacement: String, in ranges: [NSRange], committedCaret: Int? = nil,
+    registersUndo: Bool = true
+  ) -> Bool {
     switch DishTextEdit.nameChange(
-      name: name.text, memo: memo.text, ranges: ranges.map(\.rangeValue), replacement: text,
-      isReturn: !name.pasting)
+      name: name.text, memo: memo.text, ranges: ranges, replacement: replacement)
     {
-    case .system: return true
-    case .focusMemo(let offset):
-      focus(memo, at: offset)
+    case .system, .focusMemo: return true
     case .replaceName(let newName, let offset):
       restoreWords(
-        name: newName, memo: memo.text, nameSelection: [NSRange(location: offset, length: 0)],
-        memoSelection: memo.selectedRanges)
-      scheduleFieldUpdate()
+        name: newName, memo: memo.text,
+        nameSelection: [NSRange(location: committedCaret ?? offset, length: 0)],
+        memoSelection: memo.selectedRanges, registersUndo: registersUndo)
+      if committedCaret == nil { scheduleFieldUpdate() }
     case .split(let newName, let newMemo, let offset):
-      applyPaste(name: newName, memo: newMemo, offset: offset)
+      applyPaste(
+        name: newName, memo: newMemo, offset: offset,
+        moveFocus: committedCaret == nil || (registersUndo && name.isFirstResponder),
+        registersUndo: registersUndo)
     }
     return false
   }
 
   /// Starts following the active field as the keyboard opens.
   func textViewDidBeginEditing(_ textView: UITextView) {
-    (textView as? DishCardTextView)?.trackSelection()
+    (textView as? PaperTextView)?.trackSelection()
     scheduleFieldUpdate()
     layoutForInput()
   }
@@ -228,15 +100,14 @@ extension DishCardController {
 
   /// Redraws the empty-field hints and queues draft persistence.
   func textViewDidChange(_ textView: UITextView) {
-    nameHint.isHidden = !name.text.isEmpty
-    memoHint.isHidden = !memo.text.isEmpty
+    (textView as? PaperTextView)?.refreshHint()
     view.setNeedsLayout()
     scheduleFieldUpdate()
   }
 
   /// Follows the active selection edge and queues the new caret position.
   func textViewDidChangeSelection(_ textView: UITextView) {
-    (textView as? DishCardTextView)?.trackSelection()
+    (textView as? PaperTextView)?.trackSelection()
     scheduleFieldUpdate()
     followCaret()
   }
@@ -315,35 +186,17 @@ extension DishCardController {
   /// Normalizes pasted or composed newlines after UIKit commits them.
   private func reconcileName(registersUndo: Bool) {
     guard !composing, !editingGroup else { return }
-    let normalized = name.text.replacingOccurrences(of: "\r\n", with: "\n")
-      .replacingOccurrences(of: "\r", with: "\n")
-    let returnWasForConversion = deferredReturn
-    deferredReturn = false
-    guard normalized.rangeOfCharacter(from: .newlines) != nil else { return }
-    let offset = min(name.selectedRange.location, normalized.dropLast().utf16.count)
-    if returnWasForConversion, normalized.hasSuffix("\n"),
-      normalized.dropLast().rangeOfCharacter(from: .newlines) == nil
-    {
+    guard let change = name.takeCommittedLineBreak() else { return }
+    switch change {
+    case .conversionReturn(let text, let caret):
       restoreWords(
-        name: String(normalized.dropLast()), memo: memo.text,
-        nameSelection: [NSRange(location: offset, length: 0)], memoSelection: memo.selectedRanges,
+        name: text, memo: memo.text,
+        nameSelection: [NSRange(location: caret, length: 0)], memoSelection: memo.selectedRanges,
         registersUndo: registersUndo)
-      return
-    }
-    switch DishTextEdit.nameChange(
-      name: name.text, memo: memo.text,
-      ranges: [NSRange(location: 0, length: name.text.utf16.count)],
-      replacement: normalized, isReturn: false)
-    {
-    case .split(let newName, let newMemo, let offset):
-      applyPaste(
-        name: newName, memo: newMemo, offset: offset,
-        moveFocus: registersUndo && name.isFirstResponder, registersUndo: registersUndo)
-    case .replaceName(let newName, _):
-      restoreWords(
-        name: newName, memo: memo.text, nameSelection: [NSRange(location: offset, length: 0)],
-        memoSelection: memo.selectedRanges, registersUndo: registersUndo)
-    case .system, .focusMemo: break
+    case .multiline(let text, let caret):
+      changeName(
+        text, in: [NSRange(location: 0, length: name.text.utf16.count)], committedCaret: caret,
+        registersUndo: registersUndo)
     }
   }
 
@@ -413,7 +266,7 @@ extension DishCardController {
   }
 
   /// Moves the first responder and caret only when the card still accepts edits.
-  func focus(_ field: DishCardTextView, at offset: Int? = nil) {
+  func focus(_ field: PaperTextView, at offset: Int? = nil) {
     guard acceptsCardInput, !composing else { return }
     guard field.becomeFirstResponder() else { return }
     field.selectedRanges = [NSRange(location: offset ?? field.text.utf16.count, length: 0)]

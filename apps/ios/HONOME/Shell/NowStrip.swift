@@ -93,8 +93,11 @@ struct NowStrip: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .overlay(alignment: .trailing) {
-        AddButton(stripHeight: strip.size.height, shoot: records?.startCamera)
-          .padding(.trailing, Self.trailing)
+        AddButton(
+          stripHeight: strip.size.height,
+          ways: records.map { RecordWayRows(origin: .strip, shoot: $0.startCamera) }
+        )
+        .padding(.trailing, Self.trailing)
       }
 
     }

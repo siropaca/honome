@@ -166,13 +166,14 @@
 | `stripAdd` / `surfaceShadow.stripAdd`                                  | 帯の高さから求める ＋ の寸法と、金の丸の影                                    |
 | `symbol.playback` / `welcomeFilmVisual`                                | 映像の再生・停止の記号と下地、文字の濃さと字間、紙面への溶け込み              |
 | `grabber.width` / `height` / `levelHeight`                             | シートのつまみとその段                                                        |
+| `emptyPhotoFrame`                                                      | 写真を待つ枠の大きさ、四隅の線とシンボルの比率                                |
 | `photoOverlay.zoomMarkDiameter`                                        | 写真の右下に置く拡大のアイコンの直径                                          |
 | `floatingControl.navBarInset` / `topInset`                             | 帯がない画面の端 / 上の安全域からの距離                                       |
 | `floatingControl.railCenter` / `railTop` / `occlusionGap`              | Duo の右端からボタンの中心 / 上のボタンの基準位置 / 予約領域との間隔          |
 | `surfaceShadow.arrangeDock` / `feelingPanel`                           | まとめる・分ける画面の下の面 / 好みを選ぶ面                                   |
 
 - `symbol.photoStatus` は大きく開いた写真の状態を知らせる記号の大きさ。小さいプリントでは `symbol.row` を使う
-- `opacity.selectedOnGlass` は切り替えの選択側の下地。`quietOnGlass` は写真の上のガラスに載せる小さな行 (日時) の文字の濃さ。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
+- `opacity.selectedOnGlass` と `opacity.selectedOnLightPaperGlass` は切り替えの選択側の下地。明るい紙面では薄いほうを使う。`quietOnGlass` は写真の上のガラスに載せる小さな行 (日時) の文字の濃さ。`arrangeSelectedPhoto` は選んだ写真の上の紙色、`feelingPanelRule` は好みの面の縁、`finderShade` はカメラが撮る範囲の外の暗さ
 - カメラのシャッターの輪と押したときの大きさは `cameraShutter`、影は `surfaceShadow.cameraShutter` に置く
 - `photoOverlay.stripPrintSeam` は帯で重なるプリント同士を見分けるための紙色の縁
 - `photoOverlay` は、写真を待つ面の透かしの比率と下限、写真のない品の枠に名前を収めるための寸法を持つ

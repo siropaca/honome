@@ -13,10 +13,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var lastReported: DishCardDraft
   let original: DishCardDraft
   let fieldUndo = UndoManager()
-  let name = DishCardTextView()
-  let memo = DishCardTextView()
-  let nameHint = UILabel()
-  let memoHint = UILabel()
+  let name = DishNameField()
+  let memo = PaperTextView()
   let paper = UIScrollView()
   let words = UIView()
   private let paperCover = UIView()
@@ -68,7 +66,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   private var brightPhoto = false
   var writingTools = false
   var editingGroup = false
-  var deferredReturn = false
   var historyDirection: DishTextEdit.History?
   var followingHistory = false
   let draftWrites = RecordDraftWriteQueue<DishCardDraft>()
@@ -90,10 +87,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       x: 0, y: paper.contentOffset.y + top, width: paper.bounds.width,
       height: max(0, paper.bounds.height - top - bottom))
   }
-  var composing: Bool {
-    name.markedTextRange != nil || memo.markedTextRange != nil || writingTools
-      || memo.isWritingToolsActive
+  var memoComposing: Bool {
+    memo.markedTextRange != nil || writingTools || memo.isWritingToolsActive
   }
+  var composing: Bool { name.markedTextRange != nil || memoComposing }
 
   /// Keeps the opening values and the original draft for comparison throughout the presentation.
   init(
@@ -147,7 +144,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       mealHeading.safeAreaRegions = []
       mount(mealHeading, in: words)
     }
-    for piece in [name, memo, nameHint, memoHint, line] { words.addSubview(piece) }
+    for piece in [name, memo, line] { words.addSubview(piece) }
     setupFields()
     mount(stamps, in: words)
     zoom.accessibilityIdentifier = "record.dish.zoom"
@@ -326,15 +323,15 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let margin = isBook ? Tokens.Space.space6 : Tokens.Layout.screenMargin
     let column = min(Tokens.Layout.controlMaxWidth, max(1, pageWidth - 2 * margin))
     let inset = (pageWidth - column) / 2
-    let nameLine = lineHeight(Tokens.Typography.nameField)
+    let nameLine = name.lineHeight(at: appearance.textSize)
     let overName = Tokens.Space.space5
-    let memoLine = lineHeight(Tokens.Typography.body)
+    let memoLine = memoLineHeight()
     let bodyScale = Tokens.Typography.body.scale(at: appearance.textSize)
     let memoLines: CGFloat =
       writing ? (size.height < 700 && bodyScale > 1.2 ? 2 : 3) : (isBook ? 3 : 2)
     let memoFloor = memoLine * memoLines
-    let nameHeight = fieldHeight(name, width: column, lineHeight: nameLine)
-    let memoHeight = max(memoFloor, fieldHeight(memo, width: column, lineHeight: memoLine))
+    let nameHeight = name.measuredHeight(width: column, lineHeight: nameLine)
+    let memoHeight = max(memoFloor, memo.measuredHeight(width: column, lineHeight: memoLine))
     let overFeeling: CGFloat = 14
     let ruleTop = Tokens.Space.space2
     let ruleBottom = Tokens.Space.space2 + Tokens.Line.hairline
@@ -356,13 +353,11 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let start = isBook ? top : visiblePhoto
     var y = start + overName
     name.frame = CGRect(x: inset, y: y, width: column, height: nameHeight)
-    nameHint.frame = CGRect(x: inset, y: y, width: column, height: nameLine)
     y += nameHeight + ruleTop
     let hairline = 1 / (view.window?.screen.scale ?? 2)
     line.frame = CGRect(x: inset, y: y, width: column, height: Tokens.Line.hairline)
     y += ruleBottom
     memo.frame = CGRect(x: inset, y: y, width: column, height: memoHeight)
-    memoHint.frame = CGRect(x: inset, y: y, width: column, height: memoLine)
     y += memoHeight
     y += overFeeling
     if memoHeight - memoFloor > memoLine * 2.5 { y += Tokens.Space.space4 }
@@ -417,14 +412,13 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     y += headingHeight + Tokens.Space.space2
     line.frame = CGRect(x: gutter, y: y, width: column, height: Tokens.Line.hairline)
     y += Tokens.Space.space2 + Tokens.Line.hairline
-    let memoLine = lineHeight(Tokens.Typography.body)
+    let memoLine = memoLineHeight()
     let height = max(1, bottom)
     let padding = (writing ? 0 : safeBottom) + Tokens.Space.space4
     let textHeight = max(
       memoLine + Tokens.Space.space3, height - y - padding,
-      fieldHeight(memo, width: column, lineHeight: memoLine))
+      memo.measuredHeight(width: column, lineHeight: memoLine))
     memo.frame = CGRect(x: gutter, y: y, width: column, height: textHeight)
-    memoHint.frame = CGRect(x: gutter, y: y, width: column, height: memoLine)
     paper.frame = CGRect(x: pageX, y: 0, width: width, height: height)
     words.frame = CGRect(x: 0, y: 0, width: width, height: y + textHeight + padding)
     paper.contentSize = words.bounds.size
@@ -434,7 +428,6 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     zoom.isHidden = true
     thumbnails.view.isHidden = true
     name.isHidden = true
-    nameHint.isHidden = true
     topShade.frame = CGRect(x: pageX, y: 0, width: width, height: topShadeDepth)
     lowerShade.frame = CGRect(x: pageX, y: height - shadeDepth, width: width, height: shadeDepth)
   }
@@ -935,84 +928,52 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let field = [name, memo].first(where: \.isFirstResponder)
     let selection = field?.selectedRanges ?? []
     let words = request.mealMemo == nil ? currentDraft().words : currentDraft().memo
-    let resources: (LocalizedStringResource, LocalizedStringResource?)
-    switch problem {
-    case .discard: resources = (.dishDiscardAsk, .dishDiscardNote)
-    case .discardFailed: resources = (.dishDiscardFailed, .dishDiscardFailedNote)
-    case .failed:
-      resources = (.dishFailed, words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote)
-    case .gone:
-      resources =
-        request.mealMemo != nil
-        ? (.daysMemoGone, words.isEmpty ? nil : .daysMemoGoneNote)
-        : (.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
-    case .tooLong: resources = (.dishTextTooLong, nil)
-    case .busy: resources = (.dishEditingElsewhere, nil)
-    case .draftUnreadable: resources = (.dishDraftUnreadable, nil)
-    }
-    let alert = UIAlertController(
-      title: String(localized: resources.0), message: resources.1.map { String(localized: $0) },
-      preferredStyle: .alert)
-    /// Attaches a native alert action and waits for dismissal before running its follow-up.
-    func action(
-      _ label: LocalizedStringResource, _ style: UIAlertAction.Style = .default,
-      preferred: Bool = false, _ run: @escaping () -> Void
-    ) {
-      let button = UIAlertAction(title: String(localized: label), style: style) { [weak alert] _ in
-        // UIKit dismisses the alert on selection. Run follow-up presentations after that transition.
-        if let transition = alert?.transitionCoordinator,
-          transition.animate(alongsideTransition: nil, completion: { _ in run() })
-        {
-          return
-        }
-        Task { @MainActor in run() }
-      }
-      alert.addAction(button)
-      if preferred { alert.preferredAction = button }
-    }
     let resume = { [weak field] in
       if let field, !field.isFirstResponder { field.becomeFirstResponder() }
       if field?.markedTextRange == nil { field?.selectedRanges = selection }
     }
     let discard: () -> Void = { [weak self] in self?.discardDraft() }
+    let copyFailed: () -> Void = { [weak self] in self?.showProblem(problem) }
+    let alert: UIAlertController
     switch problem {
     case .discard:
-      action(.dishDiscardNo, .cancel, resume)
-      action(.dishDiscardYes, .destructive, discard)
+      alert = KeptWordsAlert.discard(resume: resume, discard: discard)
     case .failed:
-      action(.dishFailedAgain, preferred: true) { [weak self] in self?.done() }
-      if !words.isEmpty {
-        action(.dishFailedCopy) { [weak self] in
-          if RecordDraftClipboard.copy(words) { discard() } else { self?.showProblem(problem) }
-        }
-      }
-      action(.dishFailedClose, .destructive, discard)
+      alert = KeptWordsAlert.failed(
+        words: words, message: words.isEmpty ? .dishFailedNoteFeeling : .dishFailedNote,
+        retry: { [weak self] in self?.done() }, copyFailed: copyFailed, close: discard)
     case .discardFailed:
-      action(.dishDiscardFailedClose) { [weak self] in self?.close(keepsDraft: true) }
-      action(.dishDiscardNo, .cancel, resume)
+      alert = KeptWordsAlert.make(.dishDiscardFailed, .dishDiscardFailedNote)
+      KeptWordsAlert.addAction(to: alert, .dishDiscardFailedClose) { [weak self] in
+        self?.close(keepsDraft: true)
+      }
+      KeptWordsAlert.addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
     case .busy, .draftUnreadable:
-      action(.mealOk, .cancel, resume)
+      alert = KeptWordsAlert.make(problem == .busy ? .dishEditingElsewhere : .dishDraftUnreadable)
+      KeptWordsAlert.addAction(to: alert, .mealOk, style: .cancel, resume)
     case .gone:
       if request.mealMemo != nil {
         guard request.itemGone else { return }
+        alert = KeptWordsAlert.make(.daysMemoGone, words.isEmpty ? nil : .daysMemoGoneNote)
         mealGoneAlert = alert
+      } else {
+        alert = KeptWordsAlert.make(.dishGone, words.isEmpty ? .dishGoneNoteFeeling : .dishGoneNote)
       }
       let closeGone: () -> Void = { [weak self] in
         guard let self, request.mealMemo == nil || request.itemGone else { return }
         discard()
       }
-      action(.dishGoneClose, .cancel, closeGone)
+      KeptWordsAlert.addAction(to: alert, .dishGoneClose, style: .cancel, closeGone)
       if !words.isEmpty {
-        action(.dishGoneCopy, preferred: true) { [weak self] in
-          if RecordDraftClipboard.copy(words) { closeGone() } else { self?.showProblem(problem) }
-        }
+        KeptWordsAlert.addCopy(
+          to: alert, .dishGoneCopy, words: words, preferred: true, failed: copyFailed,
+          copied: closeGone)
       }
     case .tooLong:
-      action(.dishDiscardNo, .cancel, resume)
-      action(.dishCopyAll, preferred: true) {
-        _ = RecordDraftClipboard.copy(words)
-        resume()
-      }
+      alert = KeptWordsAlert.make(.dishTextTooLong)
+      KeptWordsAlert.addAction(to: alert, .dishDiscardNo, style: .cancel, resume)
+      KeptWordsAlert.addCopy(
+        to: alert, .dishCopyAll, words: words, preferred: true, failed: resume, copied: resume)
     }
     present(alert, animated: !request.staticFixture)
   }
