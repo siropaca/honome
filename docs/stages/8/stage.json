@@ -129,8 +129,8 @@
     "status": "ok",
     "ok": "2027-01-02",
     "checked": "2027-01-02",
-    "checkedCommit": "4e3b305",
-    "commit": "4e3b305",
+    "checkedCommit": "48630ac",
+    "commit": "48630ac",
     "groups": [
       {
         "title": "今日の1枚を記録する",
@@ -1585,7 +1585,7 @@
     "requests": []
   },
   "tech": {
-    "status": "doing",
+    "status": "review",
     "ok": "",
     "asks": [],
     "requests": []
