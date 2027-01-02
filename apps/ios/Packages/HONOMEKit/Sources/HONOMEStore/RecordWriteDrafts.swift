@@ -397,6 +397,10 @@ extension RecordStore {
     _ db: Database, payload: RecordWriteDraftPayload?, revision: Int64, updatedAt: Int64
   ) throws {
     let bytes = try payload.map { try JSONEncoder().encode(StoredWriteDraft(payload: $0)) }
+    try setWriteDraft(db, bytes: bytes, revision: revision, updatedAt: updatedAt)
+  }
+
+  func setWriteDraft(_ db: Database, bytes: Data?, revision: Int64, updatedAt: Int64?) throws {
     try db.execute(
       sql: """
         INSERT INTO write_drafts (account_id, revision, updated_at, payload) VALUES (?, ?, ?, ?)

@@ -144,7 +144,7 @@ extension RecordStorage {
           db, sql: "SELECT item_id FROM removed_items WHERE account_id = ?",
           arguments: [store.owner])
         for item in tombstones {
-          try store.suppressRemovedEdits(db, item: item)
+          try store.suppressRemovedText(db, item: item)
         }
         let removals = try store.applySyncInbox(db, retryUnreadable: true)
         if version < 4 {
@@ -168,7 +168,7 @@ extension RecordStorage {
 }
 
 let syncMaxNumber = 9_007_199_254_740_991
-let syncDecoderVersion = 4
+let syncDecoderVersion = 5
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
 func syncID(_ key: String, version: Int = 7) -> Bool {
@@ -352,7 +352,7 @@ extension RecordStore {
     _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals,
     batch: ArrangementProjectionBatch
   ) throws -> String? {
-    if entry.kind == "edit",
+    if ["edit", "write"].contains(entry.kind),
       let item = try String.fetchOne(
         db, sql: "SELECT item_id FROM inbox WHERE account_id = ? AND seq = ?",
         arguments: [owner, entry.seq]),
@@ -380,7 +380,7 @@ extension RecordStore {
       let checksLocalBody: Bool
       switch body {
       case .edit(let edit): checksLocalBody = try !isSyncRemoved(db, item: edit.itemId)
-      case .mealMemo: checksLocalBody = true
+      case .mealMemo, .write: checksLocalBody = true
       default: checksLocalBody = false
       }
       if checksLocalBody,
@@ -438,7 +438,11 @@ extension RecordStore {
       return try awaitsSyncRemovalReceipt(db, item: remove.itemId)
     }
     if case .voidRemove = body { return false }
-    if case .save(let save) = body, try isSyncRemoved(db, item: save.item.itemId) { return false }
+    if Self.itemCreationKinds.contains(entry.kind), let item = body.directItem,
+      try isSyncRemoved(db, item: item)
+    {
+      return false
+    }
     if try Bool.fetchOne(
       db,
       sql: """

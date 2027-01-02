@@ -32,7 +32,7 @@ extension RecordStore {
   private static let syncItemCandidatesSQL = """
     SELECT x.item_id, b.enqueued_at AS at
     FROM pending_sync_outbox b CROSS JOIN outbox_items x USING (account_id, op)
-    WHERE b.kind IN ('save', 'locate', 'place', 'roll', 'edit', 'mealMemo', 'arrange')
+    WHERE b.kind IN (\(itemCreationKindsSQL), 'locate', 'place', 'roll', 'edit', 'mealMemo', 'arrange')
       AND NOT (b.kind = 'mealMemo' AND b.last_code IS 'emptyMeal')
     UNION ALL
     SELECT p.item_id, max(l.last_use, i.saved_at)

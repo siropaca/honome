@@ -94,7 +94,8 @@ extension RecordStore {
         }
         switch sent {
         case .save(let value):
-          try releaseSyncMealWork(db, save: value, atMs: atMs)
+          try releaseSyncMealWork(
+            db, item: value.item.itemId, savedMeal: value.membership.mealId, atMs: atMs)
         case .arrange(let operation, _):
           try releaseSyncMealWork(db, arrangement: operation, atMs: atMs)
         default:
@@ -227,15 +228,14 @@ extension RecordStore {
   }
 
   /// A late save can establish both the original meal and the meal that displays the dish.
-  func releaseSyncMealWork(_ db: Database, save: SaveRecordBody, atMs: Int64) throws {
-    let savedMeal = save.membership.mealId
+  func releaseSyncMealWork(_ db: Database, item: String, savedMeal: String, atMs: Int64) throws {
     let shownMeal = try String.fetchOne(
       db,
       sql: """
         SELECT lead.meal_id FROM arranged_items a
         JOIN record_memberships lead ON lead.account_id = a.account_id AND lead.item_id = a.lead_id
         WHERE a.account_id = ? AND a.item_id = ?
-        """, arguments: [owner, save.item.itemId])
+        """, arguments: [owner, item])
     for meal in Set([savedMeal, shownMeal ?? savedMeal]) {
       try relinkMealMemoOutbox(db, meal: meal)
       try releaseSyncMealPlaces(db, meal: meal, atMs: atMs)

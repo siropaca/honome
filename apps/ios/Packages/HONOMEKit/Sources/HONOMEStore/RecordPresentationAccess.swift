@@ -86,7 +86,7 @@ extension RecordStorage {
     }
   #endif
 
-  /// Watches new local operations. The app reports a camera save and its paired place together.
+  /// Watches new local operations. The app reports a new item and its paired place together.
   public func observeQueuedRecordOperations(excludingCameraSaves: Bool = false) throws
     -> AsyncValueObservation<Set<String>>
   {
@@ -98,12 +98,19 @@ extension RecordStorage {
             db,
             sql: """
               SELECT operation.op FROM outbox AS operation WHERE operation.account_id = ?
-              AND (NOT ? OR (operation.kind <> 'save' AND NOT (
-                operation.kind = 'place' AND EXISTS (
-                  SELECT 1 FROM place_decisions AS place
-                  WHERE place.account_id = operation.account_id
-                    AND place.decision_id = operation.op
-                    AND place.save_id IS NOT NULL AND place.surface IN ('camera', 'preview')
+              AND (NOT ? OR (operation.kind NOT IN (\(RecordStore.itemCreationKindsSQL)) AND NOT (
+                operation.kind = 'place' AND (
+                  EXISTS (
+                    SELECT 1 FROM outbox AS creation
+                    WHERE creation.account_id = operation.account_id
+                      AND creation.paired_place_id = operation.op
+                      AND creation.kind IN (\(RecordStore.itemCreationKindsSQL))
+                  ) OR EXISTS (
+                    SELECT 1 FROM place_decisions AS place
+                    WHERE place.account_id = operation.account_id
+                      AND place.decision_id = operation.op
+                      AND place.save_id IS NOT NULL AND place.surface IN ('camera', 'preview')
+                  )
                 )
               )))
               """, arguments: [store.owner, excludingCameraSaves]))

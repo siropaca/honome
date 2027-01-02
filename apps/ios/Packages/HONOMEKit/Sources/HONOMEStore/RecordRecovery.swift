@@ -51,8 +51,9 @@ extension RecordStore {
       if try !recoveryRemovals(in: batch).isEmpty { return true }
       guard let archive = try archivedDatabase(batch) else { return false }
       return try !archivedQueue(archive).isEmpty
-        || hasArchivedEditDrafts(archive, table: "edit_drafts")
-        || hasArchivedEditDrafts(archive, table: "meal_memo_drafts")
+        || hasArchivedDrafts(archive, table: "edit_drafts")
+        || hasArchivedDrafts(archive, table: "meal_memo_drafts")
+        || hasArchivedDrafts(archive, table: "write_drafts")
     }
   }
 
@@ -183,6 +184,7 @@ extension RecordStore {
       if let archive {
         try restoreEditDrafts(archive, table: "edit_drafts")
         try restoreEditDrafts(archive, table: "meal_memo_drafts")
+        try restoreWriteDraft(archive)
       }
       if damaged.isEmpty, queueDone {
         try DurableRecordFiles.replace(Data(), at: completionMarker(in: batch.tree))
@@ -526,7 +528,7 @@ private enum ArchivedProjectionError: Error { case unreadable }
 
 extension RecordStore {
   /// Discovers draft-only archives without opening payload pages.
-  private func hasArchivedEditDrafts(_ archive: DatabaseQueue, table: String) throws -> Bool {
+  private func hasArchivedDrafts(_ archive: DatabaseQueue, table: String) throws -> Bool {
     try recoverableRead(archive) { db in
       guard try db.tableExists(table) else { return false }
       return try Bool.fetchOne(
@@ -536,7 +538,7 @@ extension RecordStore {
   }
 
   /// Finds row IDs separately so a damaged payload cannot hide the following draft.
-  private func restoreEditDrafts(_ archive: DatabaseQueue, table: String) throws {
+  private func archivedDraftRows(_ archive: DatabaseQueue, table: String) throws -> [Row] {
     var rowIDs: Set<Int64> = []
     func collectRowIDs(_ db: Database, sql: String) throws {
       let rows = try Int64.fetchCursor(db, sql: sql, arguments: [owner])
@@ -556,7 +558,7 @@ extension RecordStore {
         try collectRowIDs(db, sql: "SELECT rowid FROM \(table) NOT INDEXED WHERE account_id = ?")
       }
     }
-    let drafts = try rowIDs.sorted().compactMap { rowID in
+    return try rowIDs.sorted().compactMap { rowID in
       try recoverableRead(archive) { db in
         try Row.fetchOne(
           db,
@@ -566,6 +568,10 @@ extension RecordStore {
             """, arguments: [rowID, owner])
       } ?? nil
     }
+  }
+
+  private func restoreEditDrafts(_ archive: DatabaseQueue, table: String) throws {
+    let drafts = try archivedDraftRows(archive, table: table)
     guard !drafts.isEmpty else { return }
     try authenticatedWrite { db, _ in
       for draft in drafts {
@@ -582,6 +588,65 @@ extension RecordStore {
     }
   }
 
+  private func restoreWriteDraft(_ archive: DatabaseQueue) throws {
+    guard let row = try archivedDraftRows(archive, table: "write_drafts").first else { return }
+    do {
+      let revision: Int64 = try row.decode(forColumn: "revision")
+      let updatedAt: Int64? = try row.decode(forColumn: "updated_at")
+      let payload: Data? = try row.decode(forColumn: "payload")
+      guard (1..<Int64.max).contains(revision), payload == nil || updatedAt != nil else { return }
+      let draft = try? StoredWriteDraft.read(row)
+      let shops: [Row] =
+        try recoverableRead(archive) { source in
+          try Set(draft?.payload.shopReferences ?? []).flatMap { shop in
+            try recoverableRead {
+              try Row.fetchAll(
+                source, sql: "SELECT * FROM shops WHERE account_id = ? AND shop_id = ?",
+                arguments: [owner, shop])
+            } ?? []
+          }
+        } ?? []
+      let measurement = draft?.payload.measurementItemID
+      let fixes: [Row]
+      if let measurement {
+        fixes =
+          try recoverableRead(archive) { source in
+            try Row.fetchAll(
+              source, sql: "SELECT * FROM pending_fixes WHERE account_id = ? AND item_id = ?",
+              arguments: [owner, measurement.recordKey])
+          } ?? []
+      } else {
+        fixes = []
+      }
+      try authenticatedWrite { db, _ in
+        let current = try writeDraftRow(db)
+        let currentTime: Int64? = current?["updated_at"]
+        let currentRevision: Int64 = current?["revision"] ?? 0
+        guard
+          current == nil
+            || (updatedAt ?? .min, revision) > (currentTime ?? .min, currentRevision)
+        else { return }
+        for shop in shops { try importRow(shop, table: "shops", in: db) }
+        let nextRevision = try nextDraftCounter(max(revision, currentRevision))
+        if let draft, measurement != nil {
+          // The archived item identity can already be in use on the original phone.
+          let item = try UUID.recordID(atMs: recordMilliseconds(.now))
+          var rekeyed = draft.payload
+          rekeyed.measurementItemID = item
+          try setWriteDraft(
+            db, payload: rekeyed, revision: nextRevision, updatedAt: draft.updatedAt)
+          for fix in fixes {
+            try importRow(fix, table: "pending_fixes", in: db, replacingItem: item.recordKey)
+          }
+          return
+        }
+        try setWriteDraft(db, bytes: payload, revision: nextRevision, updatedAt: updatedAt)
+      }
+    } catch is RowDecodingError {
+      // Preserve an unreadable envelope in the archive.
+    }
+  }
+
   /// Reads queued commands still available in the isolated database.
   private func archivedQueue(_ archive: DatabaseQueue) throws -> [Row] {
     try recoverableRead(archive) { db in
@@ -590,7 +655,8 @@ extension RecordStore {
         db,
         sql: """
           SELECT * FROM outbox WHERE account_id = ?
-          ORDER BY CASE WHEN kind IN ('edit', 'mealMemo') THEN 1 ELSE 0 END,
+          ORDER BY CASE WHEN kind IN (\(Self.itemCreationKindsSQL)) THEN 0
+            WHEN kind IN ('edit', 'mealMemo') THEN 2 ELSE 1 END,
             coalesce(replay_order, accepted_seq) IS NULL, coalesce(replay_order, accepted_seq), enqueued_at, op
           """,
         arguments: [owner])
@@ -619,11 +685,11 @@ extension RecordStore {
       if applied { continue }
       let pair: Row?
       if let other = body["pairedPlaceId"] as? String {
-        guard let candidate = byOperation[other] else {
+        pair = byOperation[other]
+        if pair == nil, kind != "write" {
           complete = false
           continue
         }
-        pair = candidate
       } else {
         pair = nil
       }
@@ -635,6 +701,8 @@ extension RecordStore {
         }
         if !restored { complete = false }
       } catch is ArchivedProjectionError {
+        complete = false
+      } catch RecordSyncError.invalidBody {
         complete = false
       } catch let error as DatabaseError
         where error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY
@@ -656,12 +724,12 @@ extension RecordStore {
       return true
     }
     let kind: String = row["kind"]
-    if ["edit", "mealMemo"].contains(kind) {
+    if ["edit", "mealMemo", "write"].contains(kind) {
       return try Bool.fetchOne(
         db,
         sql: """
           SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ?
-            AND ((kind = ? AND raw = ?) OR (? = 'mealMemo' AND kind = 'purged'))
+            AND ((kind = ? AND raw = ?) OR (? IN ('mealMemo', 'write') AND kind = 'purged'))
             AND applied = 1)
           """, arguments: [owner, op, kind, row["body"] as Data, kind]) == true
     }
@@ -704,6 +772,7 @@ extension RecordStore {
       return true
     }
     var projected: [(table: String, rows: [Row])] = []
+    var written: (WriteRecordBody, name: String)?
     switch row["kind"] as String {
     case "edit":
       let raw: Data = row["body"]
@@ -731,6 +800,46 @@ extension RecordStore {
         sql: """
           SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ? AND save_id = ?)
           """, arguments: [owner, op]) == true
+    case "write":
+      let raw: Data = row["body"]
+      guard let decoded = try? SyncRecordBody(kind: "write", op: op, body: raw, owner: owner),
+        case .write(let value, let name) = decoded,
+        targets.contains(where: { $0["item_id"] as String == value.item.itemId })
+      else { return false }
+      if try isSyncRemoved(db, item: value.item.itemId) { return true }
+      if try Bool.fetchOne(
+        db,
+        sql: "SELECT EXISTS (SELECT 1 FROM inbox WHERE account_id = ? AND op = ? AND raw IS NOT ?)",
+        arguments: [owner, op, raw]) == true
+      {
+        return false
+      }
+      let meal = value.membership.mealId
+      if let pair {
+        let pairRaw: Data = pair["body"]
+        guard let pairID = value.pairedPlaceId,
+          let decoded = try? SyncRecordBody(kind: "place", op: pairID, body: pairRaw, owner: owner),
+          case .place(let place) = decoded, place.saveId == value.saveId,
+          place.decision.mealId == meal,
+          let pairBody = try command(pair),
+          let placeRows = try placeRows(pair, body: pairBody, from: source, to: db, addingTo: meal)
+        else { return false }
+        projected += placeRows
+      } else if value.pairedPlaceId != nil {
+        do {
+          try requirePairedSyncDecision(
+            db, pair: value.pairedPlaceId, save: value.saveId, meal: meal)
+        } catch RecordSyncError.missingDependency { return false }
+      }
+      if value.location?.state == .pending {
+        projected.append(
+          (
+            "pending_fixes",
+            try archivedRows(
+              source, table: "pending_fixes", key: "item_id", value: value.item.itemId)
+          ))
+      }
+      written = (value, name: name)
     case "place":
       guard pair == nil, let place = try placeRows(row, body: body, from: source, to: db)
       else { return false }
@@ -780,6 +889,9 @@ extension RecordStore {
       group.append(pair)
       allTargets += pairedTargets
     }
+    if let (value, name) = written {
+      try receiveSyncWrite(db, value, name: name, atMs: row["enqueued_at"])
+    }
     for (table, rows) in projected + [("outbox", group), ("outbox_items", allTargets)] {
       for row in rows { try importRow(row, table: table, in: db) }
     }
@@ -788,14 +900,15 @@ extension RecordStore {
 
   /// Reads the place decision and shop only when a current live membership can use them.
   private func placeRows(
-    _ row: Row, body: [String: Any], from source: Database, to db: Database
+    _ row: Row, body: [String: Any], from source: Database, to db: Database,
+    addingTo savedMeal: String? = nil
   ) throws -> [(String, [Row])]? {
     let op: String = row["op"]
     guard let payload = body["decision"] as? [String: Any], payload["decisionId"] as? String == op,
       let meal = payload["mealId"] as? String
     else { return nil }
     if body["saveId"] is String {
-      guard try !liveItemKeys(db, meal: meal).isEmpty else { return nil }
+      guard try savedMeal == meal || !liveItemKeys(db, meal: meal).isEmpty else { return nil }
     } else {
       var links = try arrangementMealLinks(db)
       guard try hasDisplayedMealItems(db, meal: links.target(meal)) else { return nil }
@@ -969,9 +1082,12 @@ extension RecordStore {
   }
 
   /// Recreates the old outgoing order without trusting sequence numbers as current receipts.
-  private func importRow(_ row: Row, table: String, in db: Database) throws {
+  private func importRow(
+    _ row: Row, table: String, in db: Database, replacingItem: String? = nil
+  ) throws {
     var fields = Dictionary(uniqueKeysWithValues: zip(row.columnNames, row.databaseValues))
     guard fields["account_id"] == owner.databaseValue else { throw RecordStoreError.wrongSession }
+    if let replacingItem { fields["item_id"] = replacingItem.databaseValue }
     if table == "outbox" {
       // SQLite derives these fields again from the exact queued body.
       fields.removeValue(forKey: "paired_place_id")

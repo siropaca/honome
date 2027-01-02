@@ -18,6 +18,15 @@ extension RecordStore {
         db, pair: value.pairedPlaceId, save: value.saveId,
         meal: value.membership.mealId)
       try receiveSyncSave(db, value, atMs: atMs, batch: batch)
+    case .write(let value, let name):
+      guard try !isSyncRemoved(db, item: value.item.itemId) else {
+        try purgeRemovedInbox(db, item: value.item.itemId, photos: [])
+        return
+      }
+      try requirePairedSyncDecision(
+        db, pair: value.pairedPlaceId, save: value.saveId,
+        meal: value.membership.mealId)
+      try receiveSyncWrite(db, value, name: name, atMs: atMs, batch: batch)
     case .edit(let value):
       if try isSyncRemoved(db, item: value.itemId) {
         try purgeRemovedInbox(db, item: value.itemId, photos: [])
@@ -77,7 +86,7 @@ extension RecordStore {
   }
 
   /// Defers a primary operation until its paired choice is in the same local transaction.
-  private func requirePairedSyncDecision(
+  func requirePairedSyncDecision(
     _ db: Database, pair: String?, save: String, meal: String
   ) throws {
     guard let pair else { return }
@@ -147,7 +156,7 @@ extension RecordStore {
       try preserveShownPlace(db, accepted: value)
       try insertSave(db, body: value, batch: batch)
     }
-    try releaseSyncMealWork(db, save: value, atMs: atMs)
+    try releaseSyncMealWork(db, item: item, savedMeal: value.membership.mealId, atMs: atMs)
     try db.execute(
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
@@ -159,6 +168,43 @@ extension RecordStore {
         owner, photo.photoId, recordMilliseconds(value.item.at),
       ])
     try protectSyncOriginal(db, photo: photo.photoId)
+  }
+
+  func receiveSyncWrite(
+    _ db: Database, _ value: WriteRecordBody, name: String, atMs: Int64,
+    batch: ArrangementProjectionBatch? = nil
+  ) throws {
+    let item = value.item.itemId
+    let meal = value.membership.mealId
+    let prior = try Row.fetchOne(
+      db,
+      sql: """
+        SELECT i.save_id, i.method, m.meal_id, e.value AS name
+        FROM items i LEFT JOIN memberships m USING (account_id, item_id, save_id)
+        LEFT JOIN item_edits e ON e.account_id = i.account_id AND e.item_id = i.item_id
+          AND e.op = i.save_id AND e.field = 'name'
+        WHERE i.account_id = ? AND i.item_id = ?
+        """, arguments: [owner, item])
+    if let prior {
+      guard prior["save_id"] as String == value.saveId,
+        prior["method"] as String == value.item.method,
+        prior["meal_id"] as String? == meal, let priorName: String = prior["name"],
+        priorName.utf8.elementsEqual(name.utf8)
+      else { throw RecordSyncError.invalidBody }
+    } else {
+      try ensureSavedMeal(db, meal: meal)
+      try insertSavedItem(db, value.item)
+      try insertSavedMembership(db, value.membership)
+      if let location = value.location { try insertLocation(db, recordWireCopy(location)) }
+      try insertItemEditField(
+        db, op: value.saveId, item: item, field: "name", value: name,
+        changedAt: recordMilliseconds(value.changedAt))
+      try preserveShownPlace(
+        db, decision: try value.shownDecision.map { try recordWireCopy($0) },
+        shop: try value.shownShop.map { try recordWireCopy($0) })
+      try refreshArrangements(db, items: [item], batch: batch)
+    }
+    try releaseSyncMealWork(db, item: item, savedMeal: meal, atMs: atMs)
   }
 
   /// A save entry proves the record exists. Only a verified original can release this local copy.

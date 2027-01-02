@@ -6,7 +6,12 @@ import HONOMEDomain
 enum SyncRecordBody {
   enum ReadError: Error { case unknownKind, invalid }
 
+  private static let knownKinds = RecordStore.itemCreationKinds.union([
+    "edit", "mealMemo", "arrange", "place", "locate", "roll", "remove", "voidRemove",
+  ])
+
   case save(SaveRecordBody)
+  case write(WriteRecordBody, name: String)
   case edit(EditRecordBody)
   case mealMemo(MealMemoRecordBody)
   case arrange(ArrangementOperation, raw: Data)
@@ -18,12 +23,7 @@ enum SyncRecordBody {
 
   /// Verifies the body binding and keeps unknown fields in the separately stored original.
   init(kind: String, op: String, body: Data, owner: String) throws {
-    guard
-      ["save", "edit", "mealMemo", "arrange", "place", "locate", "roll", "remove", "voidRemove"]
-        .contains(kind)
-    else {
-      throw ReadError.unknownKind
-    }
+    guard Self.knownKinds.contains(kind) else { throw ReadError.unknownKind }
     guard body.count <= RecordLimits.operationBytes, let bytes = String(data: body, encoding: .utf8)
     else { throw ReadError.invalid }
     var shape = SyncJSONShape(bytes)
@@ -38,6 +38,22 @@ enum SyncRecordBody {
       let value = try decoder.decode(SaveRecordBody.self, from: body)
       try Self.validate(value)
       self = .save(value)
+    case "write":
+      guard let name = try decoder.decode(WriteNameShape.self, from: body).name?.value else {
+        throw ReadError.unknownKind
+      }
+      try Self.validateName(name)
+      let value = try decoder.decode(WriteRecordBody.self, from: body)
+      let chosen = value.membership.basis == .chosen
+      guard chosen == (value.location == nil), value.item.clockSource != .meal || chosen else {
+        throw ReadError.invalid
+      }
+      try Self.validateCreation(
+        op: value.op, save: value.saveId, pair: value.pairedPlaceId, item: value.item,
+        member: value.membership, location: try value.location.map { try recordWireCopy($0) },
+        shown: try value.shownDecision.map { try recordWireCopy($0) },
+        shop: try value.shownShop.map { try recordWireCopy($0) })
+      self = .write(value, name: name)
     case "edit":
       let value = try decoder.decode(EditRecordBody.self, from: body)
       guard syncID(value.itemId), syncID(value.installId, version: 4),
@@ -51,11 +67,7 @@ enum SyncRecordBody {
             && Self.safeDate($0.answeredAt)
         }) != false
       else { throw ReadError.invalid }
-      if let name = value.name?.value {
-        guard let normalized = try normalizeItemName(name, unnamedLabel: recordUnnamedLabel),
-          name.utf8.elementsEqual(normalized.utf8)
-        else { throw ReadError.invalid }
-      }
+      if let name = value.name?.value { try Self.validateName(name) }
       if let memo = value.memo?.value {
         guard let normalized = try normalizeItemMemo(memo),
           memo.utf8.elementsEqual(normalized.utf8)
@@ -119,6 +131,17 @@ enum SyncRecordBody {
     }
   }
 
+  private struct WriteNameShape: Decodable {
+    struct Name: Decodable { let value: String? }
+    let name: Name?
+  }
+
+  private static func validateName(_ name: String) throws {
+    guard let normalized = try normalizeItemName(name, unnamedLabel: recordUnnamedLabel),
+      name.utf8.elementsEqual(normalized.utf8)
+    else { throw ReadError.invalid }
+  }
+
   private struct EditTimes: Decodable {
     struct Feeling: Decodable { let answeredAt: String }
     let feeling: Feeling?
@@ -158,36 +181,47 @@ enum SyncRecordBody {
 
   /// Makes all save components name the same item, photo, meal and operation.
   private static func validate(_ value: SaveRecordBody) throws {
-    let item = value.item
     let photo = value.photo
-    let member = value.membership
-    guard [item.itemId, photo.photoId, member.mealId].allSatisfy({ syncID($0) }),
-      [value.pairedPlaceId, member.shownDecisionId].compactMap({ $0 }).allSatisfy({ syncID($0) }),
-      syncID(item.installId, version: 4), (1...syncMaxNumber).contains(item.build),
-      !item.appVersion.isEmpty,
-      [item.at, item.savedAt, photo.at, member.decidedAt].allSatisfy(safeDate),
-      value.op == value.saveId,
-      [item.saveId, value.link.saveId, member.saveId, value.location.saveId].allSatisfy({
-        $0 == value.op
-      }),
-      [value.link.itemId, member.itemId, value.location.itemId].allSatisfy({ $0 == item.itemId }),
-      member.op == value.op, value.location.op == value.op, value.link.photoId == photo.photoId,
-      (0...syncMaxNumber).contains(value.link.ordinal), (1...syncMaxNumber).contains(member.rule),
+    guard syncID(photo.photoId), safeDate(photo.at), value.link.saveId == value.op,
+      value.link.itemId == value.item.itemId, value.link.photoId == photo.photoId,
+      (0...syncMaxNumber).contains(value.link.ordinal),
       syncDigest(photo.sha256), (1...RecordLimits.photoBytes).contains(photo.byteCount),
       (1...syncMaxNumber).contains(photo.pixelW), (1...syncMaxNumber).contains(photo.pixelH),
       (1...8).contains(photo.orientation),
-      item.offsetMin.map({ (-840...840).contains($0) }) != false,
       photo.offsetMin.map({ (-840...840).contains($0) }) != false
     else { throw ReadError.invalid }
-    try validate(value.location)
-    if let shown = value.shownDecision {
+    try validateCreation(
+      op: value.op, save: value.saveId, pair: value.pairedPlaceId, item: value.item,
+      member: value.membership, location: value.location,
+      shown: try value.shownDecision.map { try recordWireCopy($0) },
+      shop: try value.shownShop.map { try recordWireCopy($0) })
+  }
+
+  private static func validateCreation(
+    op: String, save: String, pair: String?, item: some RecordSavedItemFields,
+    member: some RecordSavedMembershipFields, location: SaveRecordBodyLocation?,
+    shown: PlaceRecordBodyDecision?, shop: PlaceRecordBodyShop?
+  ) throws {
+    guard syncID(item.itemId), syncID(member.mealId),
+      [pair, member.shownDecisionId].compactMap({ $0 }).allSatisfy({ syncID($0) }),
+      syncID(item.installId, version: 4), (1...syncMaxNumber).contains(item.build),
+      !item.appVersion.isEmpty, [item.at, item.savedAt, member.decidedAt].allSatisfy(safeDate),
+      [save, item.saveId, member.saveId, member.op].allSatisfy({ $0 == op }),
+      member.itemId == item.itemId, (1...syncMaxNumber).contains(member.rule),
+      item.offsetMin.map({ (-840...840).contains($0) }) != false
+    else { throw ReadError.invalid }
+    if let location {
+      guard location.itemId == item.itemId, location.op == op, location.saveId == op else {
+        throw ReadError.invalid
+      }
+      try validate(location)
+    }
+    if let shown {
       guard shown.mealId == member.mealId, shown.decisionId == member.shownDecisionId else {
         throw ReadError.invalid
       }
-      try validate(
-        recordWireCopy(shown, as: PlaceRecordBodyDecision.self),
-        shop: try value.shownShop.map { try recordWireCopy($0, as: PlaceRecordBodyShop.self) })
-    } else if value.shownShop != nil || (member.choice == .kept && member.shownDecisionId != nil) {
+      try validate(shown, shop: shop)
+    } else if shop != nil || (member.choice.rawValue == "kept" && member.shownDecisionId != nil) {
       throw ReadError.invalid
     }
   }
@@ -259,6 +293,7 @@ enum SyncRecordBody {
   var saveID: String? {
     switch self {
     case .save(let value): value.saveId
+    case .write(let value, _): value.saveId
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
     case .roll(let value): value.saveId
@@ -269,6 +304,7 @@ enum SyncRecordBody {
   var directItem: String? {
     switch self {
     case .save(let value): value.item.itemId
+    case .write(let value, _): value.item.itemId
     case .edit(let value): value.itemId
     case .locate(let value): value.itemId
     case .remove(let value): value.itemId

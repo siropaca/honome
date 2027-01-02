@@ -160,7 +160,9 @@ extension RecordStorage {
 }
 
 extension RecordStore {
-  static let itemCreationKindsSQL = "'save', 'write'"
+  static let itemCreationKinds: Set<String> = ["save", "write"]
+  static let itemCreationKindsSQL = itemCreationKinds.sorted().map { "'\($0)'" }.joined(
+    separator: ", ")
 
   func remove(
     _ shown: RecordRemovalConfirmation, request: RecordReadRequest,
@@ -667,13 +669,13 @@ extension RecordStore {
     }
   }
 
-  /// Cleans older decoders' retained bytes at upgrade without touching photo or save work.
-  func suppressRemovedEdits(_ db: Database, item: String) throws {
+  /// Clears text older decoders could not associate with a tombstone.
+  func suppressRemovedText(_ db: Database, item: String) throws {
     try db.execute(
       sql: """
         UPDATE inbox SET suppressed_item_id = ?, raw = NULL, applied = 1, reason = NULL,
           restore_requested = 0
-        WHERE account_id = ? AND kind = 'edit' AND item_id = ?
+        WHERE account_id = ? AND kind IN ('edit', 'write') AND item_id = ?
         """, arguments: [item, owner, item])
     try dropRetainedRemovedItemText(db, item: item)
     try db.execute(
@@ -701,7 +703,7 @@ extension RecordStore {
       db,
       sql: """
         SELECT op, kind, raw, digest FROM retained_changes
-        WHERE account_id = ? AND reason = 'dependency' AND kind IN ('save', 'locate')
+        WHERE account_id = ? AND reason = 'dependency' AND kind IN (\(Self.itemCreationKindsSQL), 'locate')
         AND CASE WHEN json_valid(CAST(raw AS TEXT)) THEN coalesce(
           json_extract(CAST(raw AS TEXT), '$.item.itemId'), json_extract(CAST(raw AS TEXT), '$.itemId')
         ) END = ?
