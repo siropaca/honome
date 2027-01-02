@@ -24,7 +24,7 @@
 | 25 日々の好みの 1 問             | 閉じた (2026-12-31)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/6vZhYBvekDTuBSQADVhxa7)、[記録](records/stages/25/README.md) |
 | 5 記録から外す、同期できないとき | 閉じた (2026-12-31)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/J28UTy2LtwCpeEi3nuauBN)、[記録](records/stages/5/README.md)  |
 | 6 記録の入力と編集               | 閉じた (2027-01-02)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/BwToKnSqfzVSY5gDDT8k9X)、[記録](records/stages/6/README.md)  |
-| 7 写真なしの記録                 | **実機**。実装は済み (2027-01-02)。作り手の iPhone で確かめる                                                                                                                                                                   | [カルテ](https://claude.ai/artifact/XT9wc4p1udZzaDD7KHacxW)                                      |
+| 7 写真なしの記録                 | 閉じた (2027-01-02)                                                                                                                                                                                                             | [カルテ](https://claude.ai/artifact/XT9wc4p1udZzaDD7KHacxW)、[記録](records/stages/7/README.md)  |
 | 8 写真の選択                     | **デザイン**。範囲は OK (2027-01-02)                                                                                                                                                                                            | [カルテ](https://claude.ai/artifact/Q3MpS29yf2fRpAPAsAuJx9)                                      |
 
 - 段 1 から段 2 へ送ったものの中身と期限は、段 2 の節の「段 1 から送ったもの」
@@ -154,7 +154,6 @@
 - iOS に作ったあとで仕様を変えるときも、見本の画面で先に見せて OK をもらう
 - 大きく違う方向を比べるときは、使い捨てのスケッチのページ (`docs/design/sketches/`) で描き、決まってから見本の画面にする
 - 最初の試作 (`apps/mobile`) は、まだ作っていない段の案の元として残す。正ではない
-- 段 7 は、仕様のモックで作った絵で OK をもらったので、その絵 (段 7 のカルテ) と仕様書 ([`stages/7/spec.md`](stages/7/spec.md)) から作る
 
 ### 役割 (PM の案)
 

@@ -250,7 +250,7 @@ create index on diagnostic_reports (received_at);
 
 ### 記録を写真より先に受ける
 
-- 写真なしの品は `write` を単独か `place` との組で受ける。名前は `write` の原文に含める。操作の形と受理条件は [段 7 の技術仕様](../stages/7/tech.md#同期の種類-write) に従う。
+- 写真なしの品は `write` を単独か `place` との組で受ける。名前は `write` の原文に含める。操作の形と受理条件は [写真なしの記録の作り](written-records.md#同期の種類-write) に従う。
 - `POST /v1/records/commit` の `recordFirst: true` は、`save` を単独か `place` との組で受け、原本が届いていなくても品を確定する。もう 1 台で、名前、場所、時刻が先に見えるようにするため (作り手の判断、2026-12-31)。この `committed` が保証するのは記録の受領までで、端末は原本の照合が済むまで写真を手放さない
 - 撮影した品の `save` で `recordFirst` を省いたときは、原本を照合してから確定する
 - 原本が一度も届いていない写真は、`head` が返す `needPhotoIds` と `pendingPhotoIds` の両方に入る。`pendingPhotoIds` にないものは、一度は届いた写真の送り直し
