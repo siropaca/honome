@@ -374,12 +374,15 @@ struct ArrangeMeal: View {
           }
           .overlay(alignment: .bottomTrailing) {
             if !asking || chosen {
+              let outlinedSlip = dish.cover.photoAbsent && !chosen
               let fill = Color.black.opacity(
                 chosen ? Tokens.Opacity.arrangePickSelected : Tokens.Opacity.arrangePickIdle)
               Circle()
-                .fill(fill)
+                .fill(outlinedSlip ? .clear : fill)
                 .overlay {
-                  Circle().strokeBorder(.white, lineWidth: Tokens.Line.noteRule)
+                  Circle().strokeBorder(
+                    outlinedSlip ? Color.ink : .white,
+                    lineWidth: outlinedSlip ? Tokens.Line.hairline : Tokens.Line.noteRule)
                 }
                 .overlay {
                   if chosen { HonomeIcon(.check, size: .notice).foregroundStyle(.white) }

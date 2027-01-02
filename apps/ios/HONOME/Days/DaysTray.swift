@@ -122,7 +122,8 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     let previous = self.meal
     let changedItems = previous?.dishes.map(\.id) != meal.dishes.map(\.id)
     let changedCount = (previous?.dishes.count ?? 0) != meal.dishes.count
-    let changedSize = self.edge != edge || self.titleHeight != titleHeight
+    let changedEdge = self.edge != edge
+    let changedSize = changedEdge || self.titleHeight != titleHeight
     self.onScroll = nil
     self.onStop = nil
     movingFast = false
@@ -156,7 +157,7 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
       photos.reloadData()
     } else {
       updatePhotos(appearances)
-      if changedItems || previous?.dishes != meal.dishes {
+      if changedEdge || changedItems || previous?.dishes != meal.dishes {
         for index in photos.indexPathsForVisibleItems {
           guard let cell = photos.cellForItem(at: index) as? DaysPrintCell else { continue }
           configurePhoto(cell, item: index.item)
@@ -245,7 +246,7 @@ final class DaysTray: UICollectionViewCell, UICollectionViewDataSource, UICollec
     guard let meal, meal.dishes.indices.contains(item) else { return }
     let dish = resolved(meal.dishes[item])
     cell.configure(
-      dish: dish, image: image(dish.photo, true), load: load, reloading: reloading,
+      dish: dish, edge: edge, image: image(dish.photo, true), load: load, reloading: reloading,
       loaded: { [weak self] in
         self?.showReadyPrints()
       },
@@ -371,7 +372,7 @@ final class DaysPrintCell: UICollectionViewCell {
   }
 
   func configure(
-    dish: DaysDish, image: UIImage?, load: DaysPhotoLoader?, reloading: Bool,
+    dish: DaysDish, edge: CGFloat, image: UIImage?, load: DaysPhotoLoader?, reloading: Bool,
     loaded: @escaping () -> Void,
     open: @escaping () -> Void
   ) {
@@ -392,8 +393,9 @@ final class DaysPrintCell: UICollectionViewCell {
     {
       let view = UIHostingConfiguration {
         if dish.photo.state == .none {
-          GeometryReader { geometry in
-            DishSlip(name: dish.photo.caption ?? dish.name, width: geometry.size.width)
+          // Anchor a full-size slip even when the host is measured with only the visible width.
+          GeometryReader { _ in
+            DishSlip(name: dish.photo.caption ?? dish.name, width: edge)
           }
         } else {
           PhotoPlaceholder(state: dish.photo.state, name: dish.name)

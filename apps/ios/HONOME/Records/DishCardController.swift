@@ -73,6 +73,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
   var fieldUpdate: Task<Void, Never>?
   var caretUpdate: Task<Void, Never>?
   private var isWrittenCard: Bool { request.mealMemo == nil && selectedPrint?.photoAbsent == true }
+  private var splitsWrittenCard: Bool { book && isWrittenCard }
   private var fadesTravel: Bool {
     appearance.reduced || isWrittenCard || (book && request.mealMemo != nil)
   }
@@ -327,20 +328,20 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       detected == .phone && hasRightRail ? (regular ? .innerSideways : .outer) : detected
     let isBook = posture == .innerSideways
     let hasBand = isBook || posture == .outer
+    if book != isBook || band != hasBand {
+      book = isBook
+      band = hasBand
+      refreshButtons()
+      refreshStamps()
+      setNeedsStatusBarAppearanceUpdate()
+    }
     let division = regions.divisions.first
     let spread = RecordEditorSpread(size: size, regions: regions, book: isBook, rail: hasBand)
-    let splitsWrittenCard = isBook && isWrittenCard
     let pageX = splitsWrittenCard ? 0 : spread.rightStart
     let pageWidth = max(1, splitsWrittenCard ? spread.leftWidth : spread.rightEdge - pageX)
     let photographWidth = spread.leftWidth
     let top = max(safe.top, hasBand ? RailPlace.pageTop : 0)
     navigationBottom = top + Tokens.Touch.buttonHeight
-    if book != isBook || band != hasBand {
-      book = isBook
-      band = hasBand
-      refreshButtons()
-      setNeedsStatusBarAppearanceUpdate()
-    }
 
     let writing = typingFields || guideProbe.frame.minY < size.height - safe.bottom - 1
     let bottom = writing ? min(size.height - safe.bottom, guideProbe.frame.minY) : size.height
@@ -555,19 +556,7 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
           }, seed: photograph, fillsFrame: true, explains: true
         ).id(print.id))
     }
-    stamps.rootView = appearance.apply(
-      FeelingStamps(
-        feeling: draft.feeling,
-        question: nil,
-        pressBegan: { [weak self] _ in
-          guard let self, acceptsCardInput else { return }
-          stampStartedProtected = composing
-          stampBegan = stampEpoch.duration(to: ContinuousClock().now)
-          stampAnsweredAt = Int64(Date().timeIntervalSince1970 * 1000)
-        },
-        choose: { [weak self] value in self?.chooseFeeling(value) }
-      )
-      .overlay(alignment: .top) { PaperRule() })
+    refreshStamps()
     refreshButtons()
     let style = UITraitCollection(
       userInterfaceStyle: appearance.colorScheme == .dark ? .dark : .light)
@@ -581,6 +570,25 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     updateFieldStyle()
     setNeedsStatusBarAppearanceUpdate()
     view.setNeedsLayout()
+  }
+
+  private func refreshStamps() {
+    let hasContentAbove = !splitsWrittenCard
+    stamps.rootView = appearance.apply(
+      FeelingStamps(
+        feeling: draft.feeling,
+        question: nil,
+        pressBegan: { [weak self] _ in
+          guard let self, acceptsCardInput else { return }
+          stampStartedProtected = composing
+          stampBegan = stampEpoch.duration(to: ContinuousClock().now)
+          stampAnsweredAt = Int64(Date().timeIntervalSince1970 * 1000)
+        },
+        choose: { [weak self] value in self?.chooseFeeling(value) }
+      )
+      .overlay(alignment: .top) {
+        if hasContentAbove { PaperRule() }
+      })
   }
 
   /// Uses the same name normalization as the edit transaction to recognize an empty name.
