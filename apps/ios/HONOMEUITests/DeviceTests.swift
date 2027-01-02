@@ -201,11 +201,7 @@ final class DeviceTests: XCTestCase {
     let process = app.signals("tests.pid").firstMatch
     XCTAssertTrue(process.waitForExistence(timeout: 5))
     _ = try XCTUnwrap(pid_t(process.signalFields.first ?? "").flatMap { $0 > 1 ? $0 : nil })
-    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-    XCTAssertTrue(
-      waitFor(timeout: 6) {
-        app.state == .runningBackground || app.state == .runningBackgroundSuspended
-      })
+    sendToBackground(app)
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
     app.activate()
     XCTAssertTrue(close.waitForExistence(timeout: 10))

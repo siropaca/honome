@@ -155,9 +155,7 @@ final class RecordArrangementTests: XCTestCase {
     waitForArrangement(in: app)
     tap("arrange.photo.1", in: app)
 
-    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-    XCTAssertTrue(
-      waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended })
+    sendToBackground(app)
     RunLoop.current.run(until: .now.addingTimeInterval(1))
     app.activate()
     XCTAssertTrue(app.buttons["arrange.photo.1"].exists)

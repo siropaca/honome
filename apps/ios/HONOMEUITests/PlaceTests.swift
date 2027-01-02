@@ -22,13 +22,8 @@ final class PlaceTests: XCTestCase {
     let process = app.signals("tests.pid").firstMatch
     XCTAssertTrue(process.waitForExistence(timeout: 5))
     let pid = try XCTUnwrap(pid_t(process.signalFields.first ?? "").flatMap { $0 > 1 ? $0 : nil })
-    // The system writes the scene's storage when the app goes to the background. Another app is
-    // brought to the front rather than the home button pressed: on the iPhone Duo simulator the
-    // button goes to the inner screen, and the app on the closed outer screen stays in front.
-    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-    XCTAssertTrue(
-      waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended },
-      "the app did not go to the background")
+    // The system writes the scene's storage when the app goes to the background.
+    sendToBackground(app)
     // The storage is written by the time the app is suspended. A busy Mac takes longer than a fixed
     // pause; a suspension that never comes is left to the check of the tab below.
     _ = waitFor(timeout: 30) { app.state == .runningBackgroundSuspended }

@@ -60,12 +60,7 @@ final class RecordWriteInputTests: XCTestCase {
     // Launch arguments arrive decomposed, so the name has no voiced kana to change its length.
     let checkpoint = app.staticTexts["tests.write.nameCheckpointed:12"]
     XCTAssertFalse(checkpoint.exists)
-    XCUIDevice.shared.press(.home)
-    // Returning before the app leaves the screen would cancel the switch on a busy machine.
-    XCTAssertTrue(
-      waitFor(timeout: 15) {
-        app.state == .runningBackground || app.state == .runningBackgroundSuspended
-      })
+    sendToBackground(app)
     app.activate()
     XCTAssertTrue(checkpoint.waitForExistence(timeout: 12))
     app.terminate()

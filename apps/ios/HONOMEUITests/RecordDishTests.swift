@@ -90,11 +90,7 @@ final class RecordDishTests: XCTestCase {
   }
 
   private func returnFromBackground(_ app: XCUIApplication) {
-    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-    XCTAssertTrue(
-      waitFor(timeout: 8) {
-        app.state == .runningBackground || app.state == .runningBackgroundSuspended
-      })
+    sendToBackground(app)
     app.activate()
   }
 
@@ -133,7 +129,7 @@ final class RecordDishTests: XCTestCase {
     let input = app.textViews["days.memo.input"]
     XCTAssertTrue(input.waitForExistence(timeout: 8))
     type("first line\nsecond line", into: input)
-    XCUIDevice.shared.press(.home)
+    sendToBackground(app)
     app.terminate()
     app.launch()
     XCTAssertTrue(input.waitForExistence(timeout: 10))

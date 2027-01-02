@@ -773,9 +773,7 @@ final class RecordScreenTests: XCTestCase {
       let save = app.buttons["record.save"]
       XCTAssertTrue(waitFor(timeout: 8) { save.exists && save.isEnabled })
       save.tap()
-      XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-      XCTAssertTrue(
-        waitFor { app.state == .runningBackground || app.state == .runningBackgroundSuspended })
+      sendToBackground(app)
       app.activate()
       XCTAssertTrue(save.waitForNonExistence(timeout: 8))
       XCTAssertTrue(app.buttons["camera.close"].waitForNonExistence(timeout: 8))
@@ -1184,7 +1182,7 @@ final class RecordScreenTests: XCTestCase {
       reconnectFixture(app, installation: installation)
       let alert = app.alerts[String(localized: .daysMemoGone)]
       XCTAssertTrue(alert.waitForExistence(timeout: 18))
-      XCUIDevice.shared.press(.home)
+      sendToBackground(app)
       app.terminate()
 
       // The fixture's credentials do not survive the restart. The card opens over the tabs.

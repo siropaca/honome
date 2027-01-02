@@ -85,6 +85,21 @@ extension XCTestCase {
     return condition()
   }
 
+  /// Brings another app to the front and waits until this one is in the background.
+  ///
+  /// The home button is not pressed: on the iPhone Duo simulator it goes to the inner screen, and
+  /// the app on the closed outer screen stays in front.
+  /// - Parameter app: The app that leaves the screen.
+  @MainActor
+  func sendToBackground(_ app: XCUIApplication) {
+    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+    XCTAssertTrue(
+      waitFor(timeout: 8) {
+        app.state == .runningBackground || app.state == .runningBackgroundSuspended
+      },
+      "the app did not go to the background")
+  }
+
   /// Opens the page for a dish without a photo from the band's menu.
   @MainActor
   func openWriter(in app: XCUIApplication) -> XCUIElement {
