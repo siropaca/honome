@@ -87,6 +87,7 @@ export const recordsChangesResponse = z
 
 export const outboundRecordKinds = [
   'save',
+  'write',
   'place',
   'locate',
   'roll',
@@ -108,6 +109,16 @@ export const recordOperationRequest = z.strictObject({
     ),
   digest,
 })
+
+const pairedPlaceKinds = ['save', 'write', 'locate'] as const
+
+/** Identifies the operations that can commit with a paired place. */
+function canPairPlace<T extends { kind: string }>(
+  operation: T,
+): operation is T & { kind: (typeof pairedPlaceKinds)[number] } {
+  return pairedPlaceKinds.some((kind) => kind === operation.kind)
+}
+
 export const recordsCommitRequest = z
   .strictObject({
     ...common,
@@ -125,10 +136,8 @@ export const recordsCommitRequest = z
       !first ||
       !second ||
       (first.op !== second.op &&
-        ((first.kind === 'place' &&
-          (second.kind === 'save' || second.kind === 'locate')) ||
-          (second.kind === 'place' &&
-            (first.kind === 'save' || first.kind === 'locate'))))
+        ((first.kind === 'place' && canPairPlace(second)) ||
+          (second.kind === 'place' && canPairPlace(first))))
     )
   })
 
@@ -259,6 +268,7 @@ const usageEventShape = {
     'cameraOpen',
     'shutter',
     'save',
+    'writeSave',
     'retake',
     'placeChange',
     'remove',
@@ -283,6 +293,7 @@ const usageEventShape = {
   occurredAt: instant,
   detail: z
     .enum([
+      'added',
       'shop',
       'home',
       'region',
@@ -312,6 +323,7 @@ export const usageEvent = z.strictObject(usageEventShape).refine((value) => {
   return (
     value.answer === null &&
     (value.detail === null ||
+      (value.name === 'writeSave' && value.detail === 'added') ||
       (value.name === 'placeChange' &&
         (value.detail === 'shop' ||
           value.detail === 'home' ||
@@ -410,13 +422,19 @@ const link = z.looseObject({
   saveId: uuid7,
   ordinal: z.int().nonnegative(),
 })
+const membershipBases = [
+  'automatic',
+  'switchNew',
+  'switchJoin',
+  'otherPlace',
+] as const
 const membership = z.looseObject({
   itemId: uuid7,
   op: uuid7,
   mealId: uuid7,
   saveId: uuid7,
   action: z.enum(['new', 'add']),
-  basis: z.enum(['automatic', 'switchNew', 'switchJoin', 'otherPlace']),
+  basis: z.enum(membershipBases),
   rule: z.int().min(1),
   dayKey: z.iso
     .date()
@@ -482,6 +500,44 @@ const decision = z
           : value.depth >= 1),
   )
 const recordBody = { owner: uuid4, op: uuid7, changedAt: instant }
+const savePlaceFields = {
+  pairedPlaceId: uuid7.nullable(),
+  shownDecision: decision.nullable(),
+  shownShop: shop.nullable(),
+}
+
+type SaveRelations = z.infer<z.ZodObject<typeof savePlaceFields>> & {
+  op: string
+  saveId: string
+  item: Pick<z.infer<typeof item>, 'itemId' | 'saveId'>
+  membership: Pick<
+    z.infer<typeof membership>,
+    'itemId' | 'op' | 'saveId' | 'mealId' | 'choice' | 'shownDecisionId'
+  >
+  location: z.infer<typeof location> | null
+}
+
+/** Keeps the item, membership, location and shown place bound to the same save. */
+function validSaveRelations(value: SaveRelations): boolean {
+  const { op, saveId, item, membership, location, shownDecision, shownShop } =
+    value
+  return (
+    [op, item.saveId, membership.saveId, membership.op].every(
+      (id) => id === saveId,
+    ) &&
+    membership.itemId === item.itemId &&
+    (location === null ||
+      (location.itemId === item.itemId &&
+        location.op === op &&
+        location.saveId === saveId)) &&
+    (shownDecision === null
+      ? shownShop === null &&
+        (membership.choice !== 'kept' || membership.shownDecisionId === null)
+      : shownDecision.mealId === membership.mealId &&
+        shownDecision.decisionId === membership.shownDecisionId &&
+        shownDecision.shopId === (shownShop?.shopId ?? null))
+  )
+}
 
 export const saveRecordBody = z
   .looseObject({
@@ -493,32 +549,14 @@ export const saveRecordBody = z
     link,
     membership,
     location,
-    pairedPlaceId: uuid7.nullable(),
-    shownDecision: decision.nullable(),
-    shownShop: shop.nullable(),
+    ...savePlaceFields,
   })
   .refine(
     (value) =>
-      value.op === value.saveId &&
-      [
-        value.item.saveId,
-        value.link.saveId,
-        value.membership.saveId,
-        value.location.saveId,
-      ].every((id) => id === value.saveId) &&
-      [value.link.itemId, value.membership.itemId, value.location.itemId].every(
-        (id) => id === value.item.itemId,
-      ) &&
-      value.location.op === value.op &&
-      value.membership.op === value.op &&
-      value.link.photoId === value.photo.photoId &&
-      (value.shownDecision === null
-        ? value.shownShop === null &&
-          (value.membership.choice !== 'kept' ||
-            value.membership.shownDecisionId === null)
-        : value.shownDecision.mealId === value.membership.mealId &&
-          value.shownDecision.decisionId === value.membership.shownDecisionId &&
-          value.shownDecision.shopId === (value.shownShop?.shopId ?? null)),
+      validSaveRelations(value) &&
+      value.link.saveId === value.saveId &&
+      value.link.itemId === value.item.itemId &&
+      value.link.photoId === value.photo.photoId,
   )
 export const placeRecordBody = z
   .looseObject({
@@ -575,6 +613,7 @@ export const removeRecordBody = z.looseObject({
   leadId: uuid7.optional(),
 })
 
+/** Rejects characters that cannot be kept as the same UTF-8 text. */
 function validString(value: string): boolean {
   return (
     !value.includes(String.fromCharCode(0)) && !/\p{Surrogate}/u.test(value)
@@ -582,9 +621,45 @@ function validString(value: string): boolean {
 }
 
 const editText = z.string().min(1).refine(validString)
+const recordName = z.looseObject({
+  value: editText
+    .refine(
+      (value) =>
+        value === value.trim() &&
+        value !== '名前なし' &&
+        !/[\n\r\u2028\u2029]/u.test(value),
+    )
+    .nullable(),
+})
 const memoValue = editText
   .refine((value) => !/[\r\u2028\u2029]/u.test(value))
   .nullable()
+
+/** Describes a written item, including the nullable name reserved for future clients. */
+export const writeRecordBody = z
+  .looseObject({
+    ...recordBody,
+    kind: z.literal('write'),
+    saveId: uuid7,
+    item: item.extend({
+      method: z.literal('written'),
+      clockSource: z.enum(['opened', 'meal']),
+    }),
+    name: recordName.nullable(),
+    membership: membership.extend({
+      basis: z.enum([...membershipBases, 'chosen']),
+    }),
+    location: location.nullable(),
+    ...savePlaceFields,
+  })
+  .refine((value) => {
+    const chosen = value.membership.basis === 'chosen'
+    return (
+      chosen === (value.location === null) &&
+      (value.item.clockSource !== 'meal' || chosen) &&
+      validSaveRelations(value)
+    )
+  })
 
 /** Accepts the client's canonical text without altering the synchronized bytes. */
 export const editRecordBody = z
@@ -596,18 +671,7 @@ export const editRecordBody = z
     installId: uuid4,
     build: buildNumber,
     offsetMin: offsetMinutes,
-    name: z
-      .looseObject({
-        value: editText
-          .refine(
-            (value) =>
-              value === value.trim() &&
-              value !== '名前なし' &&
-              !/[\n\r\u2028\u2029]/u.test(value),
-          )
-          .nullable(),
-      })
-      .optional(),
+    name: recordName.optional(),
     memo: z
       .looseObject({
         value: memoValue,
@@ -714,6 +778,7 @@ export const voidRemoveRecordBody = z.looseObject({
 /** Decoders for individual known changes, independently from the surrounding page. */
 export const recordBodies = {
   save: saveRecordBody,
+  write: writeRecordBody,
   place: placeRecordBody,
   locate: locateRecordBody,
   roll: rollRecordBody,
@@ -799,13 +864,22 @@ export function readRecordBody(
       if (size.success && size.data.photo.byteCount > recordLimits.photoBytes)
         return { ok: false, reason: 'payload_too_large' }
     }
-    const decoded =
-      recordBodies[kind as keyof typeof recordBodies].safeParse(value)
+    const decoded = recordBodies[kind as keyof typeof recordBodies].safeParse(
+      // A missing name has the same compatibility meaning as null.
+      kind === 'write' &&
+        typeof value === 'object' &&
+        value !== null &&
+        !Object.hasOwn(value, 'name')
+        ? { ...value, name: null }
+        : value,
+    )
     if (!decoded.success || decoded.data.op !== envelope.op)
       return { ok: false, reason: 'invalid_body' }
-    return decoded.data.owner === owner
-      ? { ok: true, value: decoded.data }
-      : { ok: false, reason: 'owner_mismatch' }
+    if (decoded.data.owner !== owner)
+      return { ok: false, reason: 'owner_mismatch' }
+    if (decoded.data.kind === 'write' && decoded.data.name?.value == null)
+      return { ok: false, reason: 'unknown_kind' }
+    return { ok: true, value: decoded.data }
   } catch (error) {
     if (error instanceof SyntaxError)
       return { ok: false, reason: 'invalid_body' }
@@ -863,17 +937,20 @@ export function readRecordsCommitRequest(input: unknown): RequestRead<
       return { ok: false, code: 'content_mismatch', op: command.op }
     bodies.push(body.value)
   }
-  const anchor = bodies.find(
-    (body) => body.kind === 'save' || body.kind === 'locate',
-  )
+  const anchor = bodies.find(canPairPlace)
   const place = bodies.find((body) => body.kind === 'place')
+  if (anchor?.kind === 'write' && !place && anchor.pairedPlaceId !== null)
+    return { ok: false, code: 'content_mismatch', op: anchor.op }
   if (
     anchor &&
     place &&
     (anchor.pairedPlaceId !== place.op ||
       place.saveId !== anchor.saveId ||
-      (anchor.kind === 'save' &&
-        place.decision.mealId !== anchor.membership.mealId))
+      (anchor.kind !== 'locate' &&
+        place.decision.mealId !== anchor.membership.mealId) ||
+      (anchor.kind === 'write' &&
+        place.decision.surface !== 'preview' &&
+        place.decision.surface !== 'sheet'))
   )
     return { ok: false, code: 'content_mismatch', op: anchor.op }
   return { ok: true, value: parsed.data, bodies }

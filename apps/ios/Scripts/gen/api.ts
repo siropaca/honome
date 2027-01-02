@@ -137,6 +137,13 @@ function structure(type: string, fields: Field[]): string {
       nullable,
       literal,
     } of fields) {
+      // A future write can omit the name; the reader holds it like an explicit null.
+      if (type === 'WriteRecordBody' && key === 'name') {
+        lines.push(
+          `    name = try container.decodeIfPresent(${fieldType}.self, forKey: .name)`,
+        )
+        continue
+      }
       if (isDeclineMarker(key)) {
         lines.push(
           '    let marker = try? container.decode(Bool.self, forKey: .declined)',

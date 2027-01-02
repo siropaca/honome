@@ -194,6 +194,7 @@ async function relatedItem(sql: Sql, body: Command['body']) {
     case 'arrange':
       return null
     case 'save':
+    case 'write':
       return body.item.itemId
     case 'locate':
     case 'remove':
@@ -224,6 +225,8 @@ async function apply(
   options?: CommitOptions,
 ): Promise<Receipt> {
   const { owner, op } = body
+  // The contract can recognize writes before the server can persist them.
+  if (body.kind === 'write') failRecordOperation('content_mismatch', op)
   const [previous] = await sql.query<RecordEntry & { item_id: string | null }>(
     `select ${entryColumns}, item_id from record_changes where account_id=$1 and op=$2`,
     [owner, op],

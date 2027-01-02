@@ -237,6 +237,38 @@ struct ContractTests {
       names.map(\.rawValue) == ["mealSplit", "dishMove", "mealMerge", "dishPair", "dishApart"])
   }
 
+  @Test func writtenSaveNameAllowsFutureForms() throws {
+    let file = try Self.apiFolder().appending(path: "examples/records-changes.json")
+    let examples = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+    let example = try #require(
+      examples.first { $0["name"] as? String == "written save and its paired place" })
+    let decoder = APICodec.decoder()
+    let page = try decoder.decode(
+      RecordsChangesResponse.self,
+      from: JSONSerialization.data(withJSONObject: try #require(example["response"])))
+    let write = try #require(page.entries.first { $0.kind == "write" })
+    #expect(RecordsCommitRequestOperationsItemKind(rawValue: write.kind) == .write)
+    let data = try Data(#require(write.body).utf8)
+    let known = try decoder.decode(WriteRecordBody.self, from: data)
+    #expect(known.item.clockSource == .opened)
+    #expect(known.name?.value != nil)
+    #expect(
+      try decoder.decode(WriteRecordBody.self, from: APICodec.encoder().encode(known)) == known)
+
+    var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    for name: Any? in [nil, NSNull(), ["value": NSNull()]] {
+      fields["name"] = name
+      let decoded = try decoder.decode(
+        WriteRecordBody.self, from: JSONSerialization.data(withJSONObject: fields))
+      #expect(decoded.name?.value == nil)
+      let encoded = try APICodec.encoder().encode(decoded)
+      let encodedFields = try #require(
+        JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+      #expect(encodedFields["name"] != nil)
+    }
+  }
+
   /// Checks all known bodies independently and verifies the reset token can be sent back unchanged.
   @Test func knownRecordBodiesAndResetEpoch() throws {
     let folder = try Self.apiFolder().appending(path: "examples")

@@ -11,6 +11,7 @@ import {
   readRecordBody,
   readRecordsCommitRequest,
   recordBodies,
+  recordLimits,
   recordOperationProblem,
   routes,
   usageEvent,
@@ -175,6 +176,37 @@ test('arrangement usage accepts five names without contents', () => {
     ])
       assert.equal(usageEvent.safeParse({ ...event, ...fields }).success, false)
   }
+})
+
+test('write usage accepts only the added detail or an explicit null', () => {
+  const event = {
+    eventId: operation,
+    name: 'writeSave',
+    occurredAt: arrange.changedAt,
+    detail: 'added',
+    answer: null,
+    build: 1016,
+  }
+  for (const detail of ['added', null]) {
+    const value = { ...event, detail }
+    assert.ok(usageEvent.safeParse(value).success)
+    assert.ok(
+      routes['usage-events'].request.safeParse({
+        owner,
+        epoch,
+        events: [value],
+      }).success,
+    )
+  }
+  for (const fields of [
+    { name: 'save' },
+    { detail: 'shop' },
+    { answer: 'allowed' },
+    { itemName: 'プリン' },
+    { shopName: '店' },
+    { savedAt: arrange.changedAt },
+  ])
+    assert.equal(usageEvent.safeParse({ ...event, ...fields }).success, false)
 })
 
 test('the page keeps unknown operations and exact bodies among known ones', () => {
@@ -502,7 +534,7 @@ test('edit accepts one to three canonical fields and keeps an unknown surface', 
   )
 })
 
-test('commit fixtures cover every known payload and outcome', () => {
+test('sync fixtures cover every known payload and commit outcome', () => {
   const bodies = new Set<string>()
   const outcomes = new Set<string>()
   for (const sample of readExamples(examplesDirectory, 'records-commit')) {
@@ -516,6 +548,14 @@ test('commit fixtures cover every known payload and outcome', () => {
         assert.ok(readRecordBody(result.entry, response.owner).ok, sample.name)
         bodies.add(result.entry.kind)
       }
+    }
+  }
+  for (const sample of readExamples(examplesDirectory, 'records-changes')) {
+    const page = routes['records-changes'].response.parse(sample.response)
+    for (const entry of page.entries) {
+      if (!Object.hasOwn(recordBodies, entry.kind)) continue
+      assert.ok(readRecordBody(entry, page.owner).ok, sample.name)
+      bodies.add(entry.kind)
     }
   }
   assert.deepEqual([...bodies].sort(), Object.keys(recordBodies).sort())
@@ -684,6 +724,204 @@ test('paired commit checks operation identity, relationship and receipt order', 
     }).success,
     false,
   )
+})
+
+/** Opens the current example for written saves and its paired place. */
+function writtenCommitFixture() {
+  const sample = readExamples(examplesDirectory, 'records-changes').find(
+    ({ name }) => name === 'written save and its paired place',
+  )
+  assert.ok(sample)
+  const { owner, epoch, entries } = routes['records-changes'].response.parse(
+    sample.response,
+  )
+  const request = routes['records-commit'].request.parse({
+    owner,
+    epoch,
+    operations: entries.map(({ op, kind, body, digest }) => ({
+      op,
+      kind,
+      body,
+      digest,
+    })),
+  })
+  const [write, place] = request.operations
+  assert.ok(write && place)
+  return {
+    request,
+    write,
+    place,
+    body: recordBodies.write.parse(JSON.parse(write.body)),
+    placeBody: recordBodies.place.parse(JSON.parse(place.body)),
+  }
+}
+
+test('written saves bind method, clock, membership and location without changing camera saves', () => {
+  const { write, body } = writtenCommitFixture()
+  const chosen = { ...body.membership, action: 'add', basis: 'chosen' }
+  for (const fields of [
+    body,
+    { ...body, membership: chosen, location: null },
+    {
+      ...body,
+      item: { ...body.item, clockSource: 'meal' },
+      membership: chosen,
+      location: null,
+    },
+  ])
+    assert.deepEqual(
+      readRecordBody({ ...write, body: JSON.stringify(fields) }, owner),
+      {
+        ok: true,
+        value: fields,
+      },
+    )
+  for (const fields of [
+    { ...body, item: { ...body.item, method: 'camera' } },
+    { ...body, item: { ...body.item, clockSource: 'capture' } },
+    { ...body, item: { ...body.item, clockSource: 'meal' } },
+    { ...body, item: { ...body.item, saveId: firstItem } },
+    { ...body, membership: { ...body.membership, itemId: secondItem } },
+    { ...body, membership: chosen },
+    { ...body, location: null },
+  ])
+    assert.deepEqual(
+      readRecordBody({ ...write, body: JSON.stringify(fields) }, owner),
+      {
+        ok: false,
+        reason: 'invalid_body',
+      },
+    )
+
+  const sample = readExamples(examplesDirectory, 'records-commit').find(
+    ({ name }) => name === 'save and place commit together',
+  )
+  assert.ok(sample)
+  const [wire] = routes['records-commit'].request.parse(
+    sample.request,
+  ).operations
+  const save = recordBodies.save.parse(JSON.parse(wire.body))
+  for (const fields of [
+    { ...save, item: { ...save.item, method: 'written' } },
+    { ...save, item: { ...save.item, clockSource: 'opened' } },
+    { ...save, item: { ...save.item, clockSource: 'meal' } },
+    { ...save, membership: { ...save.membership, basis: 'chosen' } },
+  ])
+    assert.deepEqual(
+      readRecordBody({ ...wire, body: JSON.stringify(fields) }, owner),
+      {
+        ok: false,
+        reason: 'invalid_body',
+      },
+    )
+})
+
+test('written saves preserve future names for a newer reader and enforce canonical text and byte limits', () => {
+  const { request, write, body } = writtenCommitFixture()
+  for (const name of [null, undefined, { value: null }]) {
+    const wire = { ...write, body: JSON.stringify({ ...body, name }) }
+    assert.deepEqual(readRecordBody(wire, owner), {
+      ok: false,
+      reason: 'unknown_kind',
+    })
+    assert.deepEqual(
+      readRecordsCommitRequest({ ...request, operations: [wire] }),
+      {
+        ok: false,
+        code: 'content_mismatch',
+        op: wire.op,
+      },
+    )
+  }
+  for (const name of [
+    {},
+    { value: '' },
+    { value: '　' },
+    { value: ' 名前' },
+    { value: '名前なし' },
+    { value: '茶\n菓子' },
+  ]) {
+    const wire = { ...write, body: JSON.stringify({ ...body, name }) }
+    assert.deepEqual(readRecordBody(wire, owner), {
+      ok: false,
+      reason: 'invalid_body',
+    })
+  }
+  const overhead = Buffer.byteLength(
+    JSON.stringify({ ...body, name: { value: '' } }),
+  )
+  const space = recordLimits.operationBytes - overhead
+  const name = '茶'.repeat(Math.floor(space / 3)) + 'x'.repeat(space % 3)
+  const exact = {
+    ...write,
+    body: JSON.stringify({ ...body, name: { value: name } }),
+  }
+  assert.equal(Buffer.byteLength(exact.body), recordLimits.operationBytes)
+  assert.ok(readRecordBody(exact, owner).ok)
+  const oversized = {
+    ...write,
+    body: JSON.stringify({ ...body, name: { value: `${name}x` } }),
+  }
+  assert.deepEqual(readRecordBody(oversized, owner), {
+    ok: false,
+    reason: 'payload_too_large',
+  })
+})
+
+test('written commits contain only a write and its matching place, when specified', () => {
+  const { request, write, place, body, placeBody } = writtenCommitFixture()
+  const alone = {
+    ...write,
+    body: JSON.stringify({ ...body, pairedPlaceId: null }),
+  }
+  const sheetPlace = {
+    ...place,
+    body: JSON.stringify({
+      ...placeBody,
+      decision: { ...placeBody.decision, surface: 'sheet' },
+    }),
+  }
+  for (const operations of [
+    [alone],
+    [write, place],
+    [place, write],
+    [write, sheetPlace],
+  ])
+    assert.ok(readRecordsCommitRequest({ ...request, operations }).ok)
+  for (const operations of [
+    [alone, { ...place, kind: 'save' }],
+    [alone, alone],
+  ])
+    assert.deepEqual(readRecordsCommitRequest({ ...request, operations }), {
+      ok: false,
+      code: 'invalid_request',
+    })
+  assert.deepEqual(
+    readRecordsCommitRequest({ ...request, recordFirst: true }),
+    { ok: false, code: 'invalid_request' },
+  )
+  for (const operations of [
+    [write],
+    [alone, place],
+    ...[
+      { ...placeBody, decision: { ...placeBody.decision, mealId: firstItem } },
+      {
+        ...placeBody,
+        saveId: firstItem,
+        decision: { ...placeBody.decision, saveId: firstItem },
+      },
+      { ...placeBody, decision: { ...placeBody.decision, surface: 'camera' } },
+      {
+        ...placeBody,
+        decision: { ...placeBody.decision, surface: 'location' },
+      },
+    ].map((fields) => [write, { ...place, body: JSON.stringify(fields) }]),
+  ])
+    assert.deepEqual(readRecordsCommitRequest({ ...request, operations }), {
+      ok: false,
+      code: 'content_mismatch',
+      op: write.op,
+    })
 })
 
 test('body validation rejects sequence numbers, bad wall dates and missing kept decisions', () => {
