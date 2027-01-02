@@ -8,24 +8,19 @@ extension RecordStore {
     _ db: Database, body: SyncRecordBody, seq: Int, atMs: Int64 = recordMilliseconds(.now),
     removals: inout SyncRemovals, batch: ArrangementProjectionBatch? = nil
   ) throws {
+    if let meal = body.creationMealID, let item = body.directItem, let save = body.saveID {
+      guard try !isSyncRemoved(db, item: item) else {
+        try purgeRemovedInbox(db, item: item, photos: [])
+        return
+      }
+      try requirePairedSyncDecision(db, pair: body.pairedPlaceID, save: save, meal: meal)
+    }
     switch body {
     case .save(let value):
-      guard try !isSyncRemoved(db, item: value.item.itemId) else {
-        try purgeRemovedInbox(db, item: value.item.itemId, photos: [])
-        return
-      }
-      try requirePairedSyncDecision(
-        db, pair: value.pairedPlaceId, save: value.saveId,
-        meal: value.membership.mealId)
       try receiveSyncSave(db, value, atMs: atMs, batch: batch)
+    case .pick(let value):
+      try receiveSyncPick(db, value, atMs: atMs, batch: batch)
     case .write(let value, let name):
-      guard try !isSyncRemoved(db, item: value.item.itemId) else {
-        try purgeRemovedInbox(db, item: value.item.itemId, photos: [])
-        return
-      }
-      try requirePairedSyncDecision(
-        db, pair: value.pairedPlaceId, save: value.saveId,
-        meal: value.membership.mealId)
       try receiveSyncWrite(db, value, name: name, atMs: atMs, batch: batch)
     case .edit(let value):
       if try isSyncRemoved(db, item: value.itemId) {
@@ -120,24 +115,14 @@ extension RecordStore {
   func receiveSyncSave(
     _ db: Database, _ value: SaveRecordBody, atMs: Int64, batch: ArrangementProjectionBatch? = nil
   ) throws {
-    let item = value.item.itemId
-    let photo = value.photo
-    if let prior = try Row.fetchOne(
-      db, sql: "SELECT * FROM photos WHERE account_id = ? AND photo_id = ?",
-      arguments: [owner, photo.photoId])
-    {
-      guard prior["sha256"] as String == photo.sha256,
-        prior["byte_count"] as Int == photo.byteCount,
-        prior["media_type"] as String == photo.mediaType.rawValue,
-        prior["pixel_w"] as Int == photo.pixelW, prior["pixel_h"] as Int == photo.pixelH,
-        prior["orientation"] as Int == photo.orientation
-      else { throw RecordSyncError.invalidBody }
-    }
+    let record = PhotoRecord(value)
+    let item = record.itemID
+    try validateReceivedPhoto(db, record)
     let priorSave = try String.fetchOne(
       db, sql: "SELECT save_id FROM items WHERE account_id = ? AND item_id = ?",
       arguments: [owner, item])
     if let priorSave {
-      if priorSave != value.saveId {
+      if priorSave != record.saveID {
         try adoptCompetingSave(db, accepted: value, atMs: recordMilliseconds(.now), batch: batch)
       }
       let canonical = try Bool.fetchOne(
@@ -149,7 +134,8 @@ extension RecordStore {
             WHERE i.account_id = ? AND i.item_id = ? AND i.save_id = ?
               AND p.photo_id = ? AND m.meal_id = ?
           )
-          """, arguments: [owner, item, value.saveId, photo.photoId, value.membership.mealId])
+          """,
+        arguments: [owner, item, record.saveID, record.photo.photoId, value.membership.mealId])
       guard canonical == true else { throw RecordSyncError.invalidBody }
     } else {
       try ensureSavedMeal(db, meal: value.membership.mealId)
@@ -157,6 +143,96 @@ extension RecordStore {
       try insertSave(db, body: value, batch: batch)
     }
     try releaseSyncMealWork(db, item: item, savedMeal: value.membership.mealId, atMs: atMs)
+    try projectAwaitingSyncPhoto(db, record, itemAt: value.item.at)
+  }
+
+  /// Photo contents may match across devices, but each selection creates a separate item.
+  private func receiveSyncPick(
+    _ db: Database, _ value: PickRecordBody, atMs: Int64, batch: ArrangementProjectionBatch?
+  ) throws {
+    let record = PhotoRecord(value)
+    let item = record.itemID
+    let meal = value.membership.mealId
+    let photo = record.photo.photoId
+    try validateReceivedPhoto(db, record)
+    if let prior = try Row.fetchOne(
+      db,
+      sql: """
+        SELECT i.save_id, i.method, m.meal_id, m.counts_as_latest, p.photo_id, e.value AS name
+        FROM items i LEFT JOIN memberships m USING (account_id, item_id, save_id)
+        LEFT JOIN item_photos p USING (account_id, item_id, save_id)
+        LEFT JOIN item_edits e ON e.account_id = i.account_id AND e.item_id = i.item_id
+          AND e.op = i.save_id AND e.field = 'name'
+        WHERE i.account_id = ? AND i.item_id = ?
+        """, arguments: [owner, item])
+    {
+      let name: String? = prior["name"]
+      guard prior["save_id"] as String == record.saveID,
+        prior["method"] as String == value.item.method,
+        prior["meal_id"] as String? == meal, prior["photo_id"] as String? == photo,
+        prior["counts_as_latest"] as Bool? == value.membership.countsAsLatest,
+        name.map({ Data($0.utf8) }) == value.name?.value.map({ Data($0.utf8) })
+      else { throw RecordSyncError.invalidBody }
+    } else {
+      guard
+        try Bool.fetchOne(
+          db,
+          sql: "SELECT EXISTS (SELECT 1 FROM item_photos WHERE account_id = ? AND photo_id = ?)",
+          arguments: [owner, photo]) == false
+      else { throw RecordSyncError.invalidBody }
+      try ensureSavedMeal(db, meal: meal)
+      try insertSavedItem(db, value.item)
+      try insertRecordPhoto(db, record, ordinal: 0, itemAt: value.item.at)
+      try insertSavedMembership(
+        db, value.membership, countsAsLatest: value.membership.countsAsLatest)
+      try insertLocation(db, recordWireCopy(value.location))
+      try insertPickedPhotoSource(db, record, source: value.source)
+      if let name = value.name?.value {
+        try insertItemEditField(
+          db, op: record.saveID, item: item, field: "name", value: name,
+          changedAt: recordMilliseconds(value.changedAt))
+      }
+      try refreshArrangements(db, items: [item], batch: batch)
+    }
+    try releaseSyncMealWork(db, item: item, savedMeal: meal, atMs: atMs)
+    try projectAwaitingSyncPhoto(db, record, itemAt: value.item.at)
+  }
+
+  private func insertPickedPhotoSource(
+    _ db: Database, _ record: PhotoRecord, source: PickRecordBodySource
+  ) throws {
+    try db.execute(
+      sql: """
+        INSERT INTO photo_sources (account_id, photo_id, install_id, local_id,
+          original_sha256, original_type) VALUES (?, ?, ?, ?, ?, ?)
+        """,
+      arguments: [
+        owner, record.photo.photoId, record.installID, source.localId,
+        source.originalSha256, source.originalType,
+      ])
+  }
+
+  private func validateReceivedPhoto(_ db: Database, _ record: PhotoRecord) throws {
+    let photo = record.photo
+    guard
+      let prior = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT sha256, byte_count, media_type, pixel_w, pixel_h, orientation
+          FROM photos WHERE account_id = ? AND photo_id = ?
+          """, arguments: [owner, photo.photoId])
+    else { return }
+    guard prior["sha256"] as String == photo.sha256,
+      prior["byte_count"] as Int == photo.byteCount,
+      prior["media_type"] as String == photo.mediaType.rawValue,
+      prior["pixel_w"] as Int == photo.pixelW, prior["pixel_h"] as Int == photo.pixelH,
+      prior["orientation"] as Int == photo.orientation
+    else { throw RecordSyncError.invalidBody }
+  }
+
+  private func projectAwaitingSyncPhoto(_ db: Database, _ record: PhotoRecord, itemAt: Date) throws
+  {
+    let photo = record.photo.photoId
     try db.execute(
       sql: """
         INSERT INTO local_photos (account_id, photo_id, needs_upload, last_use, state)
@@ -165,9 +241,9 @@ extension RecordStore {
           state = 'awaiting' WHERE state = 'cleanup'
         """,
       arguments: [
-        owner, photo.photoId, recordMilliseconds(value.item.at),
+        owner, photo, recordMilliseconds(itemAt),
       ])
-    try protectSyncOriginal(db, photo: photo.photoId)
+    try protectSyncOriginal(db, photo: photo)
   }
 
   func receiveSyncWrite(

@@ -412,9 +412,18 @@ extension RecordStore {
     _ db: Database, body: SaveRecordBody, batch: ArrangementProjectionBatch? = nil
   ) throws {
     let item = body.item
-    let photo = body.photo
     let membership = body.membership
     try insertSavedItem(db, item)
+    try insertRecordPhoto(db, PhotoRecord(body), ordinal: body.link.ordinal, itemAt: item.at)
+    try insertSavedMembership(db, membership)
+    try insertLocation(db, body.location)
+    try refreshArrangements(db, items: [item.itemId], batch: batch)
+  }
+
+  func insertRecordPhoto(_ db: Database, _ record: PhotoRecord, ordinal: Int, itemAt: Date) throws {
+    let photo = record.photo
+    // The non-null column provides a sync sort key even when the photo has no instant.
+    let sortAt = recordMilliseconds(photo.capturedAt ?? itemAt)
     try db.execute(
       sql: """
         INSERT INTO photos (account_id, photo_id, at, offset_min, zone, clock_source,
@@ -423,16 +432,13 @@ extension RecordStore {
         ON CONFLICT (account_id, photo_id) DO NOTHING
         """,
       arguments: [
-        owner, photo.photoId, recordMilliseconds(photo.at), photo.offsetMin, photo.zone,
+        owner, photo.photoId, sortAt, photo.offsetMin, photo.zone,
         photo.clockSource.rawValue, photo.wallTime, photo.sha256, photo.byteCount,
         photo.mediaType.rawValue, photo.pixelW, photo.pixelH, photo.orientation,
       ])
     try db.execute(
       sql: "INSERT INTO item_photos VALUES (?, ?, ?, ?, ?)",
-      arguments: [owner, item.itemId, photo.photoId, body.link.ordinal, item.saveId])
-    try insertSavedMembership(db, membership)
-    try insertLocation(db, body.location)
-    try refreshArrangements(db, items: [item.itemId], batch: batch)
+      arguments: [owner, record.itemID, photo.photoId, ordinal, record.saveID])
   }
 
   /// Projects the item shared by photo and written saves.
@@ -593,6 +599,7 @@ protocol RecordSavedItemFields {
 
 extension SaveRecordBodyItem: RecordSavedItemFields {}
 extension WriteRecordBodyItem: RecordSavedItemFields {}
+extension PickRecordBodyItem: RecordSavedItemFields {}
 
 /// Membership is projected independently of the source and its allowed wire values.
 protocol RecordSavedMembershipFields {
@@ -614,6 +621,7 @@ protocol RecordSavedMembershipFields {
 
 extension SaveRecordBodyMembership: RecordSavedMembershipFields {}
 extension WriteRecordBodyMembership: RecordSavedMembershipFields {}
+extension PickRecordBodyMembership: RecordSavedMembershipFields {}
 
 func recordDayKey(atMs: Int64, offsetMinutes: Int?, wallTime: String?) -> String? {
   guard let day = recordDayClock(atMs: atMs, offsetMinutes: offsetMinutes, wallTime: wallTime)?.day

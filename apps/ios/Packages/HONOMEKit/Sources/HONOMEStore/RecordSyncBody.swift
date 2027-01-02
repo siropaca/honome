@@ -3,7 +3,9 @@ import HONOMEAPI
 import HONOMEDomain
 
 extension RecordStore {
-  static let itemCreationKinds: Set<String> = ["save", "write"]
+  static let itemCreationKinds: Set<String> = [
+    PhotoRecord.Kind.save.rawValue, PhotoRecord.Kind.pick.rawValue, "write",
+  ]
   static let itemCreationKindsSQL = itemCreationKinds.sorted().map { "'\($0)'" }.joined(
     separator: ", ")
 }
@@ -17,6 +19,7 @@ enum SyncRecordBody {
   ])
 
   case save(SaveRecordBody)
+  case pick(PickRecordBody)
   case write(WriteRecordBody, name: String)
   case edit(EditRecordBody)
   case mealMemo(MealMemoRecordBody)
@@ -40,10 +43,14 @@ enum SyncRecordBody {
       Self.instant(header.changedAt), syncID(op)
     else { throw ReadError.invalid }
     switch kind {
-    case "save":
+    case PhotoRecord.Kind.save.rawValue:
       let value = try decoder.decode(SaveRecordBody.self, from: body)
       try Self.validate(value)
       self = .save(value)
+    case PhotoRecord.Kind.pick.rawValue:
+      let value = try decoder.decode(PickRecordBody.self, from: body)
+      try Self.validate(value)
+      self = .pick(value)
     case "write":
       guard let name = try decoder.decode(WriteNameShape.self, from: body).name?.value else {
         throw ReadError.unknownKind
@@ -56,7 +63,9 @@ enum SyncRecordBody {
       }
       try Self.validateCreation(
         op: value.op, save: value.saveId, pair: value.pairedPlaceId, item: value.item,
-        member: value.membership, location: try value.location.map { try recordWireCopy($0) },
+        member: value.membership, location: try value.location.map { try recordWireCopy($0) })
+      try Self.validateShownPlace(
+        member: value.membership,
         shown: try value.shownDecision.map { try recordWireCopy($0) },
         shop: try value.shownShop.map { try recordWireCopy($0) })
       self = .write(value, name: name)
@@ -187,26 +196,86 @@ enum SyncRecordBody {
 
   /// Makes all save components name the same item, photo, meal and operation.
   private static func validate(_ value: SaveRecordBody) throws {
-    let photo = value.photo
-    guard syncID(photo.photoId), safeDate(photo.at), value.link.saveId == value.op,
-      value.link.itemId == value.item.itemId, value.link.photoId == photo.photoId,
-      (0...syncMaxNumber).contains(value.link.ordinal),
+    let record = PhotoRecord(value)
+    try validate(record)
+    guard value.link.itemId == record.itemID, value.link.photoId == record.photo.photoId,
+      (0...syncMaxNumber).contains(value.link.ordinal)
+    else { throw ReadError.invalid }
+    try validateCreation(
+      op: value.op, save: value.saveId, pair: value.pairedPlaceId, item: value.item,
+      member: value.membership, location: value.location)
+    try validateShownPlace(
+      member: value.membership,
+      shown: try value.shownDecision.map { try recordWireCopy($0) },
+      shop: try value.shownShop.map { try recordWireCopy($0) })
+  }
+
+  private static func validate(_ record: PhotoRecord) throws {
+    let photo = record.photo
+    guard record.saveID == record.op, syncID(record.itemID),
+      syncID(record.installID, version: 4), syncID(photo.photoId),
+      photo.capturedAt.map(safeDate) != false,
       syncDigest(photo.sha256), (1...RecordLimits.photoBytes).contains(photo.byteCount),
       (1...syncMaxNumber).contains(photo.pixelW), (1...syncMaxNumber).contains(photo.pixelH),
       (1...8).contains(photo.orientation),
       photo.offsetMin.map({ (-840...840).contains($0) }) != false
     else { throw ReadError.invalid }
+  }
+
+  private static func validate(_ value: PickRecordBody) throws {
+    let record = PhotoRecord(value)
+    try validate(record)
+    let source = value.source
+    guard source.localId?.isEmpty != true, source.originalType?.isEmpty != true,
+      source.originalSha256.map(syncDigest) != false,
+      (source.originalSha256 == nil) == (source.originalType == nil),
+      value.location.state == .fixed
+        ? value.location.position != nil
+        : value.location.position == nil && value.location.region == nil
+    else { throw ReadError.invalid }
+    if let name = value.name?.value { try validateName(name) }
+    let item = value.item
+    let photo = value.photo
+    let wall = try wallMilliseconds(photo.wallTime)
+    switch photo.clockSource {
+    case .unknown:
+      guard photo.at == nil, photo.offsetMin == nil, wall == nil else { throw ReadError.invalid }
+    case .exif:
+      guard let wall else { throw ReadError.invalid }
+      let instant = photo.offsetMin.map { wall - Int64($0) * 60_000 }
+      guard photo.at.map(recordMilliseconds) == instant else { throw ReadError.invalid }
+    }
+    switch item.clockSource {
+    case .opened:
+      guard item.offsetMin != nil, item.wallTime == nil else { throw ReadError.invalid }
+    case .meal:
+      guard value.membership.basis == .chosen, !value.membership.countsAsLatest
+      else { throw ReadError.invalid }
+    case .exif:
+      guard photo.clockSource == .exif, item.offsetMin == photo.offsetMin,
+        try wallMilliseconds(item.wallTime) == wall,
+        photo.at.map({ recordMilliseconds($0) == recordMilliseconds(item.at) }) != false
+      else { throw ReadError.invalid }
+    }
     try validateCreation(
-      op: value.op, save: value.saveId, pair: value.pairedPlaceId, item: value.item,
-      member: value.membership, location: value.location,
-      shown: try value.shownDecision.map { try recordWireCopy($0) },
-      shop: try value.shownShop.map { try recordWireCopy($0) })
+      op: record.op, save: record.saveID, pair: value.pairedPlaceId, item: item,
+      member: value.membership, location: recordWireCopy(value.location))
+  }
+
+  /// Compares local clock values on a UTC scale without assigning a time zone to the photo.
+  private static func wallMilliseconds(_ value: String?) throws -> Int64? {
+    guard let value else { return nil }
+    let timestamp = (value.count == 19 ? value + ".000" : value) + "Z"
+    guard instant(timestamp),
+      let parsed = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(timestamp),
+      safeDate(parsed)
+    else { throw ReadError.invalid }
+    return recordMilliseconds(parsed)
   }
 
   private static func validateCreation(
     op: String, save: String, pair: String?, item: some RecordSavedItemFields,
-    member: some RecordSavedMembershipFields, location: SaveRecordBodyLocation?,
-    shown: PlaceRecordBodyDecision?, shop: PlaceRecordBodyShop?
+    member: some RecordSavedMembershipFields, location: SaveRecordBodyLocation?
   ) throws {
     guard syncID(item.itemId), syncID(member.mealId),
       [pair, member.shownDecisionId].compactMap({ $0 }).allSatisfy({ syncID($0) }),
@@ -222,6 +291,12 @@ enum SyncRecordBody {
       }
       try validate(location)
     }
+  }
+
+  private static func validateShownPlace(
+    member: some RecordSavedMembershipFields,
+    shown: PlaceRecordBodyDecision?, shop: PlaceRecordBodyShop?
+  ) throws {
     if let shown {
       guard shown.mealId == member.mealId, shown.decisionId == member.shownDecisionId else {
         throw ReadError.invalid
@@ -298,7 +373,7 @@ enum SyncRecordBody {
 
   var saveID: String? {
     switch self {
-    case .save(let value): value.saveId
+    case .save, .pick: photoRecord?.saveID
     case .write(let value, _): value.saveId
     case .place(let value): value.saveId
     case .locate(let value): value.saveId
@@ -309,7 +384,7 @@ enum SyncRecordBody {
 
   var directItem: String? {
     switch self {
-    case .save(let value): value.item.itemId
+    case .save, .pick: photoRecord?.itemID
     case .write(let value, _): value.item.itemId
     case .edit(let value): value.itemId
     case .locate(let value): value.itemId
@@ -322,6 +397,7 @@ enum SyncRecordBody {
   var pairedPlaceID: String? {
     switch self {
     case .save(let value): value.pairedPlaceId
+    case .pick(let value): value.pairedPlaceId
     case .write(let value, _): value.pairedPlaceId
     case .locate(let value): value.pairedPlaceId
     default: nil
@@ -331,7 +407,16 @@ enum SyncRecordBody {
   var creationMealID: String? {
     switch self {
     case .save(let value): value.membership.mealId
+    case .pick(let value): value.membership.mealId
     case .write(let value, _): value.membership.mealId
+    default: nil
+    }
+  }
+
+  var photoRecord: PhotoRecord? {
+    switch self {
+    case .save(let value): PhotoRecord(value)
+    case .pick(let value): PhotoRecord(value)
     default: nil
     }
   }

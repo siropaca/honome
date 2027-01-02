@@ -68,7 +68,7 @@ extension RecordStore {
           SELECT repair, enqueued_at, receipt_epoch, accepted_seq, replay_order FROM outbox
           WHERE account_id = ? AND op = ? AND body = ?
           """, arguments: [owner, op.op, Data(op.body.utf8)])
-      if case .save = sent, let queued {
+      if sent.photoRecord != nil, let queued {
         guard (queued["repair"] as Bool) == (request.recordFirst != true),
           (queued["receipt_epoch"] as String?) == nil
         else { throw RecordSyncError.sessionChanged }
@@ -86,15 +86,15 @@ extension RecordStore {
         guard let queued else { continue }
         madeProgress = madeProgress || firstRecordReceipt
         settledWork = true
-        if case .save(let value) = sent, request.recordFirst == true {
-          try protectSyncOriginal(db, photo: value.photo.photoId, recordFirst: true)
-          try keepSaveReceipt(
-            db, entry: entry, save: value, epoch: response.epoch,
+        if let record = sent.photoRecord, request.recordFirst == true {
+          try protectSyncOriginal(db, photo: record.photo.photoId, recordFirst: true)
+          try keepPhotoReceipt(
+            db, entry: entry, body: sent, record: record, epoch: response.epoch,
             enqueuedAt: queued["enqueued_at"], atMs: atMs)
         } else {
           try markSyncCommit(db, op: op, seq: entry.seq, epoch: response.epoch)
-          if case .save(let value) = sent {
-            let confirmed = try confirmSyncOriginal(db, value, recoverable: &recoverable)
+          if let record = sent.photoRecord {
+            let confirmed = try confirmSyncOriginal(db, record, recoverable: &recoverable)
             madeProgress = madeProgress || confirmed
           }
         }
@@ -119,7 +119,7 @@ extension RecordStore {
             kind: primary.kind.rawValue, op: primary.op, body: Data(primary.body.utf8), owner: owner
           )
         }
-        guard case .save(let value) = save, value.photo.photoId == photo else {
+        guard save.photoRecord?.photo.photoId == photo else {
           throw RecordSyncError.invalidReply
         }
         guard queued != nil else { continue }
@@ -180,15 +180,15 @@ extension RecordStore {
         settledWork = true
       case .alreadySaved:
         if index > 0, case .place = sent, alreadySaved == receipt.entry { continue }
-        guard let entry, entry.kind == "save", case .save(let old) = sent,
+        guard let entry, case .save(let old) = sent,
           case .save(let found) = try checkedSyncBody(entry),
           old.item.itemId == found.item.itemId, old.photo == found.photo, found.op != old.op
         else { throw RecordSyncError.invalidReply }
         alreadySaved = receipt.entry
         guard let queued, try !isSyncRemoved(db, item: found.item.itemId) else { continue }
         try receiveSyncSave(db, found, atMs: atMs)
-        try keepSaveReceipt(
-          db, entry: entry, save: found, epoch: response.epoch,
+        try keepPhotoReceipt(
+          db, entry: entry, body: .save(found), record: PhotoRecord(found), epoch: response.epoch,
           enqueuedAt: queued["enqueued_at"], atMs: atMs)
         madeProgress = madeProgress || firstRecordReceipt
         settledWork = true
@@ -271,13 +271,15 @@ extension RecordStore {
   }
 
   /// Preserves the save receipt while making the original-only job independently schedulable.
-  private func keepSaveReceipt(
-    _ db: Database, entry: ReceivedRecord, save: SaveRecordBody, epoch: String,
+  private func keepPhotoReceipt(
+    _ db: Database, entry: ReceivedRecord, body: SyncRecordBody, record: PhotoRecord, epoch: String,
     enqueuedAt: Int64, atMs: Int64
   ) throws {
     guard let raw = entry.body.map({ Data($0.utf8) }) else { return }
-    if try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs, enqueuedAt: enqueuedAt) {
-      try preserveSaveReceiptBeforeList(db, entry: entry, raw: raw, epoch: epoch)
+    if case .save(let save) = body,
+      try queueSyncOriginalRepair(db, save: save, raw: raw, atMs: atMs, enqueuedAt: enqueuedAt)
+    {
+      try preservePhotoReceiptBeforeList(db, entry: entry, raw: raw, epoch: epoch)
       return
     }
     if try Bool.fetchOne(
@@ -295,18 +297,21 @@ extension RecordStore {
       guard existing == raw else { throw RecordSyncError.invalidReply }
     } else {
       try enqueue(
-        db, bytes: raw, op: entry.op, kind: "save", save: save.saveId,
-        meal: save.membership.mealId, atMs: enqueuedAt, items: [save.item.itemId],
+        db, bytes: raw, op: record.op, kind: record.kind.rawValue, save: record.saveID,
+        meal: body.creationMealID, atMs: enqueuedAt, items: [record.itemID],
         timingAtMs: atMs)
     }
     try db.execute(
       sql:
         "UPDATE outbox SET accepted_seq = ?, receipt_epoch = ?, last_code = NULL WHERE account_id = ? AND op = ?",
       arguments: [entry.seq, epoch, owner, entry.op])
+    if record.kind != .save {
+      try preservePhotoReceiptBeforeList(db, entry: entry, raw: raw, epoch: epoch)
+    }
   }
 
-  /// A locally projected save can prove edit dependencies before the list cursor reaches it.
-  private func preserveSaveReceiptBeforeList(
+  /// A locally projected record can prove edit dependencies before the list cursor reaches it.
+  private func preservePhotoReceiptBeforeList(
     _ db: Database, entry: ReceivedRecord, raw: Data, epoch: String
   ) throws {
     let position = try syncPosition(db)
@@ -325,9 +330,11 @@ extension RecordStore {
     try db.execute(
       sql: """
         INSERT INTO inbox (account_id, seq, op, kind, raw, digest, reason, applied)
-        VALUES (?, ?, ?, 'save', ?, ?, ?, 1)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
         """,
-      arguments: [owner, entry.seq, entry.op, raw, entry.digest, Self.saveReceiptAwaitingList])
+      arguments: [
+        owner, entry.seq, entry.op, entry.kind, raw, entry.digest, Self.saveReceiptAwaitingList,
+      ])
   }
 
   /// Keeps the winning deletion's exact receipt until its stream entry is written.
@@ -396,12 +403,13 @@ extension RecordStore {
 
   /// Makes a confirmed and still linked original eligible for backup exclusion.
   private func confirmSyncOriginal(
-    _ db: Database, _ save: SaveRecordBody, recoverable: inout [RecordSyncPhoto]
+    _ db: Database, _ record: PhotoRecord, recoverable: inout [RecordSyncPhoto]
   ) throws -> Bool {
-    let id = save.photo.photoId
+    let id = record.photo.photoId
     guard let photo = try syncPhoto(db, id: id),
-      photo.itemID == save.item.itemId, photo.saveID == save.saveId,
-      photo.original.sha256 == save.photo.sha256, photo.original.byteCount == save.photo.byteCount
+      photo.itemID == record.itemID, photo.saveID == record.saveID,
+      photo.original.sha256 == record.photo.sha256,
+      photo.original.byteCount == record.photo.byteCount
     else { throw RecordSyncError.invalidReply }
     let wasWaiting = try waitsForSyncOriginal(db, photo: id)
     try db.execute(

@@ -108,10 +108,12 @@ extension RecordStorage {
       }
       for item in removed.items { notifyLocation(.cancelled(item)) }
       return try store.read { db, owner in
-        try page.entries.filter { $0.kind == "save" }.compactMap { entry -> RecordSyncPhoto? in
+        try page.entries.compactMap { entry -> RecordSyncPhoto? in
+          guard PhotoRecord.Kind(rawValue: entry.kind) != nil else { return nil }
           guard let raw = entry.body.map({ Data($0.utf8) }),
-            let decoded = try? SyncRecordBody(kind: "save", op: entry.op, body: raw, owner: owner),
-            case .save(let value) = decoded,
+            let decoded = try? SyncRecordBody(
+              kind: entry.kind, op: entry.op, body: raw, owner: owner),
+            let record = decoded.photoRecord,
             try Bool.fetchOne(
               db,
               sql: """
@@ -119,9 +121,9 @@ extension RecordStorage {
                   SELECT 1 FROM inbox i JOIN local_photos l ON l.account_id = i.account_id
                   WHERE i.account_id = ? AND i.op = ? AND i.applied = 1
                     AND l.photo_id = ? AND l.needs_upload = 0 AND l.state = 'available')
-                """, arguments: [owner, entry.op, value.photo.photoId]) == true
+                """, arguments: [owner, entry.op, record.photo.photoId]) == true
           else { return nil }
-          return try store.syncPhoto(db, id: value.photo.photoId)
+          return try store.syncPhoto(db, id: record.photo.photoId)
         }
       }
     }
@@ -139,7 +141,18 @@ extension RecordStorage {
         let version = try Int.fetchOne(
           db, sql: "SELECT decoder_version FROM sync_state WHERE account_id = ?",
           arguments: [store.owner])
-        guard let version, version < syncDecoderVersion else { return .init() }
+        guard let version else { return .init() }
+        if version == syncDecoderVersion {
+          // Replay picks while the shared decoder version still waits for attach support.
+          try db.execute(
+            sql: """
+              UPDATE inbox SET reason = 'dependency'
+              WHERE account_id = ? AND kind = ? AND applied = 0 AND reason = 'unknown_kind'
+              """, arguments: [store.owner, PhotoRecord.Kind.pick.rawValue])
+          guard db.changesCount > 0 else { return .init() }
+          return try store.applySyncInbox(db, retryUnreadable: false)
+        }
+        guard version < syncDecoderVersion else { return .init() }
         let tombstones = try String.fetchAll(
           db, sql: "SELECT item_id FROM removed_items WHERE account_id = ?",
           arguments: [store.owner])
@@ -169,6 +182,7 @@ extension RecordStorage {
 
 let syncMaxNumber = 9_007_199_254_740_991
 let writtenRecordDecoderVersion = 5
+// Advance to 6 when both library operations can be replayed.
 let syncDecoderVersion = writtenRecordDecoderVersion
 
 /// Checks the canonical wire spelling, version and variant of a record identifier.
@@ -249,7 +263,7 @@ extension RecordStore {
     try validateSyncPage(db, page: page, through: through)
     let position = try syncPosition(db)
     for entry in page.entries {
-      try consumeSaveReceiptBeforeList(db, entry: entry, epoch: page.epoch)
+      try consumePhotoReceiptBeforeList(db, entry: entry, epoch: page.epoch)
       let confirmed = try Row.fetchOne(
         db,
         sql: """
@@ -283,17 +297,19 @@ extension RecordStore {
     return removed
   }
 
-  private func consumeSaveReceiptBeforeList(
+  private func consumePhotoReceiptBeforeList(
     _ db: Database, entry: ReceivedRecord, epoch: String
   ) throws {
     guard
       let receipt = try Row.fetchOne(
-        db, sql: "SELECT op, digest FROM inbox WHERE account_id = ? AND seq = ? AND reason = ?",
+        db,
+        sql: "SELECT op, kind, digest FROM inbox WHERE account_id = ? AND seq = ? AND reason = ?",
         arguments: [owner, entry.seq, Self.saveReceiptAwaitingList])
     else { return }
     guard (receipt["op"] as String) == entry.op,
       entry.kind == "purged"
-        || (entry.kind == "save" && (receipt["digest"] as String?) == entry.digest)
+        || (entry.kind == (receipt["kind"] as String)
+          && (receipt["digest"] as String?) == entry.digest)
     else { throw RecordSyncError.reset(epoch) }
     try db.execute(
       sql: "DELETE FROM inbox WHERE account_id = ? AND seq = ?",
@@ -353,9 +369,11 @@ extension RecordStore {
     _ db: Database, entry: ReceivedRecord, atMs: Int64, removals: inout SyncRemovals,
     batch: ArrangementProjectionBatch
   ) throws -> String? {
-    if ["edit", "write"].contains(entry.kind),
+    if ["edit", "write", PhotoRecord.Kind.pick.rawValue].contains(entry.kind),
       let item = try String.fetchOne(
-        db, sql: "SELECT item_id FROM inbox WHERE account_id = ? AND seq = ?",
+        db,
+        sql:
+          "SELECT coalesce(item_id, suppressed_item_id) FROM inbox WHERE account_id = ? AND seq = ?",
         arguments: [owner, entry.seq]),
       try isSyncRemoved(db, item: item)
     {
@@ -381,7 +399,7 @@ extension RecordStore {
       let checksLocalBody: Bool
       switch body {
       case .edit(let edit): checksLocalBody = try !isSyncRemoved(db, item: edit.itemId)
-      case .mealMemo, .write: checksLocalBody = true
+      case .mealMemo, .write, .pick: checksLocalBody = true
       default: checksLocalBody = false
       }
       if checksLocalBody,
@@ -455,18 +473,18 @@ extension RecordStore {
     {
       return true
     }
-    guard case .save(let save) = body else { return false }
+    guard let record = body.photoRecord, record.kind == .save else { return false }
     // A competing save settles the previous local save only if projection adopts it.
     return try Bool.fetchOne(
       db,
       sql: """
         SELECT EXISTS (
           SELECT 1 FROM items i JOIN outbox o ON o.account_id = i.account_id AND o.op = i.save_id
-          WHERE i.account_id = ? AND i.item_id = ? AND i.save_id <> ? AND o.kind = 'save'
+          WHERE i.account_id = ? AND i.item_id = ? AND i.save_id <> ? AND o.kind = ?
             AND o.accepted_seq IS NULL AND o.receipt_epoch IS NULL
             AND o.repair = 0 AND o.replay_order IS NULL
         )
-        """, arguments: [owner, save.item.itemId, save.saveId]) == true
+        """, arguments: [owner, record.itemID, record.saveID, record.kind.rawValue]) == true
   }
 
   /// Clears a sender only on a byte-identical stream entry.
@@ -512,21 +530,22 @@ extension RecordStore {
   func queueSyncOriginalRepair(
     _ db: Database, save: SaveRecordBody, raw: Data, atMs: Int64, enqueuedAt: Int64? = nil
   ) throws -> Bool {
-    guard let photo = try syncPhoto(db, id: save.photo.photoId),
-      photo.itemID == save.item.itemId, photo.saveID == save.saveId,
+    let record = PhotoRecord(save)
+    guard let photo = try syncPhoto(db, id: record.photo.photoId),
+      photo.itemID == record.itemID, photo.saveID == record.saveID,
       try Bool.fetchOne(
         db, sql: "SELECT needs_upload FROM local_photos WHERE account_id = ? AND photo_id = ?",
         arguments: [owner, photo.id]) == true
     else { return false }
     if let queued = try Data.fetchOne(
       db, sql: "SELECT body FROM outbox WHERE account_id = ? AND op = ?",
-      arguments: [owner, save.op])
+      arguments: [owner, record.op])
     {
       guard queued == raw else { return false }
     } else {
       try enqueue(
-        db, bytes: raw, op: save.op, kind: "save", save: save.saveId,
-        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [save.item.itemId],
+        db, bytes: raw, op: record.op, kind: record.kind.rawValue, save: record.saveID,
+        meal: save.membership.mealId, atMs: enqueuedAt ?? atMs, items: [record.itemID],
         timingAtMs: atMs)
     }
     try db.execute(
@@ -539,7 +558,7 @@ extension RecordStore {
           rejection_failures = CASE WHEN repair = 1 THEN rejection_failures ELSE 0 END
         WHERE account_id = ? AND op = ?
           AND (repair = 0 OR accepted_seq IS NOT NULL OR receipt_epoch IS NOT NULL OR replay_order IS NOT NULL)
-        """, arguments: [atMs, owner, save.op])
+        """, arguments: [atMs, owner, record.op])
     return true
   }
 

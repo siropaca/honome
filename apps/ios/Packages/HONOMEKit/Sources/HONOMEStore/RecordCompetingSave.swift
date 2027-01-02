@@ -45,6 +45,7 @@ extension RecordStore {
   func adoptCompetingSave(
     _ db: Database, accepted: SaveRecordBody, atMs: Int64, batch: ArrangementProjectionBatch? = nil
   ) throws {
+    let record = PhotoRecord(accepted)
     let item = accepted.item.itemId
     guard accepted.owner == owner else { throw RecordStoreError.wrongSession }
     guard
@@ -103,8 +104,11 @@ extension RecordStore {
         accepted.item.build, accepted.item.installId, owner, item,
       ])
     try db.execute(
-      sql: "UPDATE item_photos SET save_id = ? WHERE account_id = ? AND item_id = ?",
-      arguments: [accepted.saveId, owner, item])
+      sql: """
+        UPDATE item_photos SET save_id = ?
+        WHERE account_id = ? AND item_id = ? AND photo_id = ? AND save_id = ?
+        """,
+      arguments: [record.saveID, owner, record.itemID, record.photo.photoId, priorSave])
     try db.execute(
       sql: "DELETE FROM memberships WHERE account_id = ? AND item_id = ?", arguments: [owner, item])
     try insertSavedMembership(db, accepted.membership)

@@ -164,7 +164,7 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     }
   }
 
-  @Test func libraryPhotoOperationsStayHeldWithoutBlockingLaterChanges() async throws {
+  @Test func invalidPickAndUnsupportedAttachDoNotBlockLaterChanges() async throws {
     let source = try openStorage()
     _ = try await saveWrittenItem(source)
     let known = try await queued(source)
@@ -198,7 +198,7 @@ struct RecordWriteReceiveTests: RecordReviewFixture {
     try await target.read { (db, _) throws -> Void in
       let rows = try Row.fetchAll(
         db, sql: "SELECT reason, raw FROM inbox WHERE kind IN ('pick', 'attach') ORDER BY seq")
-      #expect(rows.map { $0["reason"] as String } == ["unknown_kind", "unknown_kind"])
+      #expect(rows.map { $0["reason"] as String } == ["invalid_body", "unknown_kind"])
       #expect(rows.map { $0["raw"] as Data } == held.map(\.raw))
     }
   }

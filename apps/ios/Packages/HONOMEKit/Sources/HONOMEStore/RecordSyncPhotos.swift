@@ -299,7 +299,9 @@ extension RecordStore {
       let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT f.*, p.item_id, p.save_id FROM photos f JOIN item_photos p USING (account_id, photo_id)
+          SELECT f.sha256, f.byte_count, f.media_type, f.pixel_w, f.pixel_h, f.orientation,
+            p.item_id, p.save_id
+          FROM photos f JOIN item_photos p USING (account_id, photo_id)
           WHERE f.account_id = ? AND f.photo_id = ? AND NOT EXISTS (
             SELECT 1 FROM removed_items r WHERE r.account_id = p.account_id AND r.item_id = p.item_id
           ) ORDER BY p.item_id LIMIT 1
