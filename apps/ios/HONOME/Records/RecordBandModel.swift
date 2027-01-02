@@ -84,6 +84,13 @@ final class RecordBandModel {
   /// Transfers the save assertion to the account worker after the record is durable.
   var onSaved: (@MainActor (UUID, RecordSyncExecution) async -> Void)?
 
+  /// Transfers the assertion to the account’s sync wake-up after either kind of save.
+  func wakeAfterSave(_ id: UUID, execution: RecordSyncExecution) -> Bool {
+    guard let onSaved else { return false }
+    Task { await onSaved(id, execution) }
+    return true
+  }
+
   /// Associates the accessory with the active signed-in storage.
   init(storage: RecordStorage, thumbnails: RecordThumbnailCache? = nil) {
     self.storage = storage
@@ -262,6 +269,17 @@ final class RecordBandModel {
 
   func discardMealOpening() {
     nextMealOpening = nil
+  }
+
+  /// Resolves a picked shop and formats the place on either recording surface.
+  func placeWords(for place: RecordPlace?, locating: Bool) async -> RecordWords.Place {
+    let name: String?
+    if case .shop(let id) = place {
+      name = try? await storage.recordShopLabel(id: id)
+    } else {
+      name = nil
+    }
+    return RecordWords.previewPlace(place, locating: locating, shopName: name)
   }
 
   /// Displays a transient notice without shifting the accessory.

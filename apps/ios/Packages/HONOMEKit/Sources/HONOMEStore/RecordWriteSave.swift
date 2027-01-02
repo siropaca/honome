@@ -159,7 +159,7 @@ extension RecordStore {
       }
       let previous = option?.place
       let intent = RecordPreviewIntent(
-        mode: payload.mealChoice == .new ? .new : .automatic, selectedPlace: selected)
+        mode: payload.previewMode, selectedPlace: selected)
       let shown = previous.flatMap { RecordMealPlace.decided($0.decision, shop: $0.shop).selection }
       let choice = previewChoice(intent: intent, previousPlace: shown, canJoin: option?.meal != nil)
       let meal = choice.action == .add ? option?.meal : nil

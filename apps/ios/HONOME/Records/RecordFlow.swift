@@ -84,6 +84,7 @@ final class RecordFlow {
   private let resolver: any RegionResolving
   private var finderFix: CaptureLocation?
   private var locationSession: RecordLocationSession?
+  var locationDidChange: ((UUID, LocationStatus) -> Void)?
   var tracker: LocationTracker? { locationSession?.tracker }
   private var shutterFinderFix: CaptureLocation?
   private var locationAuthorization: LocationAuthorization = .undetermined
@@ -176,7 +177,10 @@ final class RecordFlow {
     }
     let session = RecordLocationSession(
       storage: band.storage, driver: location, resolver: resolver,
-      onState: { [weak self] id, state in self?.receivedLocation(id, state: state) },
+      onState: { [weak self] id, state in
+        self?.receivedLocation(id, state: state)
+        self?.locationDidChange?(id, state)
+      },
       onFinderLocation: { [weak self] value in self?.updateFinderLocation(value) },
       onError: { [weak self] _ in self?.logger.error("Record location write failed") })
     self.locationSession = session
@@ -686,10 +690,7 @@ final class RecordFlow {
         let save = try await storage.save(
           capture: context, shown: shown, atMs: RecordClock.milliseconds())
         let committedAt = ProcessInfo.processInfo.systemUptime
-        if let onSaved = band.onSaved {
-          handedOff = true
-          Task { await onSaved(save, execution) }
-        }
+        handedOff = band.wakeAfterSave(save, execution: execution)
         band.recordUsage { await $0.save() }
         band.keptPlaceChanged = movedMeal
         logger.notice(
@@ -965,7 +966,7 @@ final class RecordFlow {
           try await self?.before(.project)
           for try await value in try await storage.observeRecords(request) {
             guard !Task.isCancelled, let self else { return }
-            let place = await placeWords(
+            let place = await band.placeWords(
               for: value.preview?.place, locating: value.previewLocating && !locationIsDenied)
             let area = try? await storage.recordAreaOption(
               itemID: editing ? capture.itemID : nil, finderRegion: region)
@@ -1010,17 +1011,6 @@ final class RecordFlow {
       }
       if showingCamera { project(capture: context, editing: true) }
     }
-  }
-
-  /// Resolves a shop's display name without re-running meal or place rules.
-  private func placeWords(for place: RecordPlace?, locating: Bool) async -> RecordWords.Place {
-    let name: String?
-    if case .shop(let id) = place {
-      name = try? await storage.recordShopLabel(id: id)
-    } else {
-      name = nil
-    }
-    return RecordWords.previewPlace(place, locating: locating, shopName: name)
   }
 
   /// Snapshots the clock and location without deriving a meal or place.

@@ -1,0 +1,446 @@
+import HONOMEAccount
+import HONOMEDomain
+import HONOMELocation
+import HONOMEStore
+import SwiftUI
+
+/// Owns the account’s writing draft while it is presented in this window.
+@MainActor @Observable
+final class RecordWriteFlow {
+  private let band: RecordBandModel
+  private let windows: RecordWindowFlows
+  private weak var owner: RecordFlow?
+  private var session: RecordWriteSession?
+  private var opening = false
+  private var operation: Task<Void, Never>?
+  private var meal: RecordWriteMealContext?
+  private var selectionName: String?
+  private var status: LocationStatus?
+  private var measuredArea: RecordPlace?
+  private var focusName = true
+  private var picking = false
+  private var restoreShopFocus = false
+  private var alert: RecordWritePageState.Alert?
+  private(set) var saving = false
+  private var failureWasDiscard = false
+  var problem: LocalizedStringResource?
+  var onSaved: (RecordWriteCompletion) -> Void = { _ in }
+  var captureInput: ((Bool) -> (name: String, composing: Bool)?)?
+
+  #if INTERNAL && targetEnvironment(simulator)
+    var nameCheckpointed: Bool { session?.nameCheckpointed == true }
+  #endif
+
+  var showing: Bool { session != nil }
+  var isBusy: Bool { opening || showing || operation != nil }
+  private var storage: RecordStorage { band.storage }
+
+  init(band: RecordBandModel, windows: RecordWindowFlows, owner: RecordFlow) {
+    self.band = band
+    self.windows = windows
+    self.owner = owner
+    owner.locationDidChange = { [weak self] id, state in self?.locationChanged(id, state: state) }
+  }
+
+  /// Entry point for the strip and for callers that already display a particular meal.
+  func open(addingTo mealID: UUID? = nil, at date: Date = .now) async {
+    await open(addingTo: mealID, at: date, revision: nil, canPresent: { true })
+  }
+
+  func restore(revision: Int64, canPresent: () -> Bool) async {
+    await open(addingTo: nil, at: .now, revision: revision, canPresent: canPresent)
+  }
+
+  private func open(
+    addingTo mealID: UUID?, at date: Date, revision: Int64?, canPresent: () -> Bool
+  ) async {
+    guard !isBusy, let owner, canPresent() else { return }
+    if let revision, !windows.canRestoreWrite(revision: revision, in: owner) { return }
+    guard windows.claimWrite(in: owner) else {
+      if revision == nil, windows.admitsEditing(in: owner) { problem = .dishEditingElsewhere }
+      return
+    }
+    opening = true
+    defer {
+      opening = false
+      if session == nil { windows.releaseWrite(in: owner) }
+    }
+    do {
+      let opened = try await storage.openWriteDraft(expectedRevision: revision)
+      guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
+      if opened.discardedUnreadable { problem = .dishDraftUnreadable }
+      if revision != nil, opened.draft == nil { return }
+      let now = RecordClock.milliseconds(date)
+      let offset = TimeZone.current.secondsFromGMT(for: date) / 60
+      let target = opened.draft?.payload.entry.meal?.mealID ?? mealID
+      let context: RecordWriteMealContext?
+      if let draft = opened.draft, draft.payload.entry.meal == nil {
+        context = nil
+      } else {
+        context = try await storage.writeMealContext(
+          atMs: now, offsetMinutes: offset, mealID: target)
+      }
+      if mealID != nil, context == nil, opened.draft == nil {
+        problem = .dishGone
+        return
+      }
+      guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner) else { return }
+
+      let input: RecordWriteDraftPayload
+      let newMeasurement: UUID?
+      if let draft = opened.draft {
+        input = draft.payload
+        newMeasurement = nil
+      } else {
+        let entry: RecordWriteDraftPayload.Entry
+        if mealID != nil, let context {
+          entry = .add(to: context.snapshot)
+          newMeasurement = nil
+        } else {
+          entry = .plus(currentMeal: context?.snapshot)
+          newMeasurement = try await storage.beginWriteDraftLocation(
+            openedAt: now, expectedRevision: opened.revision)
+        }
+        input = .init(
+          openedAt: now, offsetMinutes: offset, entry: entry,
+          mealChoice: context == nil ? .new : .current, field: .name(itemIndex: 0),
+          measurementItemID: newMeasurement)
+      }
+      let job: RecordLocationJob?
+      if let id = opened.draft?.payload.measurementItemID, input.locationFix == nil {
+        job = try await storage.locationJobs(atMs: now, itemID: id).first
+      } else {
+        job = nil
+      }
+      let shopName: String?
+      if case .shop(let id) = input.selectedPlace {
+        shopName = try? await storage.recordShopLabel(id: id)
+      } else {
+        shopName = nil
+      }
+      guard canPresent(), !Task.isCancelled, windows.admitsEditing(in: owner),
+        windows.cameraPresenter(for: owner)?.showingCamera != true
+      else {
+        if newMeasurement != nil {
+          try await storage.discardWriteDraft(expectedRevision: opened.revision, atMs: now)
+        }
+        return
+      }
+      meal = context
+      selectionName = shopName
+      focusName = input.field == .name(itemIndex: 0)
+      picking = input.field == .shopName
+      restoreShopFocus = picking
+      measuredArea = input.locationFix?.region?.selectablePlace
+      status = nil
+      band.clearNotice()
+      session = .init(storage: storage, payload: input, revision: opened.revision)
+      if let job {
+        owner.tracker?.restore(id: job.itemID, window: job.window)
+      } else if let newMeasurement {
+        owner.tracker?.shutter(id: newMeasurement, at: date)
+      }
+    } catch RecordStoreError.wrongSession {
+      return
+    } catch {
+      if let revision {
+        if !Task.isCancelled { windows.deferWriteRecovery(revision: revision) }
+      } else {
+        problem = .dishFailed
+      }
+    }
+  }
+
+  /// Refreshes the destination label after time has passed while the cover was in the background.
+  func refreshMeal(at date: Date = .now) async {
+    guard let session, let id = session.payload.entry.meal?.mealID else { return }
+    let now = RecordClock.milliseconds(date)
+    let offset = TimeZone.current.secondsFromGMT(for: date) / 60
+    guard
+      let context = try? await storage.writeMealContext(
+        atMs: now, offsetMinutes: offset, mealID: id), self.session === session
+    else { return }
+    meal = context
+  }
+
+  /// Requests system permission only once this editor has a window to receive it.
+  func presented() {
+    if let id = session?.payload.measurementItemID { owner?.tracker?.preview(id: id) }
+  }
+
+  var state: RecordWritePageState? {
+    guard let input = session?.payload else { return nil }
+    let inherited = inheritedPlace(input)
+    let joins = input.joins(inherited)
+    let place = selectedLocation(input)
+    let displayed: RecordWords.Place
+    if case .add = input.entry {
+      displayed = RecordWords.place(inherited)
+    } else if case .newShop(let name) = input.selectedPlace {
+      displayed = RecordWords.place(.shop(name))
+    } else if joins, input.selectedPlace == nil, inherited.joiningSelection != nil {
+      displayed = RecordWords.place(inherited)
+    } else {
+      let shown = place ?? measuredArea
+      displayed = RecordWords.previewPlace(
+        shown, locating: shown == nil && isLocating(input), shopName: selectionName)
+    }
+    let note = placeNote(input)
+    let picker: RecordPlacePanel.State? =
+      picking
+      ? .init(
+        selected: input.selectedPlace == nil
+          ? (joins ? inherited.joiningSelection ?? measuredArea : measuredArea) : place,
+        area: measuredArea, locating: isLocating(input),
+        note: note, settings: owner?.locationIsDenied == true || status == .denied,
+        effect: joins ? meal.map { .init(join: $0.join, place: inherited) } : nil,
+        focusShop: restoreShopFocus, focusChanged: updateShopFocus,
+        catalog: { [storage, id = input.measurementItemID] in
+          try await storage.previousShopCatalog(
+            search: id.map(RecordShopSearch.write) ?? .camera(nil))
+        })
+      : nil
+    return .init(
+      name: input.items[0].name, meal: mealState(input, joins: joins), place: displayed,
+      placeNote: displayed.kind == .none ? note : nil, picker: picker, alert: alert,
+      focusName: focusName, saving: saving)
+  }
+
+  var actions: RecordWritePageActions {
+    .init(
+      changeName: changeName, focusName: updateNameFocus, selectNewMeal: selectNewMeal,
+      changePlace: openPicker, closePlace: closePicker, selectPlace: selectPlace,
+      openLocationSettings: CLLocationPermission.openSettings, close: close, save: save,
+      resume: { [weak self] in self?.alert = nil }, discard: discard, retry: retry,
+      copyFailed: copyFailed, closeAfterFailure: discard)
+  }
+
+  private var acceptsInput: Bool { session != nil && operation == nil && alert == nil }
+
+  private func changeName(_ name: String) {
+    guard acceptsInput else { return }
+    session?.change { $0.items[0].name = name }
+  }
+
+  private func updateNameFocus(_ focused: Bool) {
+    guard acceptsInput, !picking else { return }
+    focusName = focused
+    session?.change { $0.field = focused ? .name(itemIndex: 0) : nil }
+  }
+
+  private func selectNewMeal(_ new: Bool) {
+    guard acceptsInput, let session, case .plus = session.payload.entry else { return }
+    let place = inheritedPlace(session.payload)
+    session.change { $0.switchMeal(new: new, joiningPlace: place) }
+    if session.payload.selectedPlace == nil { selectionName = nil }
+  }
+
+  private func openPicker() {
+    guard acceptsInput, let session, case .plus = session.payload.entry else { return }
+    settleName()
+    picking = true
+  }
+
+  private func closePicker() {
+    guard acceptsInput, picking else { return }
+    picking = false
+    restoreShopFocus = false
+    session?.change { $0.field = focusName ? .name(itemIndex: 0) : nil }
+  }
+
+  private func updateShopFocus(_ focused: Bool) {
+    guard acceptsInput, picking else { return }
+    session?.change { $0.field = focused ? .shopName : nil }
+  }
+
+  private func selectPlace(_ choice: RecordPlacePanel.Selection) {
+    guard acceptsInput, picking, let session else { return }
+    switch choice {
+    case .newShop(let name):
+      selectionName = nil
+      session.change { $0.selectedPlace = .newShop(name: name) }
+    case .place(let place):
+      selectionName = nil
+      session.change { $0.selectedPlace = .init(place) }
+      if case .shop(let id) = place {
+        Task {
+          let words = await band.placeWords(for: place, locating: false)
+          guard self.session === session, session.payload.selectedPlace == .shop(id) else { return }
+          selectionName = words.name
+        }
+      }
+    }
+    closePicker()
+  }
+
+  private func inheritedPlace(_ input: RecordWriteDraftPayload) -> RecordMealPlace {
+    input.entry.meal?.place ?? .unknown
+  }
+
+  private func selectedLocation(_ input: RecordWriteDraftPayload) -> RecordPlace? {
+    switch input.selectedPlace {
+    case .shop(let id): .shop(id)
+    case .home: .home
+    case .region(let region): .region(region)
+    case .noPlace: RecordPlace.noPlace
+    case .newShop, nil: nil
+    }
+  }
+
+  private func mealState(_ input: RecordWriteDraftPayload, joins: Bool) -> RecordWritePageState.Meal
+  {
+    switch input.entry {
+    case .plus:
+      let join = meal.map {
+        RecordWritePageState.Meal.Join(count: $0.join.count, earlier: $0.join.earlier)
+      }
+      return .choose(join, joins: joins)
+    case .add(let copy):
+      if copy.wasCurrent, meal?.join.earlier == false { return .addToCurrent }
+      let day = dayOf(atMs: copy.startedAt, offsetMinutes: copy.startedOffsetMinutes)
+      let today = RecordWords.today()
+      let title =
+        day.map { RecordWords.dayTitle($0, today: today) } ?? String(localized: .mealEarlier)
+      return .addToEarlier(day: title)
+    }
+  }
+
+  private func isLocating(_ input: RecordWriteDraftPayload) -> Bool {
+    guard input.measurementItemID != nil, owner?.locationIsDenied != true else { return false }
+    return status == .pending || (status == nil && input.locationFix == nil)
+  }
+
+  private func placeNote(_ input: RecordWriteDraftPayload) -> LocalizedStringResource? {
+    guard input.measurementItemID != nil else { return nil }
+    if owner?.locationIsDenied == true || status == .denied { return .placeNotAllowed }
+    if status == .unavailable || input.locationFix?.state == .unavailable { return .placeNotFound }
+    if case .located(_, nil)? = status { return .placeUnnamed }
+    if input.locationFix?.state == .fixed, measuredArea == nil { return .placeUnnamed }
+    return nil
+  }
+
+  private func locationChanged(_ id: UUID, state: LocationStatus) {
+    guard session?.payload.measurementItemID == id else { return }
+    status = state
+    if case .located(_, let region) = state { measuredArea = region?.selectablePlace }
+  }
+
+  /// Pulls committed input directly when the field’s deferred delegate update has not run.
+  private func settleName(endingComposition: Bool = true) {
+    guard let input = captureInput?(endingComposition), !input.composing else { return }
+    changeName(singleLineItemName(input.name))
+  }
+
+  private func close() {
+    guard acceptsInput else { return }
+    settleName()
+    if session?.payload.hasName == true {
+      alert = .discard
+    } else {
+      discard()
+    }
+  }
+
+  private func save() {
+    guard acceptsInput, !picking, let session, captureInput?(false)?.composing != true else {
+      return
+    }
+    settleName(endingComposition: false)
+    guard state?.saveNote == nil else { return }
+    saving = true
+    failureWasDiscard = false
+    let pressed = RecordClock.milliseconds()
+    operation = Task {
+      let execution = RecordSyncExecution {}
+      var handedOff = false
+      defer {
+        if !handedOff { execution.end() }
+        saving = false
+        operation = nil
+      }
+      do {
+        let usage = await band.usage?.editUsageConsent()
+        let result = try await session.complete(atMs: pressed, usage: usage)
+        handedOff = band.wakeAfterSave(result.itemID, execution: execution)
+        finish()
+        band.say(.kept)
+        onSaved(result)
+      } catch RecordEditError.operationTooLarge {
+        problem = .dishTextTooLong
+      } catch RecordStoreError.wrongSession {
+        finish()
+      } catch {
+        alert = .saveFailed
+      }
+    }
+  }
+
+  private func discard() {
+    guard operation == nil, let session else { return }
+    alert = nil
+    failureWasDiscard = true
+    operation = Task {
+      defer { operation = nil }
+      do {
+        try await session.discard()
+        finish()
+      } catch RecordStoreError.wrongSession {
+        finish()
+      } catch {
+        alert = .saveFailed
+      }
+    }
+  }
+
+  private func retry() {
+    alert = nil
+    if failureWasDiscard { discard() } else { save() }
+  }
+
+  private func copyFailed() {
+    alert = nil
+    problem = .dishFailedNote
+  }
+
+  func checkpoint() async {
+    if acceptsInput, !picking { settleName(endingComposition: false) }
+    try? await session?.checkpoint()
+  }
+
+  /// Keeps the current input for the same account while its window is being retired.
+  func park() async -> Bool {
+    while opening, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)) }
+    guard !Task.isCancelled else { return false }
+    await operation?.value
+    guard let session else { return true }
+    if acceptsInput, !picking { settleName() }
+    let task = Task {
+      do {
+        if session.payload.hasName {
+          try await session.checkpoint()
+        } else {
+          try await session.discard()
+        }
+        finish()
+      } catch RecordStoreError.wrongSession {
+        finish()
+      } catch {
+        alert = .saveFailed
+      }
+    }
+    operation = task
+    await task.value
+    operation = nil
+    return self.session == nil
+  }
+
+  private func finish() {
+    if let id = session?.payload.measurementItemID { owner?.tracker?.dismissPreview(id: id) }
+    session = nil
+    alert = nil
+    picking = false
+    restoreShopFocus = false
+    captureInput = nil
+    if let owner { windows.releaseWrite(in: owner) }
+  }
+}

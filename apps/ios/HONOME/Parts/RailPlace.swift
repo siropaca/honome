@@ -109,3 +109,18 @@ enum RailPlace {
     }
   }
 }
+
+/// The page edges are shared by the card editor and the page for writing a new item.
+struct RecordEditorSpread {
+  let leftWidth: CGFloat
+  let rightStart: CGFloat
+  let rightEdge: CGFloat
+
+  init(size: CGSize, regions: CameraRegions, book: Bool, rail: Bool) {
+    let division = regions.divisions.first
+    let gutter = Tokens.Space.space3
+    leftWidth = book ? (division?.minX ?? size.width / 2 - gutter) : 0
+    rightStart = book ? (division?.maxX ?? size.width / 2 + gutter) : 0
+    rightEdge = size.width - (rail ? RailPlace.width : 0)
+  }
+}

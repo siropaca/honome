@@ -76,6 +76,7 @@
 				Records/RecordMealFlow.swift,
 				Records/RecordPhotoPan.swift,
 				Records/RecordRollFlow.swift,
+				Records/RecordWriteSession.swift,
 				Internal/RecordSyncUITestFixture.swift,
 			);
 			target = 1A0B0C0D0E0F000000000021 /* HONOMEUITests */;

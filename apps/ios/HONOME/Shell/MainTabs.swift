@@ -49,6 +49,9 @@ struct MainTabs: View {
   @State private var recordClockChange = 0
   @State private var recordBand: RecordBandModel?
   @State private var recordFlow: RecordFlow?
+  @State private var writeFlow: RecordWriteFlow?
+  @State private var writeCover = false
+  private let onWriteSaved: (RecordWriteCompletion) -> Void
   @State private var coverFlow: RecordFlow?
   @State private var recordWorker: RecordSync?
   @State private var mealFlow: RecordMealFlow?
@@ -82,7 +85,8 @@ struct MainTabs: View {
     daysCommand: DaysNavigationCommand? = nil, daysCommandTab: TabKey = .days,
     daysCovered: Bool = false, syncSettings: RecordSyncSettings? = nil,
     syncNoticeAction: ((RecordSyncPresentation.Notice.Destination) -> Void)? = nil,
-    syncSignInAvailable: Bool = false
+    syncSignInAvailable: Bool = false,
+    onWriteSaved: @escaping (RecordWriteCompletion) -> Void = { _ in }
   ) {
     self.model = model
     self.account = account
@@ -97,6 +101,7 @@ struct MainTabs: View {
     self.syncSettings = syncSettings
     self.syncNoticeAction = syncNoticeAction
     self.syncSignInAvailable = syncSignInAvailable
+    self.onWriteSaved = onWriteSaved
     self.patternNotice = patternNotice
     self.showsPatternSettings = showsPatternSettings
     self.showsPatternMeal = showsPatternMeal
@@ -176,6 +181,7 @@ struct MainTabs: View {
         } else {
           NowStrip(
             records: recordBand, openMeal: openMeal,
+            write: { Task { await openWriting() } },
             historyLoading: daysLive?.content.state == .loading,
             example: model.selectedTab == .days
               ? daysLive?.content.example?.first?.meals.first : nil,
@@ -253,15 +259,31 @@ struct MainTabs: View {
       applySyncAvailability()
       recordFlow = flow
       windows.attach(flow)
+      let writer = RecordWriteFlow(band: band, windows: windows, owner: flow)
+      writer.onSaved = { [weak account, onWriteSaved] result in
+        guard account?.generation == generation else { return }
+        onWriteSaved(result)
+      }
+      writeFlow = writer
       let dishes = RecordDishWindow(
         band: band, worker: nil, windows: windows,
         owner: flow, failSave: Self.failsFixtureDishSave)
       dishWindow = dishes
       windows.attachEditing(
         .init(
-          busy: { dishes.isBusy }, checkpoint: { await dishes.checkpoint() },
-          park: { await dishes.prepare() },
-          parkForRescue: { await dishes.prepare(forRescue: true) }), to: flow)
+          busy: { dishes.isBusy || writer.isBusy },
+          checkpoint: {
+            await dishes.checkpoint()
+            await writer.checkpoint()
+          },
+          park: {
+            guard await writer.park() else { return false }
+            return await dishes.prepare()
+          },
+          parkForRescue: {
+            guard await writer.park() else { return false }
+            return await dishes.prepare(forRescue: true)
+          }), to: flow)
       windows.update(flow, foreground: scenePhase != .background, photos: [])
       defer {
         windows.detach(flow)
@@ -282,7 +304,7 @@ struct MainTabs: View {
     .onChange(of: dishRecovery, initial: true) { _, request in
       guard request.ready, let window = dishWindow else { return }
       Task { [window] in
-        await window.restore(load: daysLive?.loader) { [weak window] in
+        await window.restore(load: daysLive?.loader, writer: writeFlow) { [weak window] in
           guard let window else { return false }
           return dishWindow === window && mayPresentRecoveredEdit
         }
@@ -299,6 +321,7 @@ struct MainTabs: View {
 
   private func clearRecordSurface() {
     recordFlow = nil
+    writeFlow = nil
     recordBand = nil
     mealFlow = nil
     reviewPlace = nil
@@ -389,7 +412,10 @@ struct MainTabs: View {
           dishWindow?.feelings.leave(on: surface)
         }
       }
-      if phase == .active { dishWindow?.resumeObservation() }
+      if phase == .active {
+        dishWindow?.resumeObservation()
+        Task { await writeFlow?.refreshMeal() }
+      }
     }
     .task(id: presentedCameraFlow.map(ObjectIdentifier.init)) {
       presentedCameraFlow?.setScene(scenePhase)
@@ -468,6 +494,23 @@ struct MainTabs: View {
           }
         }
       }
+      .fullScreenCover(
+        isPresented: Binding(get: { writeFlow?.showing == true }, set: { _ in }),
+        onDismiss: { writeCover = false }
+      ) {
+        if let writeFlow {
+          RecordWritePresentation(flow: writeFlow)
+            .interactiveDismissDisabled()
+            .onAppear { writeCover = true }
+        }
+      }
+      .noticeAlert(
+        Text(writeFlow?.problem ?? .dishFailed),
+        isPresented: Binding(
+          get: { writeFlow?.problem != nil && writeFlow?.showing != true && !writeCover },
+          set: { if !$0 { writeFlow?.problem = nil } }),
+        dismissRole: nil
+      )
       .overlay {
         if daysSettingsInBand, !daysCovered, let back = railBack {
           GeometryReader { full in
@@ -551,7 +594,7 @@ struct MainTabs: View {
         TabNotice(
           account: account, band: recordBand, patternNotice: patternNotice,
           visible: scenePhase == .active && !reauthenticationPresented && !pausesNotices
-            && !isShowingSettings && coverFlow == nil
+            && !isShowingSettings && coverFlow == nil && !writeCover
             && dishWindow?.card == nil && dishWindow?.mealMemo.card == nil
             && presentedCameraFlow?.showingCamera != true
             && recordFlow?.rollFlow.askingPermission != true && mealFlow?.removal.presenting != true
@@ -1020,7 +1063,7 @@ struct MainTabs: View {
     showsStrip && !isShowingSettings && scenePhase == .active
       && !daysCovered && !showsPatternMeal && mealFlow == nil
       && arrangement == nil && reviewPlace == nil
-      && coverFlow == nil
+      && coverFlow == nil && !writeCover && writeFlow?.showing != true
       && presentedCameraFlow?.showingCamera != true
       && dishWindow?.presentingEdit != true && dishWindow?.mealMemo.presenting != true
       && dishWindow?.problem == nil && dishWindow?.mealMemo.problem == nil
@@ -1037,6 +1080,15 @@ struct MainTabs: View {
       meal: meal, snapshot: snapshot, band: recordBand,
       resolver: BundledRecordRegions.shared, questionOpening: opening)
     Task { await recordWorker?.wake(.sheetOpened) }
+  }
+
+  /// Keeps the explicit entry in the same window as its strip or meal.
+  private func openWriting(addingTo mealID: UUID? = nil) async {
+    let openedAt = Date.now
+    guard let recordFlow, let writeFlow, dishWindow?.isBusy == false else { return }
+    if !recordFlow.recoveryReady { await recordFlow.recover() }
+    guard self.recordFlow === recordFlow, mayPresentRecoveredEdit else { return }
+    await writeFlow.open(addingTo: mealID, at: openedAt)
   }
 
   private static var failsFixtureDishSave: Bool {
@@ -1078,7 +1130,9 @@ struct MainTabs: View {
 
   private var mayPresentRecoveredEdit: Bool {
     scenePhase == .active && recordFlow?.recoveryReady == true && coverFlow == nil
-      && presentedCameraFlow?.showingCamera != true
+      && presentedCameraFlow?.showingCamera != true && !writeCover && writeFlow?.showing != true
+      && writeFlow?.problem == nil
+      && (!daysListVisible || account?.recordWindows.nextDamagedPhoto == nil)
   }
 
   private var syncReady: Bool {

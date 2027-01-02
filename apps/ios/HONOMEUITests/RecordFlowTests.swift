@@ -90,6 +90,93 @@ final class RecordFlowTests: XCTestCase {
     XCTAssertFalse(duplicate)
   }
 
+  func testWritingSlotStaysOwnedWhileItsWindowIsInTheBackground() throws {
+    let windows = RecordWindowFlows()
+    let first = try fixture()
+    let second = try fixture()
+    for flow in [first, second] {
+      windows.attach(flow)
+      windows.update(flow, foreground: true, photos: [])
+    }
+    XCTAssertTrue(windows.claimWrite(in: first))
+    windows.update(first, foreground: false, photos: [])
+    XCTAssertFalse(windows.claimWrite(in: second))
+    XCTAssertFalse(windows.canRestoreEditing(in: second))
+    windows.releaseWrite(in: first)
+    XCTAssertTrue(windows.claimWrite(in: second))
+  }
+
+  func testWritingCommitsOnlyLatestInputAndLeavesNoRecoverableDraft() async throws {
+    let flow = try fixture()
+    await flow.recover()
+    let storage = flow.band.storage
+    let opened = try await storage.openWriteDraft()
+    let at = RecordClock.milliseconds()
+    let session = RecordWriteSession(
+      storage: storage,
+      payload: .init(
+        openedAt: at, offsetMinutes: 0, entry: .plus(currentMeal: nil), mealChoice: .new),
+      revision: opened.revision)
+    session.change { $0.items[0].name = "To" }
+    session.change { $0.items[0].name = "Toast" }
+
+    let result = try await session.complete(atMs: at + 1, usage: nil)
+    let item = try await storage.itemEditContext(result.itemID)
+    XCTAssertEqual(item.fields.name.value, "Toast")
+    XCTAssertTrue(result.bandChanged)
+    let recovery = try await storage.recordDraftRecoveryOrder()
+    XCTAssertTrue(recovery.isEmpty)
+  }
+
+  func testWritingDiscardDrainsQueuedInputAndCancelsLocation() async throws {
+    let flow = try fixture()
+    await flow.recover()
+    let storage = flow.band.storage
+    let opened = try await storage.openWriteDraft()
+    let at = RecordClock.milliseconds()
+    let item = try await storage.beginWriteDraftLocation(
+      openedAt: at, expectedRevision: opened.revision)
+    let session = RecordWriteSession(
+      storage: storage,
+      payload: .init(
+        openedAt: at, offsetMinutes: 0, entry: .plus(currentMeal: nil), mealChoice: .new,
+        measurementItemID: item),
+      revision: opened.revision)
+    session.change { $0.items[0].name = "Soup" }
+    session.change { $0.items[0].name = "Miso soup" }
+    try await session.discard()
+    let reopened = try await storage.openWriteDraft()
+    let jobs = try await storage.locationJobs(atMs: at)
+    XCTAssertNil(reopened.draft)
+    XCTAssertFalse(jobs.contains { $0.itemID == item })
+    let next = try await storage.beginWriteDraftLocation(
+      openedAt: at + 1, expectedRevision: reopened.revision)
+    XCTAssertNotEqual(next, item)
+  }
+
+  func testWritingMealSnapshotKeepsTheTargetWhenItBecomesEarlier() async throws {
+    let flow = try fixture()
+    let camera = try await open(flow)
+    let capture = try await take(camera, in: flow)
+    try await keep(flow)
+    let storage = flow.band.storage
+    let active = try await storage.writeMealContext(
+      atMs: capture.atMs + 1, offsetMinutes: capture.offsetMinutes ?? 0, mealID: nil)
+    let start = try XCTUnwrap(active)
+    XCTAssertTrue(start.snapshot.wasCurrent)
+    XCTAssertEqual(start.snapshot.startedAt, capture.atMs)
+    XCTAssertEqual(start.join.count, 2)
+
+    let later = capture.atMs + 4 * 60 * 60 * 1_000
+    let old = try await storage.writeMealContext(
+      atMs: later, offsetMinutes: capture.offsetMinutes ?? 0, mealID: start.snapshot.mealID)
+    let untargeted = try await storage.writeMealContext(
+      atMs: later, offsetMinutes: capture.offsetMinutes ?? 0, mealID: nil)
+    XCTAssertEqual(old?.snapshot.mealID, start.snapshot.mealID)
+    XCTAssertEqual(old?.join.earlier, true)
+    XCTAssertNil(untargeted)
+  }
+
   func testRenamingDeclinedItemKeepsItsAnswer() async throws {
     let flow = try fixture()
     let camera = try await open(flow)

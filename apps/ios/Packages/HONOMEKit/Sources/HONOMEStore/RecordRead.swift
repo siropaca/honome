@@ -535,12 +535,7 @@ extension RecordStore {
   func previewChoice(
     intent: RecordPreviewIntent, previousPlace: RecordPlace?, canJoin: Bool
   ) -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis) {
-    if intent.mode == .new { return (.new, .switchNew) }
-    guard canJoin else { return (.new, .automatic) }
-    if intent.mode != .join && intent.conflictsWithLockedPlace(previousPlace) {
-      return (.new, .otherPlace)
-    }
-    return (.add, intent.mode == .join ? .switchJoin : .automatic)
+    intent.mode.choice(canJoin: canJoin, conflicts: intent.conflictsWithLockedPlace(previousPlace))
   }
 
   /// Resolves whether the selected meal is current, including when its anchor is in the future.

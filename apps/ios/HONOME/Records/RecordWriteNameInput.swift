@@ -1,0 +1,182 @@
+import HONOMEDesign
+import HONOMEDomain
+import SwiftUI
+import UIKit
+
+/// Hosts the shared editor without assigning text or attributes during Japanese conversion.
+struct RecordWriteNameInput: UIViewRepresentable {
+  let name: String
+  let focused: Bool
+  let editable: Bool
+  let freezesMotion: Bool
+  let maximumHeight: CGFloat
+  let change: (String) -> Void
+  let focusChanged: (Bool) -> Void
+  let compositionChanged: (Bool) -> Void
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  func makeUIView(context: Context) -> DishNameField {
+    let field = DishNameField()
+    field.configure(
+      placeholder: .writeAsk, returnKey: .done, freezesCaret: freezesMotion, wrapsPlaceholder: true)
+    field.text = name
+    field.updateStyle(at: textSize)
+    field.sharedUndo = context.coordinator.undo
+    field.delegate = context.coordinator
+    field.isScrollEnabled = true
+    field.enablesReturnKeyAutomatically = false
+    field.accessibilityIdentifier = "write.name"
+    return field
+  }
+
+  func updateUIView(_ field: DishNameField, context: Context) {
+    let coordinator = context.coordinator
+    let replaced = !coordinator.input.name.utf8.elementsEqual(name.utf8)
+    coordinator.input = self
+    if replaced, field.markedTextRange == nil, !field.text.utf8.elementsEqual(name.utf8) {
+      field.text = name
+    }
+    field.updateStyle(at: textSize)
+    if field.isEditable != editable { field.isEditable = editable }
+    coordinator.requestFocus(field, focused: focused && editable)
+  }
+
+  static func dismantleUIView(_ field: DishNameField, coordinator: Coordinator) {
+    field.delegate = nil
+    coordinator.cancel()
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView field: DishNameField, context: Context)
+    -> CGSize?
+  {
+    guard let width = proposal.width, width > 0 else { return nil }
+    let line = field.lineHeight(at: textSize)
+    let ideal = field.measuredHeight(width: width, lineHeight: line)
+    let visibleLines = max(1, (maximumHeight / line).rounded(.down))
+    return CGSize(width: width, height: min(ideal, line * visibleLines))
+  }
+
+  @MainActor
+  final class Coordinator: NSObject, UITextViewDelegate {
+    var input: RecordWriteNameInput
+    let undo = UndoManager()
+    private var pendingFocus: Task<Void, Never>?
+    private var requestedFocus: Bool?
+    private var pendingReport: Task<Void, Never>?
+    private var lastComposition = false
+
+    init(_ input: RecordWriteNameInput) { self.input = input }
+
+    func cancel() {
+      pendingFocus?.cancel()
+      pendingReport?.cancel()
+    }
+
+    /// Waits for the represented view to enter its window before showing the keyboard.
+    func requestFocus(_ field: DishNameField, focused: Bool) {
+      guard focused != requestedFocus else { return }
+      requestedFocus = focused
+      pendingFocus?.cancel()
+      pendingFocus = Task { @MainActor [weak self, weak field] in
+        while let field, field.window == nil {
+          do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+        }
+        guard let self, let field, !Task.isCancelled else { return }
+        pendingFocus = nil
+        guard focused != field.isFirstResponder else { return }
+        if focused {
+          field.selectedRange = NSRange(location: field.text.utf16.count, length: 0)
+          field.becomeFirstResponder()
+        } else {
+          field.resignFirstResponder()
+        }
+        showFixtureCaret(field)
+      }
+    }
+
+    func textView(
+      _ textView: UITextView, shouldChangeTextInRanges ranges: [NSValue],
+      replacementText text: String
+    ) -> Bool {
+      guard let field = textView as? DishNameField else { return true }
+      return field.handleReplacement(
+        text, in: ranges.map(\.rangeValue), done: { field.resignFirstResponder() },
+        multiline: { replacement, _ in
+          let singleLine = singleLineItemName(replacement)
+          guard singleLine != replacement else { return true }
+          field.insertText(singleLine)
+          return false
+        })
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+      scheduleReport(textView)
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+      scheduleReport(textView)
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+      (textView as? DishNameField)?.refreshHint()
+      scheduleReport(textView)
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+      scheduleReport(textView)
+    }
+
+    /// TextKit can deliver selection and text callbacks before it has settled the marked range.
+    private func scheduleReport(_ textView: UITextView) {
+      pendingReport?.cancel()
+      pendingReport = Task { @MainActor [weak self, weak textView] in
+        guard let self, let field = textView as? DishNameField, !Task.isCancelled else { return }
+        let composing = field.markedTextRange != nil
+        if lastComposition != composing {
+          lastComposition = composing
+          input.compositionChanged(composing)
+        }
+        if !composing {
+          reconcile(field)
+          if !input.name.utf8.elementsEqual(field.text.utf8) { input.change(field.text) }
+        }
+        if pendingFocus == nil, input.focused != field.isFirstResponder {
+          input.focusChanged(field.isFirstResponder)
+        }
+        showFixtureCaret(field)
+      }
+    }
+
+    private func reconcile(_ field: DishNameField) {
+      guard let change = field.takeCommittedLineBreak() else { return }
+      let words: String
+      let caret: Int
+      switch change {
+      case .conversionReturn(let text, let offset):
+        words = text
+        caret = offset
+      case .multiline(let text, let offset):
+        words = singleLineItemName(text)
+        let index = String.Index(utf16Offset: min(offset, text.utf16.count), in: text)
+        caret = singleLineItemName(String(text[..<index])).utf16.count
+      }
+      guard !field.text.utf8.elementsEqual(words.utf8) else { return }
+      if let range = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) {
+        field.replace(range, withText: words)
+      }
+      field.selectedRange = NSRange(location: min(caret, words.utf16.count), length: 0)
+      field.refreshHint()
+    }
+
+    private func showFixtureCaret(_ field: DishNameField) {
+      guard input.freezesMotion else { return }
+      field.fixtureCaret.isHidden = true
+      if field.isFirstResponder, let selection = field.selectedTextRange, selection.isEmpty {
+        field.fixtureCaret.frame = field.caretRect(for: selection.start)
+        field.fixtureCaret.isHidden = false
+      }
+    }
+  }
+}

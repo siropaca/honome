@@ -84,6 +84,28 @@ extension XCTestCase {
     }
     return condition()
   }
+
+  /// Answers the simulator's standard system prompts if permission has not yet been decided.
+  @MainActor
+  func permitSystemQuestion() {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let alert = springboard.alerts.firstMatch
+    guard alert.waitForExistence(timeout: 2) else { return }
+    let buttons = alert.buttons
+    let positiveLabels = [
+      "アプリの使用中は許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "Appの使用中は許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "許可",  // check-literals: allow Matches a Japanese system dialog in the UI test.
+      "Allow While Using App", "Allow", "OK",
+    ]
+    for text in positiveLabels {
+      let button = buttons.matching(NSPredicate(format: "label == %@", text)).firstMatch
+      if button.exists {
+        button.tap()
+        return
+      }
+    }
+  }
 }
 
 extension XCUIElement {

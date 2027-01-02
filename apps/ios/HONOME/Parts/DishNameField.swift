@@ -13,9 +13,11 @@ final class DishNameField: PaperTextView {
   private let style = Tokens.Typography.nameField
 
   func configure(
-    placeholder: LocalizedStringResource, returnKey: UIReturnKeyType, freezesCaret: Bool = false
+    placeholder: LocalizedStringResource, returnKey: UIReturnKeyType, freezesCaret: Bool = false,
+    wrapsPlaceholder: Bool = false
   ) {
-    configure(placeholder: placeholder, freezesCaret: freezesCaret)
+    configure(
+      placeholder: placeholder, freezesCaret: freezesCaret, wrapsPlaceholder: wrapsPlaceholder)
     writingToolsBehavior = .none
     returnKeyType = returnKey
   }

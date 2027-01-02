@@ -26,14 +26,18 @@ struct RecordMealControl: View {
       .padding(Tokens.Space.space1)
       .modifier(GlassPanel(ground: ground))
     } else {
-      Text(.mealFresh)
-        .textStyle(
-          Tokens.Typography.footnoteStrong, placeCap: Tokens.Typography.compactControlTextCap
-        )
-        .padding(.horizontal, Tokens.Space.space4)
-        .frame(minHeight: Tokens.Touch.touchLeast)
-        .modifier(GlassPanel(ground: ground))
+      Self.fixedTitle(Text(.mealFresh), ground: ground)
     }
+  }
+
+  static func fixedTitle(_ title: Text, ground: GlassPanel.Ground) -> some View {
+    title
+      .textStyle(
+        Tokens.Typography.footnoteStrong, placeCap: Tokens.Typography.compactControlTextCap
+      )
+      .padding(.horizontal, Tokens.Space.space4)
+      .frame(minHeight: Tokens.Touch.touchLeast)
+      .modifier(GlassPanel(ground: ground))
   }
 
   /// Shows the ordinal as one text run and keeps it readable when large type hides it.

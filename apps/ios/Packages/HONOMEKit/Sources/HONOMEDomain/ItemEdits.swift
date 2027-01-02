@@ -179,11 +179,17 @@ public func nextItemEditChangedAt(nowMs: Int64, observedChangedAt: [Int64?]) thr
 /// Preserves the exact code points of the name after applying ECMAScript's trim.
 public func normalizeItemName(_ input: String, unnamedLabel: String) throws -> String? {
   try requireItemText(input)
-  let singleLine = input.replacingOccurrences(
-    of: "[\\r\\n\\u2028\\u2029]+", with: " ", options: .regularExpression)
-  let name = recordTrim(singleLine)
+  let name = recordTrim(singleLineItemName(input))
   return name.isEmpty || name.utf8.elementsEqual(unnamedLabel.utf8) ? nil : name
 }
+
+/// Joins pasted lines without trimming text around the insertion point.
+public func singleLineItemName(_ input: String) -> String {
+  input.replacingOccurrences(
+    of: "[\\r\\n\\u2028\\u2029]+", with: " ", options: .regularExpression)
+}
+
+public let itemEditTextByteLimit = 65_536
 
 /// Folds line endings while preserving whitespace, including whitespace-only memos.
 public func normalizeItemMemo(_ input: String) throws -> String? {
@@ -226,7 +232,7 @@ public func finalizeMemo(_ input: String, previous: String?) -> MemoCompletion {
   }
   let trimmed = displayedMemo(normalized) ?? ""
   if trimmed.utf8.elementsEqual(original.utf8) { return .unchanged }
-  if trimmed.utf8.count > 65_536 { return .tooLong }
+  if trimmed.utf8.count > itemEditTextByteLimit { return .tooLong }
   return .changed(trimmed.isEmpty ? nil : trimmed)
 }
 

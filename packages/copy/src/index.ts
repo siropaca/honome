@@ -391,8 +391,6 @@ export const copy = {
     added: '品を追加しました',
     discardAsk: '入力した内容を破棄しますか？',
     discardNo: '入力を続ける',
-    /** Under iOS's question about the position, when a name is recorded without a photo. */
-    location: '食べた場所を、記録に入れます。',
   },
   /** The camera (recording.md "カメラ"). */
   camera: {
@@ -476,7 +474,7 @@ export const copy = {
   /** What iOS shows under its own questions: the reason, written by the app (Info.plist). */
   permission: {
     camera: '食べたもの、飲んだものを撮って記録します。',
-    location: '撮った場所を、記録に入れます。',
+    location: '食べた場所を、記録に入れます。',
     photos: '撮った写真を、カメラロールに保存します。',
   },
   /** The words set under the logo on ようこそ (docs/design/logo/README.md "添える言葉"). */

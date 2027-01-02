@@ -13,7 +13,7 @@ enum KeptWordsAlert {
   ) -> UIAlertController {
     let alert = make(title, message)
     addAction(to: alert, continueTitle, style: .cancel, resume)
-    addAction(to: alert, .dishDiscardYes, style: .destructive, discard)
+    addAction(to: alert, .dishDiscardYes, style: .destructive, id: "record.words.discard", discard)
     return alert
   }
 
@@ -40,7 +40,8 @@ enum KeptWordsAlert {
 
   static func addAction(
     to alert: UIAlertController, _ title: LocalizedStringResource,
-    style: UIAlertAction.Style = .default, preferred: Bool = false, _ run: @escaping () -> Void
+    style: UIAlertAction.Style = .default, preferred: Bool = false, id: String? = nil,
+    _ run: @escaping () -> Void
   ) {
     let action = UIAlertAction(title: String(localized: title), style: style) { [weak alert] _ in
       // UIKit dismisses the alert on selection. Wait before presenting anything else.
@@ -51,6 +52,7 @@ enum KeptWordsAlert {
       }
       Task { @MainActor in run() }
     }
+    action.accessibilityIdentifier = id
     alert.addAction(action)
     if preferred { alert.preferredAction = action }
   }

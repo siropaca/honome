@@ -63,7 +63,9 @@ class PaperTextView: UITextView {
     super.deleteBackward()
   }
 
-  func configure(placeholder: LocalizedStringResource, freezesCaret: Bool) {
+  func configure(
+    placeholder: LocalizedStringResource, freezesCaret: Bool, wrapsPlaceholder: Bool = false
+  ) {
     backgroundColor = .clear
     isScrollEnabled = false
     contentInsetAdjustmentBehavior = .never
@@ -74,6 +76,8 @@ class PaperTextView: UITextView {
     allowsEditingTextAttributes = false
     tintColor = freezesCaret ? .clear : UIColor(resource: .gold)
     hint.text = String(localized: placeholder)
+    hint.numberOfLines = wrapsPlaceholder ? 0 : 1
+    hint.lineBreakMode = wrapsPlaceholder ? .byWordWrapping : .byTruncatingTail
     hint.textColor = UIColor(resource: .inkPlaceholder)
     hint.isUserInteractionEnabled = false
     if freezesCaret {
@@ -90,7 +94,14 @@ class PaperTextView: UITextView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    hint.frame = CGRect(x: 0, y: 0, width: bounds.width, height: hintHeight)
+    hint.frame = CGRect(
+      x: 0, y: 0, width: bounds.width, height: placeholderHeight(width: bounds.width))
+  }
+
+  private func placeholderHeight(width: CGFloat) -> CGFloat {
+    guard hint.numberOfLines != 1 else { return hintHeight }
+    let fit = hint.sizeThatFits(.init(width: width, height: .greatestFiniteMagnitude))
+    return max(hintHeight, fit.height)
   }
 
   func refreshHint() {
@@ -124,7 +135,9 @@ class PaperTextView: UITextView {
 
   /// Reserves whole lines of the paper and includes an empty line at the end of the memo.
   func measuredHeight(width: CGFloat, lineHeight: CGFloat) -> CGFloat {
-    guard let text = self.text, !text.isEmpty, let font = self.font else { return lineHeight }
+    guard let text = self.text, !text.isEmpty, let font = self.font else {
+      return max(1, ceil(placeholderHeight(width: width) / lineHeight)) * lineHeight
+    }
     if let layout = self.textLayoutManager {
       if self.textContainer.size.width != width {
         self.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)

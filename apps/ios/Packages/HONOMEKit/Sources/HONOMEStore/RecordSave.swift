@@ -86,10 +86,11 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
   /// Turning to a new meal clears a choice that only repeated the place of the meal left, and
   /// turning back clears what was chosen, so that the shown meal has its own place again.
   public func switchingMeal(to mode: Switch, joiningPlace: RecordPlace?) -> Self {
-    let leaves = mode == .new && self.mode != .new && selectedPlace == joiningPlace
-    let splits = mode == .join && (self.mode == .new || conflictsWithLockedPlace(joiningPlace))
+    let clear = self.mode.clearsSelection(
+      switchingTo: mode, matches: selectedPlace == joiningPlace,
+      conflicts: conflictsWithLockedPlace(joiningPlace))
     return .init(
-      mode: mode, selectedPlace: leaves || splits ? nil : selectedPlace, surface: surface,
+      mode: mode, selectedPlace: clear ? nil : selectedPlace, surface: surface,
       shownJoinMealID: shownJoinMealID)
   }
 
@@ -105,15 +106,35 @@ public struct RecordPreviewIntent: Codable, Equatable, Sendable {
   /// Detects an explicit choice that would split a meal with a locked shop or home.
   func conflictsWithLockedPlace(_ joiningPlace: RecordPlace?) -> Bool {
     guard let selectedPlace else { return false }
+    return Self.conflictsWithLockedPlace(joiningPlace, different: selectedPlace != joiningPlace)
+  }
+
+  static func conflictsWithLockedPlace(_ joiningPlace: RecordPlace?, different: Bool) -> Bool {
     switch joiningPlace {
-    case .shop, .home: return selectedPlace != joiningPlace
-    default: return false
+    case .shop, .home: different
+    default: false
     }
   }
 
   /// Retains the person's place and explicit new-meal switch when the IDs change.
   public func forRetake() -> Self {
     .init(mode: mode == .new ? .new : .automatic, selectedPlace: selectedPlace, surface: surface)
+  }
+}
+
+extension RecordPreviewIntent.Switch {
+  func clearsSelection(switchingTo mode: Self, matches: Bool, conflicts: Bool) -> Bool {
+    (mode == .new && self != .new && matches)
+      || (mode == .join && (self == .new || conflicts))
+  }
+
+  func choice(canJoin: Bool, conflicts: Bool)
+    -> (action: SaveRecordBodyMembershipAction, basis: SaveRecordBodyMembershipBasis)
+  {
+    if self == .new { return (.new, .switchNew) }
+    guard canJoin else { return (.new, .automatic) }
+    if self != .join && conflicts { return (.new, .otherPlace) }
+    return (.add, self == .join ? .switchJoin : .automatic)
   }
 }
 

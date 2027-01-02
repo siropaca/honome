@@ -296,11 +296,10 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
       detected == .phone && hasRightRail ? (regular ? .innerSideways : .outer) : detected
     let isBook = posture == .innerSideways
     let hasBand = isBook || posture == .outer
-    let division = regions.divisions.first
-    let pageX = isBook ? (division?.maxX ?? size.width / 2 + 12) : 0
-    let contentEdge = size.width - (hasBand ? RailPlace.width : 0)
-    let pageWidth = max(1, contentEdge - pageX)
-    let photographWidth = isBook ? (division?.minX ?? size.width / 2 - 12) : pageWidth
+    let spread = RecordEditorSpread(size: size, regions: regions, book: isBook, rail: hasBand)
+    let pageX = spread.rightStart
+    let pageWidth = max(1, spread.rightEdge - pageX)
+    let photographWidth = isBook ? spread.leftWidth : pageWidth
     let top = max(safe.top, hasBand ? RailPlace.pageTop : 0)
     navigationBottom = top + Tokens.Touch.buttonHeight
     if book != isBook || band != hasBand {
@@ -340,7 +339,8 @@ final class DishCardController: UIViewController, UIScrollViewDelegate, UITextVi
     let squeeze = !writing && extra <= memoLine * 2.5 ? extra : 0
     let stampHeight = FeelingStamps.height(at: appearance.textSize)
     let foot = stampHeight + max(safe.bottom, Tokens.Space.space2) + Tokens.Space.space2
-    let fold = posture == .innerUpright ? division?.minY ?? size.height / 2 : size.height
+    let fold =
+      posture == .innerUpright ? regions.divisions.first?.minY ?? size.height / 2 : size.height
     let maxPhoto = photographWidth / Tokens.Photo.photoCapture
     let visiblePhoto =
       isBook

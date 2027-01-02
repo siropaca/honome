@@ -3,10 +3,47 @@ import HONOMEDesign
 import HONOMEStore
 import SwiftUI
 
-/// Edits a single capture's place within the photo width, preserving text during display changes.
+/// Edits a record’s place on the photo or paper surface.
 struct RecordPlacePanel: View {
-  let flow: RecordFlow
-  let layout: CameraLayout
+  enum Selection {
+    case place(RecordPlace)
+    case newShop(String)
+  }
+
+  struct State {
+    var selected: RecordPlace?
+    var area: RecordPlace?
+    var locating = false
+    var note: LocalizedStringResource?
+    var settings = false
+    var effect: Effect?
+    var focusShop = false
+    var focusChanged: (Bool) -> Void = { _ in }
+    let catalog: () async throws -> RecordShopCatalog
+
+    struct Effect {
+      let meal: String
+      let count: Int
+      let locked: String?
+
+      init(join: RecordJoinOption, place: RecordMealPlace) {
+        meal = String(localized: join.earlier ? .mealEarlier : .mealNow)
+        count = join.count
+        switch place {
+        case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
+          locked = RecordWords.place(place).name
+        default: locked = nil
+        }
+      }
+    }
+  }
+
+  let state: State
+  var layout: CameraLayout?
+  var freezesCaret = false
+  let close: () -> Void
+  let select: (Selection) -> Void
+  let openSettings: () -> Void
   @State private var query = ""
   @State private var catalog: RecordShopCatalog?
   private var offers: RecordShopOffers? { catalog?.offers(query: query) }
@@ -19,55 +56,31 @@ struct RecordPlacePanel: View {
   @State private var atTop = true
 
   var body: some View {
-    PaperSheet(
-      photo: .init(layout: layout, expanded: typing, keyboardTop: keyboardTop, canPull: atTop),
-      dimsBackdrop: false, close: { flow.showingPlace = false }, travel: travel
-    ) { _, _, _ in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
-            if query.isEmpty { explanation }
-            RecordShopField(query: $query, perform: complete) { field in field.focused($typing) }
-            if query.isEmpty {
-              let columns: AnyLayout =
-                textSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
-                : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
-              columns {
-                tile(Text(.placeHome), icon: .home, place: .home) { choose(.home) }
-                  .accessibilityIdentifier(
-                    "record.place.home")
-                if case .region(let region)? = flow.areaOption {
-                  tile(Text(verbatim: region.label), icon: .pin, place: .region(region)) {
-                    choose(.region(region))
-                  }
-                } else if flow.areaIsLocating {
-                  tile(Text(.placeAreaLocating), icon: .pin, place: nil) {}.disabled(
-                    true)
-                } else {
-                  tile(Text(.placeNone), icon: .pin, place: .noPlace) {
-                    choose(.noPlace)
-                  }
-                }
-              }
+    Group {
+      if let layout {
+        PaperSheet(
+          photo: .init(layout: layout, expanded: typing, keyboardTop: keyboardTop, canPull: atTop),
+          dimsBackdrop: false, close: close, travel: travel
+        ) { _, _, _ in
+          ScrollView { choices }
+            .onScrollGeometryChange(for: Bool.self) {
+              $0.contentOffset.y + $0.contentInsets.top <= 1
+            } action: { _, value in
+              atTop = value
             }
-          }
-          if let offers { shopList(offers) }
+            .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: Tokens.Layout.controlMaxWidth)
+            .padding(.horizontal, Tokens.Layout.screenMargin)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        PaperSheet(controlID: "record.place", close: close, travel: travel) { _, _, _ in
+          choices
+        }
       }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentOffset.y + $0.contentInsets.top <= 1
-      } action: {
-        _, value in
-        atTop = value
-      }
-      .scrollDismissesKeyboard(.interactively)
-      .buttonStyle(PressStyle.words)
-      .frame(maxWidth: Tokens.Layout.controlMaxWidth)
-      .padding(.horizontal, Tokens.Layout.screenMargin)
     }
-    .task { catalog = try? await flow.shopCatalog() }
+    .onAppear { if state.focusShop { typing = true } }
+    .onChange(of: typing) { _, focused in state.focusChanged(focused) }
+    .task(id: state.locating) { catalog = try? await state.catalog() }
     .onReceive(
       NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
         .receive(on: RunLoop.main)
@@ -80,6 +93,37 @@ struct RecordPlacePanel: View {
     ) { _ in
       keyboardTop = nil
     }
+  }
+
+  private var choices: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: gap(Tokens.Space.space4)) {
+        if query.isEmpty { explanation }
+        RecordShopField(query: $query, perform: complete) { field in field.focused($typing) }
+        if query.isEmpty {
+          let columns: AnyLayout =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Tokens.Space.space2))
+            : AnyLayout(HStackLayout(spacing: gap(Tokens.Space.space3)))
+          columns {
+            tile(Text(.placeHome), icon: .home, place: .home) { choose(.place(.home)) }
+              .accessibilityIdentifier("record.place.home")
+            if case .region(let region)? = state.area {
+              tile(Text(verbatim: region.label), icon: .pin, place: .region(region)) {
+                choose(.place(.region(region)))
+              }
+            } else if state.locating {
+              tile(Text(.placeAreaLocating), icon: .pin, place: nil) {}.disabled(true)
+            } else {
+              tile(Text(.placeNone), icon: .pin, place: .noPlace) { choose(.place(.noPlace)) }
+            }
+          }
+        }
+      }
+      if let offers { shopList(offers) }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .buttonStyle(PressStyle.words)
   }
 
   /// Scales the same spacing steps used by the place sheet in the mock.
@@ -101,8 +145,8 @@ struct RecordPlacePanel: View {
           if let id = UUID(uuidString: shop.shopId) {
             row(
               Text(verbatim: shop.name), icon: .shop,
-              selected: flow.projection?.preview?.place == .shop(id)
-            ) { choose(.shop(id)) }
+              selected: state.selected == .shop(id)
+            ) { choose(.place(.shop(id))) }
           }
         }
         if let new = offers.newName {
@@ -117,47 +161,32 @@ struct RecordPlacePanel: View {
   /// Explains the loaded measurement and how the existing meal will be affected.
   @ViewBuilder
   private var explanation: some View {
-    if flow.locationIsDenied {
-      Text(flow.draft == nil ? .placeNotAllowed : .placeNoPosition)
-        .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
-      InkTextButton(title: Text(.placeOpenSettings)) {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-          UIApplication.shared.open(url)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .trailing)
-      .padding(.top, -gap(Tokens.Space.space4))
-      .padding(.bottom, -gap(Tokens.Space.space2))
-    } else if case .unavailable? = flow.locationState {
-      Text(flow.draft == nil ? .placeNotFound : .placeNoPosition)
-        .textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
-    } else if case .located(_, nil)? = flow.locationState {
-      Text(.placeUnnamed).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
+    if let note = state.note {
+      Text(note).textStyle(Tokens.Typography.footnote).foregroundStyle(.inkSecondary)
     }
-    if flow.intent.mode != .new, let join = flow.projection?.joinOption,
-      let place = flow.projection?.meal?.place
-    {
-      let title = String(localized: join.earlier ? .mealEarlier : .mealNow)
-      let lockedName: String? =
-        switch place {
-        case .decided(let decision, _) where decision.kind == .shop || decision.kind == .home:
-          RecordWords.place(place).name
-        default: nil
-        }
-      RecordPlaceEffect(meal: title, count: join.count, locked: lockedName)
+    if state.settings {
+      InkTextButton(title: Text(.placeOpenSettings), action: openSettings)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.top, -gap(Tokens.Space.space4))
+        .padding(.bottom, -gap(Tokens.Space.space2))
+    }
+    if let effect = state.effect {
+      RecordPlaceEffect(meal: effect.meal, count: effect.count, locked: effect.locked)
     }
   }
 
-  /// Completes with the exact match or newly allocated ID returned by the data layer.
+  /// Leaves allocation of a new shop to the caller’s save path.
   private func complete() {
-    guard let place = offers?.complete(newID: RecordClock.id()) else { return }
-    choose(place)
+    if let id = offers?.exactMatch {
+      choose(.place(.shop(id)))
+    } else if let name = offers?.newName {
+      choose(.newShop(name))
+    }
   }
 
-  /// Commits the selection once the sheet has released its visible layout.
-  private func choose(_ place: RecordPlace) {
+  private func choose(_ selection: Selection) {
     guard travel.acceptsAction else { return }
-    travel.dismiss(reduced: reduced) { flow.selectPlace(place) }
+    travel.dismiss(reduced: reduced || freezesCaret) { select(selection) }
   }
 
   /// Draws a place tile with the selection projected for this photo.
@@ -165,7 +194,7 @@ struct RecordPlacePanel: View {
     _ label: Text, icon: HonomeIconName, place: RecordPlace?, action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
-      let shown = flow.projection?.preview?.place ?? .noPlace
+      let shown = state.selected ?? .noPlace
       RecordPlaceTileLabel(name: label, icon: icon, selected: place == shown, waiting: place == nil)
     }
   }

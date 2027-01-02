@@ -137,7 +137,9 @@ final class RecordDishWindow {
   }
 
   /// Coalesces overlapping recovery scans for this window.
-  func restore(load: DaysPhotoLoader?, canPresent: @escaping () -> Bool) async {
+  func restore(
+    load: DaysPhotoLoader?, writer: RecordWriteFlow?, canPresent: @escaping () -> Bool
+  ) async {
     guard canRestore, canPresent() else { return }
     if scanningDrafts {
       scanRequested = true
@@ -147,13 +149,13 @@ final class RecordDishWindow {
     defer { scanningDrafts = false }
     repeat {
       scanRequested = false
-      await restoreNextDraft(load: load, canPresent: canPresent)
+      await restoreNextDraft(load: load, writer: writer, canPresent: canPresent)
     } while scanRequested && canRestore && canPresent() && !Task.isCancelled
   }
 
   /// Checks the live retained edit before moving through the stored recovery order.
   private func restoreNextDraft(
-    load: DaysPhotoLoader?, canPresent: @escaping () -> Bool
+    load: DaysPhotoLoader?, writer: RecordWriteFlow?, canPresent: @escaping () -> Bool
   ) async {
     guard !presentingEdit else { return }
     if let retained {
@@ -178,15 +180,22 @@ final class RecordDishWindow {
       if mealMemo.isBusy { return }
     }
     await windows.retryDetachedEdits()
-    guard canRestore, canPresent(), let drafts = try? await storage.cardDraftRecoveryOrder()
+    guard canRestore, canPresent(), let drafts = try? await storage.recordDraftRecoveryOrder()
     else { return }
     for draft in drafts {
       guard canRestore, canPresent(), !presentingEdit, !Task.isCancelled else { return }
-      switch draft.target {
-      case .item(let item):
-        await restoreItem(only: item, revision: draft.revision, canPresent: canPresent)
-      case .mealMemo(let meal):
-        await mealMemo.restore(load: load, only: meal, canRestore: allowsMemo)
+      switch draft {
+      case .card(let card):
+        switch card.target {
+        case .item(let item):
+          await restoreItem(only: item, revision: card.revision, canPresent: canPresent)
+        case .mealMemo(let meal):
+          await mealMemo.restore(load: load, only: meal, canRestore: allowsMemo)
+        }
+      case .write(let revision):
+        await writer?.restore(revision: revision) {
+          canPresent() && !presentingEdit && !mealMemo.isBusy
+        }
       }
     }
   }

@@ -196,6 +196,7 @@ public enum RecordShopSearch: Sendable {
   case preview(UUID)
   case sheet(UUID)
   case camera(CapturePosition?)
+  case write(UUID)
 }
 
 /// A list projected through the same matching rule used for completion.
@@ -237,7 +238,10 @@ extension RecordStorage {
 
   /// Reads the picker data once; call offers on the returned value as text changes.
   public func previousShopCatalog(search: RecordShopSearch) throws -> RecordShopCatalog {
-    try access { store in
+    if case .write(let id) = search, let active = activeWriteMeasurement, active.itemID == id {
+      return try previousShopCatalog(search: .camera(active.fix?.position))
+    }
+    return try access { store in
       try store.read { db, _ in try store.shopCatalog(db, search: search) }
     }
   }
@@ -393,6 +397,9 @@ extension RecordStore {
     case .camera(let position): point = position
     case .sheet(let id):
       point = try recordItems(db, meal: id.recordKey).compactMap(\.position).first
+    case .write(let id):
+      let draft = try writeDraftRow(db).flatMap { try? StoredWriteDraft.read($0) }
+      point = draft?.payload.measurementItemID == id ? draft?.payload.locationFix?.position : nil
     case .preview(let id):
       guard
         let row = try Row.fetchOne(

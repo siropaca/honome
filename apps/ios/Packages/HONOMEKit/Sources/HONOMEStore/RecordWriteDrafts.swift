@@ -14,6 +14,8 @@ public struct RecordWriteMealSnapshot: Codable, Equatable, Sendable {
   public let decision: PlaceRecordBodyDecision?
   public let shop: PlaceRecordBodyShop?
 
+  public var place: RecordMealPlace { decision.map { .decided($0, shop: shop) } ?? .unknown }
+
   public init(
     mealID: UUID, startedAt: Int64, startedOffsetMinutes: Int, lastAt: Int64,
     lastOffsetMinutes: Int, wasCurrent: Bool, decision: PlaceRecordBodyDecision?,
@@ -49,7 +51,7 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
     case plus(currentMeal: RecordWriteMealSnapshot?)
     case add(to: RecordWriteMealSnapshot)
 
-    var meal: RecordWriteMealSnapshot? {
+    public var meal: RecordWriteMealSnapshot? {
       switch self {
       case .plus(let meal): meal
       case .add(let meal): meal
@@ -92,11 +94,57 @@ public struct RecordWriteDraftPayload: Codable, Equatable, Sendable {
     self.measurementItemID = measurementItemID
   }
 
+  var previewMode: RecordPreviewIntent.Switch { mealChoice == .new ? .new : .automatic }
+
+  /// Uses the same meal switch and locked-place rules as the camera preview.
+  public func joins(_ place: RecordMealPlace) -> Bool {
+    previewMode.choice(
+      canJoin: entry.meal != nil,
+      conflicts: selectedPlace?.conflicts(with: place.joiningSelection) == true
+    ).action == .add
+  }
+
+  public mutating func switchMeal(new: Bool, joiningPlace: RecordMealPlace) {
+    let inherited = joiningPlace.joiningSelection
+    if previewMode.clearsSelection(
+      switchingTo: new ? .new : .join, matches: selectedPlace?.matches(inherited) == true,
+      conflicts: selectedPlace?.conflicts(with: inherited) == true)
+    {
+      selectedPlace = nil
+    }
+    mealChoice = new ? .new : .current
+  }
+
   var shopReferences: [String] {
     var keys = [entry.meal?.shop?.shopId, entry.meal?.decision?.shopId].compactMap { $0 }
     if case .shop(let id) = selectedPlace { keys.append(id.recordKey) }
     return keys
   }
+}
+
+extension RecordWriteDraftPayload.Place {
+  public init(_ place: RecordPlace) {
+    switch place {
+    case .shop(let id): self = .shop(id)
+    case .newShop(_, let name): self = .newShop(name: name)
+    case .home: self = .home
+    case .region(let region): self = .region(region)
+    case .noPlace: self = .noPlace
+    }
+  }
+
+  fileprivate func matches(_ place: RecordPlace?) -> Bool {
+    place.map(Self.init) == self
+  }
+
+  fileprivate func conflicts(with place: RecordPlace?) -> Bool {
+    RecordPreviewIntent.conflictsWithLockedPlace(place, different: !matches(place))
+  }
+}
+
+public struct RecordWriteMealContext: Sendable {
+  public let snapshot: RecordWriteMealSnapshot
+  public let join: RecordJoinOption
 }
 
 public struct RecordWriteDraft: Equatable, Sendable {
@@ -141,6 +189,32 @@ extension StoredRecordDraft where Payload == RecordWriteDraftPayload {
 }
 
 extension RecordStorage {
+  /// Takes a small authenticated copy of the meal before the text editor opens.
+  public func writeMealContext(atMs: Int64, offsetMinutes: Int, mealID: UUID?) throws
+    -> RecordWriteMealContext?
+  {
+    try access { store in
+      try store.read { db, _ in
+        let capture = RecordCapture(atMs: atMs, offsetMinutes: offsetMinutes, position: nil)
+        let option = try store.mealJoiningOption(db, capture: capture, shownMealID: mealID)
+        guard let id = option.meal.flatMap(UUID.init(uuidString:)),
+          let first = option.items.last, let last = option.items.first
+        else { return nil }
+        let anchor = try store.latestMealAnchor(db, through: .max)
+        let current = store.currentBandMeal(anchor, nowMs: atMs, offset: offsetMinutes)
+        let earlier = current != option.meal
+        let snapshot = RecordWriteMealSnapshot(
+          mealID: id, startedAt: first.atMs,
+          startedOffsetMinutes: first.offsetMinutes ?? offsetMinutes,
+          lastAt: last.atMs, lastOffsetMinutes: last.offsetMinutes ?? offsetMinutes,
+          wasCurrent: !earlier, decision: option.place?.decision, shop: option.place?.shop)
+        return .init(
+          snapshot: snapshot,
+          join: .init(mealID: id, count: option.items.count + 1, earlier: earlier))
+      }
+    }
+  }
+
   /// Reopens the current input without rekeying it, or consumes one unreadable-draft notice.
   public func openWriteDraft(expectedRevision: Int64? = nil) throws -> RecordWriteDraftOpening {
     let activeID = activeWriteMeasurement?.itemID

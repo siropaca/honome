@@ -35,6 +35,8 @@ final class RecordWindowFlows {
   private var cardOwners: [UUID: ObjectIdentifier] = [:]
   private var cardTransfers: Set<UUID> = []
   private var draftRecoveryOwner: ObjectIdentifier?
+  private var writeOwner: ObjectIdentifier?
+  @ObservationIgnored private var deferredWriteRevision: Int64?
   @ObservationIgnored private var deferredDrafts: [UUID: Int64] = [:]
   private var rescueParking: Set<ObjectIdentifier> = []
   private(set) var editRecoveryGeneration = 0
@@ -100,7 +102,7 @@ final class RecordWindowFlows {
   func canRestoreEditing(in flow: RecordFlow) -> Bool {
     let id = ObjectIdentifier(flow)
     return !holdingCaptures && windows[id]?.foreground == true && !rescueParking.contains(id)
-      && rescueOwners[id] == nil
+      && rescueOwners[id] == nil && writeOwner == nil
       && (draftRecoveryOwner == nil || draftRecoveryOwner == id)
   }
 
@@ -112,6 +114,31 @@ final class RecordWindowFlows {
 
   func releaseDraftRecovery(in flow: RecordFlow) {
     if draftRecoveryOwner == ObjectIdentifier(flow) { draftRecoveryOwner = nil }
+  }
+
+  /// Holds the account’s single writing slot through both the cover and its last write.
+  func claimWrite(in flow: RecordFlow) -> Bool {
+    let id = ObjectIdentifier(flow)
+    guard admitsEditing(in: flow), writeOwner == nil, rescueOwners[id] == nil,
+      cameraPresenter(for: flow)?.showingCamera != true
+    else { return false }
+    writeOwner = id
+    return true
+  }
+
+  func canRestoreWrite(revision: Int64, in flow: RecordFlow) -> Bool {
+    deferredWriteRevision != revision && canRestoreEditing(in: flow)
+  }
+
+  func deferWriteRecovery(revision: Int64) {
+    deferredWriteRevision = revision
+  }
+
+  func releaseWrite(in flow: RecordFlow) {
+    guard writeOwner == ObjectIdentifier(flow) else { return }
+    writeOwner = nil
+    retryDraftRecovery()
+    didChange?()
   }
 
   func defersDraft(_ item: UUID, revision: Int64) -> Bool {
@@ -296,7 +323,10 @@ final class RecordWindowFlows {
     window.foreground = foreground
     window.photos = photos
     windows[id] = window
-    if enteredForeground { deferredDamagedPhotos.removeAll() }
+    if enteredForeground {
+      deferredDamagedPhotos.removeAll()
+      deferredWriteRevision = nil
+    }
     if becameInactive {
       releaseDamagedPhoto(for: flow)
       releaseDraftRecovery(in: flow)
@@ -384,6 +414,8 @@ final class RecordWindowFlows {
     cardTransfers.removeAll()
     rescueParking.removeAll()
     draftRecoveryOwner = nil
+    writeOwner = nil
+    deferredWriteRevision = nil
     deferredDrafts.removeAll()
     recovery = nil
     recoveryRequest = nil

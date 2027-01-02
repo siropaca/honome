@@ -2174,7 +2174,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "撮った場所を、記録に入れます。"
+            "value" : "食べた場所を、記録に入れます。"
           }
         }
       }
@@ -3913,17 +3913,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "例: だし巻き、本日のブレンド、純米吟醸"
-          }
-        }
-      }
-    },
-    "write.location" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "食べた場所を、記録に入れます。"
           }
         }
       }

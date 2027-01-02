@@ -56,14 +56,16 @@ extension RecordStorage {
   }
 
   /// Reads unfinished window budgets, including time charged before an interrupted measuring session.
-  public func locationJobs(atMs: Int64) throws -> [RecordLocationJob] {
+  public func locationJobs(atMs: Int64, itemID: UUID? = nil) throws -> [RecordLocationJob] {
     try access { store in
       try store.read { db, owner in
         try Row.fetchAll(
           db,
           sql: """
-            SELECT item_id, candidate FROM pending_fixes WHERE account_id = ? ORDER BY deadline_at, item_id
-            """, arguments: [owner]
+            SELECT item_id, candidate FROM pending_fixes
+            WHERE account_id = :owner AND (:item IS NULL OR item_id = :item)
+            ORDER BY deadline_at, item_id
+            """, arguments: ["owner": owner, "item": itemID?.recordKey]
         ).compactMap { row in
           let key: String = row["item_id"]
           guard let id = UUID(uuidString: key), try store.fixTarget(db, item: key) != nil,
@@ -204,6 +206,15 @@ public final class RecordLocationSession {
       tracker.restore(id: job.itemID, window: job.window)
     }
   }
+}
+
+extension SaveRecordBodyLocationRegion {
+  /// Projects a location result into the place picker’s region value.
+  public var selectablePlace: RecordPlace? { try? .region(recordWireCopy(self)) }
+}
+
+extension Region {
+  public var selectablePlace: RecordPlace? { recordRegion.selectablePlace }
 }
 
 extension CaptureLocation {

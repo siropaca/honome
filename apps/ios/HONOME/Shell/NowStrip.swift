@@ -11,6 +11,7 @@ import SwiftUI
 struct NowStrip: View {
   var records: RecordBandModel?
   var openMeal: ((RecordSnapshot) -> Void)?
+  var write: (() -> Void)?
   var historyLoading = false
   var example: DaysMeal?
   /// The sheet, card and camera are owned by the tab shell.
@@ -95,7 +96,7 @@ struct NowStrip: View {
       .overlay(alignment: .trailing) {
         AddButton(
           stripHeight: strip.size.height,
-          ways: records.map { RecordWayRows(origin: .strip, shoot: $0.startCamera) }
+          ways: records.map { RecordWayRows(origin: .strip, shoot: $0.startCamera, write: write) }
         )
         .padding(.trailing, Self.trailing)
       }
