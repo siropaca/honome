@@ -2,7 +2,7 @@
   "stage": 8,
   "title": "写真の選択",
   "goal": "iPhone のカメラで撮った写真や、撮りためた写真も、撮った日時と場所のまま記録できるようになります。旅行の何食分もの写真も、一度に選べば、食事ごとに分かれて並びます。",
-  "phase": "mock",
+  "phase": "tech",
   "note": "",
   "artifact": "https://claude.ai/artifact/Q3MpS29yf2fRpAPAsAuJx9",
   "scope": {
@@ -126,11 +126,11 @@
     "requests": []
   },
   "mock": {
-    "status": "review",
-    "ok": "",
+    "status": "ok",
+    "ok": "2027-01-02",
     "checked": "2027-01-02",
-    "checkedCommit": "6c45c71",
-    "commit": "6c45c71",
+    "checkedCommit": "4e3b305",
+    "commit": "4e3b305",
     "groups": [
       {
         "title": "今日の1枚を記録する",
@@ -932,43 +932,6 @@
         ]
       },
       {
-        "title": "見比べ1: 同じ日の食事が並ぶときの時刻",
-        "shots": [
-          {
-            "id": "pick-compare-time-a",
-            "caption": "a 時刻を出さない",
-            "path": "/pick/trip-night"
-          },
-          {
-            "id": "pick-compare-time-b",
-            "caption": "b 場所の横に、始まりの時刻を出す (推し)",
-            "path": "/pick/trip-times"
-          },
-          {
-            "id": "pick-compare-time-b-one",
-            "caption": "b は、写真が1枚のときも出す",
-            "path": "/pick/one-times"
-          }
-        ]
-      },
-      {
-        "title": "見比べ2: 「品をまとめる・分ける」の開き方",
-        "shots": [
-          {
-            "id": "pick-compare-arrange-a",
-            "caption": "a 食事の終わりの右を押して開く",
-            "path": "/pick/trip-night",
-            "tap": ["pick-arrange"]
-          },
-          {
-            "id": "pick-compare-arrange-b",
-            "caption": "b ▾ の付いた上の真ん中を押して開く",
-            "path": "/pick/trip-title-menu",
-            "tap": ["pick-title"]
-          }
-        ]
-      },
-      {
         "title": "見え方",
         "shots": [
           {
@@ -1601,7 +1564,7 @@
           }
         ],
         "pick": "b",
-        "answer": ""
+        "answer": "b. 出す。日々のリストと同じ形で、場所の横に小さく「18:40」のように添える。写真1枚ずつの撮影時間は出さない"
       },
       {
         "q": "「見比べ2」の絵です。食事の分かれ方を直す画面は、どこから開きますか？",
@@ -1616,13 +1579,13 @@
           }
         ],
         "pick": "a",
-        "answer": ""
+        "answer": "a. 食事の写真が並んだ下の、右の「品をまとめる・分ける」から。帯を押して開くシートと同じ場所"
       }
     ],
     "requests": []
   },
   "tech": {
-    "status": "todo",
+    "status": "doing",
     "ok": "",
     "asks": [],
     "requests": []
